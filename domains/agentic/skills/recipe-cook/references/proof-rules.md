@@ -17,7 +17,7 @@ Apply the sections for this flow and platform at each step.
 
 ## Plan and baseline
 
-- Before drafting, find a reusable recipe with `mm-harness run --list --json`, adding `--domain <domain>` when known. For actions, search with `mm-harness actions <query> --json` or use `--category <category>`. Start with `.recipes[].name` or `.actions[].name`, then load the chosen recipe with `run <recipe> --describe --json` or action with `actions --action <name> --json` for its parameters. Use Recipe v1 `workflow.{entry,nodes}` and live runtime evidence. Every recipe `proofTargets[].claim` must copy the registered AC text verbatim; do not paraphrase or rewrite it. Tests corroborate only.
+- Before drafting, find a reusable recipe with `mm-harness run --list --json`, adding `--domain <domain>` when known. For actions, search with `mm-harness actions <query> --json` or use `--category <category>`. Start with `.recipes[].name` or `.actions[].name`, then load the chosen recipe with `run <recipe> --describe --json` or action with `actions --action <name> --json` for its parameters. Use Recipe v1 `workflow.{entry,nodes}` and live runtime evidence. Every recipe `proofTargets[].id` must equal the registered `AC-<n>` ID (from `acceptance-cli <task> list`) and `proofTargets[].claim` must copy the registered AC text verbatim; never invent custom IDs or paraphrase. Tests corroborate only.
 - Reproduction and baseline happen only in the running app: a recipe through mm-harness with live actions, markers or logs. Before the Validate phase, do not write, run or embed unit, integration or E2E tests, and never put a test runner in a recipe node. An AC that is itself a test claim ("a unit test reproduces X") is proved by that test in Validate; the baseline still drives the code the test covers.
 - Core targets packages/controllers and fixtures, using headless `state`, `command` or `log` proof without PNGs. A `command` proof drives the controller through its public API as a client does (real messenger, mocked only at the network boundary); it never runs Jest or another unit-test probe. Before running a standalone Core `tsx` `command` proof, use `@farmslot/adapter-node`'s `workspaceTsconfigEnv` source-map wiring (see harness `docs/RECIPES.md`) or run `yarn build` if package `dist/` outputs are missing.
 - Mobile targets iOS, Android or both; Extension targets popup, sidepanel, fullscreen or dapp. Record the rationale.
@@ -51,7 +51,7 @@ Apply the sections for this flow and platform at each step.
 - Probe reused recipe entry/setup boundaries with a short bound before baseline. Reuse in this order and stop at the first fit: run a library recipe with parameters, after checking its preconditions and cleanup fit the request; compose library recipes and actions; copy the closest recipe and change only the nodes the task or recipe drift requires, and say why. When the gap is reusable, also propose a library edit. Add shared vocabulary only after repeated need is proven. A recipe, recipe-library or action-contract mismatch never blocks.
 - Core: list `mm-harness actions --json` as well as recipes and write `artifacts/recipe-decision.json` with `version: 1`, boolean `required`, a non-empty `reason` string and non-empty string arrays `actionsChecked` and `claims`.
 - When proof is required, the decision also sets `recipePath: "artifacts/recipe.json"`.
-- Core: `required: false` requires no listed action that can exercise the change, and never waives the baseline run or any AC verdict; when no listed action reaches the change, still satisfy the baseline and after proof directories (`artifacts/recipe-baseline-run` and `artifacts/recipe-runs`) with a task-local headless `command` driver through the public API. Missing setup state is not an exemption; diagnose and repair missing runtime prerequisites first.
+- Core: `required: false` requires no listed action that can exercise the change, and never waives the baseline run or any AC verdict; when `required: false`, do not write `artifacts/recipe.json` (run the headless `command` driver directly into `artifacts/recipe-baseline-run` and `artifacts/recipe-runs`, or set `required: true` when using a `recipe.json` command wrapper). Missing setup state is not an exemption; diagnose and repair missing runtime prerequisites first.
 - Core: draft `artifacts/recipe.json` asserting fixed behavior, prefer reusable recipes and require plan PASS. Run it into `recipe-baseline-run/` and require failure at the reported bug's AC assertion. Focused tests are never the baseline proof for a runtime claim.
 - Mobile/Extension: draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior through live actions or run-scoped markers/logs; require plan PASS, then run it into `recipe-baseline-run/` with `--record-video=full-run --json` and read every visual PNG.
 - Terminal: draft `artifacts/recipe-baseline.json` asserting fixed behavior so the unfixed app fails at the first new-behavior `ac<N>` node; require plan PASS, then run it into `recipe-baseline-run/` with `--record-video=full-run` and read every visual PNG.
@@ -92,7 +92,7 @@ Apply the sections for this flow and platform at each step.
 ### Mobile runtime
 
 - After source edits and before each recorded run, run `mm-harness call app.lifecycle command=restart`; HMR is off.
-- Fetch the bundle URL and find an introduced string. On a miss, run `mm-harness stop`, then `launch --clear-metro --verify`, and recheck.
+- Fetch the Metro bundle URL (`http://localhost:<metroPort>/index.bundle?platform=ios&dev=true`) and verify an introduced string (or for a deletion-only fix, confirm the removed symbol/branch is gone from the changed module). On a miss, run `mm-harness stop`, then `launch --clear-metro --verify`, and recheck.
 - Label stale runs `*-stale*` and never cite them. Use testIDs when hidden mounted sheets can absorb text presses.
 - The HUD renders intents on screen; Mobile text matching uses case-insensitive contains.
 
@@ -100,7 +100,7 @@ Apply the sections for this flow and platform at each step.
 
 - Reload before recorded runs with `mm-harness doctor --expect-live`; run `mm-harness launch --verify` if the extension stopped responding. HMR is off.
 - Accept capture-helper screenshots only; reject screencapture and `Page.captureScreenshot` fallbacks.
-- File/JSON assertions over command output must depend on that command's success and read a file written inside this run's artifacts directory; old files are not evidence.
+- File/JSON assertions (`assert_json`) over command output must depend on that command's success, register the output file first via `index_artifacts` with `category: "proof"`, and read a file written inside this run's artifacts directory; old files are not evidence.
 - The HUD renders intents in-page; `ui.wait_for` matches any rendered text.
 
 ## Tests
