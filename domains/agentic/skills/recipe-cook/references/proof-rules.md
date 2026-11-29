@@ -17,9 +17,9 @@ Apply the sections for this flow and platform at each step.
 
 ## Plan and baseline
 
-- Before drafting, find a reusable recipe with `mm-harness run --list --json`, adding `--domain <domain>` when known. For actions, search with `mm-harness actions <query> --json` or use `--category <category>`. Start with `.recipes[].name` or `.actions[].name`, then load the chosen recipe with `run <recipe> --describe --json` or action with `actions --action <name> --json` for its parameters. Use Recipe v1 `workflow.{entry,nodes}` and live runtime evidence. Tests corroborate only.
+- Before drafting, find a reusable recipe with `mm-harness run --list --json`, adding `--domain <domain>` when known. For actions, search with `mm-harness actions <query> --json` or use `--category <category>`. Start with `.recipes[].name` or `.actions[].name`, then load the chosen recipe with `run <recipe> --describe --json` or action with `actions --action <name> --json` for its parameters. Use Recipe v1 `workflow.{entry,nodes}` and live runtime evidence. Every recipe `proofTargets[].claim` must copy the registered AC text verbatim; do not paraphrase or rewrite it. Tests corroborate only.
 - Reproduction and baseline happen only in the running app: a recipe through mm-harness with live actions, markers or logs. Before the Validate phase, do not write, run or embed unit, integration or E2E tests, and never put a test runner in a recipe node. An AC that is itself a test claim ("a unit test reproduces X") is proved by that test in Validate; the baseline still drives the code the test covers.
-- Core targets packages/controllers and fixtures, using headless `state`, `command` or `log` proof without PNGs. A `command` proof drives the controller through its public API as a client does (real messenger, mocked only at the network boundary); it never runs Jest or another unit-test probe.
+- Core targets packages/controllers and fixtures, using headless `state`, `command` or `log` proof without PNGs. A `command` proof drives the controller through its public API as a client does (real messenger, mocked only at the network boundary); it never runs Jest or another unit-test probe. Before running a Core `tsx` `command` proof, ensure workspace build artifacts exist (run `yarn build` if package `dist/` outputs are missing).
 - Mobile targets iOS, Android or both; Extension targets popup, sidepanel, fullscreen or dapp. Record the rationale.
 - UI ACs use state/visual/mixed proof; visual proof requires a human-read PNG. Extension copy, labels, warnings, modals and toasts are visual or mixed.
 - Development UI proof plans bind a fixture, semantic intent and verified live postcondition. Mobile uses adapter-owned current route mappings; Extension discovers runtime controls and keeps task recipes in `artifacts/recipe-library/recipes/`.
@@ -49,7 +49,7 @@ Apply the sections for this flow and platform at each step.
 - A premature UI behavior change requires `artifacts/ordering-violation.md`; restore baseline order before continuing.
 - Plan the expected buggy evidence and each AC's state. Missing state that setup actions can build is not UNTESTABLE; Extension reserves that verdict for infrastructure limits.
 - Probe reused recipe entry/setup boundaries with a short bound before baseline. Reuse in this order and stop at the first fit: run a library recipe with parameters, after checking its preconditions and cleanup fit the request; compose library recipes and actions; copy the closest recipe and change only the nodes the task or recipe drift requires, and say why. When the gap is reusable, also propose a library edit. Add shared vocabulary only after repeated need is proven. A recipe, recipe-library or action-contract mismatch never blocks.
-- Core: list `mm-harness actions --json` as well as recipes and write `artifacts/recipe-decision.json` with `version: 1`, boolean `required`, a non-empty `reason` string and non-empty `actionsChecked`/`claims` arrays.
+- Core: list `mm-harness actions --json` as well as recipes and write `artifacts/recipe-decision.json` with `version: 1`, boolean `required`, a non-empty `reason` string and non-empty string arrays `actionsChecked` and `claims`.
 - When proof is required, the decision also sets `recipePath: "artifacts/recipe.json"`.
 - Core: `required: false` requires no listed action that can exercise the change, and never waives the baseline run or any AC verdict. Missing setup state is not an exemption; diagnose and repair missing runtime prerequisites first.
 - Core: when required, draft `artifacts/recipe.json` asserting fixed behavior, prefer reusable recipes and require plan PASS. Run it into `recipe-baseline-run/` and require failure at the reported bug's AC assertion. Focused tests are never the baseline proof for a runtime claim.
@@ -61,7 +61,7 @@ Apply the sections for this flow and platform at each step.
 
 ## Implementation and checks
 
-- Keep implementation AC-mapped; bug fixes are minimal, without unrelated refactoring.
+- Keep implementation AC-mapped; bug fixes are minimal, without unrelated refactoring. Never modify product code solely to satisfy harness readback timing (seed a clean input value and assert with `ui.wait_for` instead).
 - If an existing test or doc contradicts your fix, keep it unless the ticket asks for that change, and quote the ticket line in the root-cause record when you edit one.
 - Development reuses domain helpers for external identifiers.
 - Reuse or extract a helper beside the existing hook/util before repeating a derivation or parser; leave unrelated duplication alone.
@@ -72,7 +72,7 @@ Apply the sections for this flow and platform at each step.
 
 ## Runtime proof
 
-- Keep the authored final recipe at `artifacts/recipe.json`; run `<task>/mm-harness run <task>/artifacts/recipe.json --json` without `--artifacts-dir`. The harness places each attempt under `<task>/artifacts/recipe-runs/<attempt>/`; `artifacts/latest-valid-recipe-run.json` names the selected attempt.
+- Keep the authored final recipe at `artifacts/recipe.json`; run `<task>/mm-harness run <task>/artifacts/recipe.json --json` without `--artifacts-dir`. The harness places each attempt under `<task>/artifacts/recipe-runs/<attempt>/`; `artifacts/latest-valid-recipe-run.json` names the selected attempt. Passing `--artifacts-dir` writes an isolated run and does not update `artifacts/latest-valid-recipe-run.json`, so run without `--artifacts-dir` when producing the final proof that feeds `acceptance-cli render`.
 - Use early recipe runs to validate the change. For final PR proof, finish tests and review fixes, then make the local commit if the task or operator authorizes it. Select the earlier proof only if it already came from the proposed clean head. Keep the commit local until publication is authorized.
 - Mobile/Extension add `--record-video=full-run`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
 - Core setup failures: inspect retained state/logs, diagnose and repair drift with `--heal auto`; never weaken assertions. Apply Cook's blocked rule.
@@ -112,10 +112,10 @@ Apply the sections for this flow and platform at each step.
 Apply [review verdicts](team-libraries.md#review-verdicts).
 
 - Mobile/Extension/Terminal: run `/mms-review-pr non-interactive` as self-review of this checkout; apply Cook's blocked rule if the skill is missing.
-- Core has no `review-pr` overlay; review correctness, error/boundary paths, performance, named constants, separation of concerns, dead/debug code, scope, simpler alternatives, downstream compatibility and exports.
+- Core has no generic `review-pr` overlay (domain reviews still run at the domain step below); review correctness, error/boundary paths, performance, named constants, separation of concerns, dead/debug code, scope, simpler alternatives, downstream compatibility and exports.
 - Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped/unchecked areas in `artifacts/review.md`.
 - Fix findings here; repeat the deterministic CI mark after source/test changes and rerun proof when proven behavior changed.
-- Core tests must fail when their guarded behavior is removed.
+- Core tests must fail when their guarded behavior is removed. Running the focused regression test on a temporary revert during Validate/Self-review (revert, run, restore in one command) is expected and does not conflict with the pre-Validate recipe rule.
 - Restore any temporary revert in the same command (revert, run, restore).
 - Block on duplicated derivation, parsing or formulas introduced by this diff, including copies of existing logic.
 - A test that waits on a real timer (sleep, real poll, backoff or timeout) is a blocking finding; use fake timers.
