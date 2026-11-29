@@ -53,7 +53,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 
 ## Fix
 - [ ] 13. Make the minimal AC-mapped fix
-  First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
+  Do not edit product source until step 10 is marked (apart from the step 8 marker). First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
   No unrelated refactoring; locator `data-testid` additions are allowed (rules: proof-rules.md, Implementation and checks).
 - [ ] 14. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 14`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
@@ -62,7 +62,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 15. Write the fixed-behavior after recipe and plan it
   `artifacts/recipe.json` keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
 - [ ] 16. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
-  Run the configured recipe command into a fresh `<task>/artifacts/recipe-runs/<attempt>` with `--record-video=full-run` (omit `--artifacts-dir` when producing the default-location proof that feeds `acceptance-cli render`). If the slot dev server serves stale code or hits an upgrade lock, restart it through the project's `restart-dev-server` action (not `dev-server.sh` directly, and with `AI_AGENT` unset if invoked manually) and reopen the browser if the app listener PID changed; do not assume a `ui.set_input` value mismatch is stale code.
+  Run the configured recipe command with `--record-video=full-run` without `--artifacts-dir` so the harness writes a fresh `<task>/artifacts/recipe-runs/<attempt>` and updates `latest-valid-recipe-run.json` for `acceptance-cli render`. If the slot dev server serves stale code or hits an upgrade lock, restart it through the project's `restart-dev-server` action (not `dev-server.sh` directly, and with `AI_AGENT` unset if invoked manually) and reopen the browser if the app listener PID changed; do not assume a `ui.set_input` value mismatch is stale code.
   After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).
 - [ ] 17. Write regression tests and inspect the CI receipt
   Follow the repository's testing guidance and record the gap when none applies (rules: proof-rules.md, Tests).
@@ -76,7 +76,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 19. Run the domain review
   Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 19 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
-  Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`.
+  Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 20. Rerun proof or record no-rerun
   Rerun the recipe when proven behavior changed; otherwise record an explicit no-rerun decision (rules: proof-rules.md, Runtime proof).
 

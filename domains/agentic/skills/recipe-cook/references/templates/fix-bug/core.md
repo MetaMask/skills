@@ -31,7 +31,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - [ ] 8. Draft the baseline recipe in reuse order
-  When proof is required, draft `artifacts/recipe.json` asserting fixed behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
+  Draft `artifacts/recipe.json` asserting fixed behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing). When `recipe-decision.json` sets `required: false`, use a headless `command` driver through the public API.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
 - [ ] 9. Probe setup and retain the failing baseline run [PROOF: artifacts/recipe-baseline-run]
   Probe reused recipe entry/setup boundaries with a short bound (if using a `tsx` `command` proof, run `yarn build` first if workspace `dist/` outputs are missing), then run into `<task>/artifacts/recipe-baseline-run` with `--json`.
@@ -47,7 +47,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 
 ## Fix
 - [ ] 12. Make the minimal AC-mapped fix
-  No unrelated refactoring; add each required package CHANGELOG entry (rules: proof-rules.md, Implementation and checks).
+  Do not edit product source until step 9 is marked. No unrelated refactoring; add each required package CHANGELOG entry (rules: proof-rules.md, Implementation and checks).
 - [ ] 13. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 13`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 - [ ] 14. Write regression tests and inspect the CI receipt
