@@ -1,13 +1,13 @@
 {
   "repository": "MetaMask/experimental-metamask-recipe-perps",
-  "revision": "fa5755de42c6ba8f4a0a3c30dfe498134d52c43e",
+  "revision": "e58f6453292a3edb3432f491497b057398e36dad",
   "files": {
-    "review/antipatterns.md": "414691c3f806f0c0a255dfe69eacaa4e7caf9066b240c5020a033783e63b8ec4",
-    "review/antipatterns.mobile.md": "6a3c2bb3d2ff6c3d86cca0272c51e7443c79a81e12b1fd2d5770d1b473285b6a",
-    "review/antipatterns.extension.md": "bc4179be1d56ced4979573ecb246943b211a85dac382c61955d2c97ab8f6f652",
-    "review/antipatterns.core.md": "980389b8edf552208d557432b841ee7df0781d99b922bea46aa1bf85fd744d98",
-    "review/antipatterns.terminal.md": "dee8801428e1893a653be5dec6f691a9715f991eed3c7753ea4e477e5c741a13",
-    "review/parity.md": "2b47ea7ba628effb0add9b3a85fbbb154ddcbf2930aadd4309783ab3235098ba",
+    "review/antipatterns.md": "bd777347e5a8e4c9e1401234826bf39214722a311f858696c9befd7ff1c3ed7d",
+    "review/antipatterns.mobile.md": "f2698c04a03c8d8f31eac7cc4a7bdc567d098d66e9df8d4a839387f8308fd162",
+    "review/antipatterns.extension.md": "efe15030f4e76574118d43dc258ff73e46f7a235bca6e9f70894196035431136",
+    "review/antipatterns.core.md": "b697a0dcf5aa91b3bcb7602436953f7a1cbc47d0c626bca3054b194fbf453ce1",
+    "review/antipatterns.terminal.md": "d185a51996d6d16a9d47fa0916db63eb4dcb4146f9ef6038125fc94d4398ea71",
+    "review/parity.md": "5af8eafa64b17661c32359c62de078c7aad87852358361aefc3351c8ca201127",
     "review/shared-packages.md": "9e7bcba85dd29807d3660c5e22b7d263e4fa9933af02344da1efe5cb72b79693",
     "review/report-template.md": "06d4de2a2268d4721ac4e968bff836276c5270d70a4e41681c7dd464e3b19bb7",
     "owned-paths.json": "da97adc1bc225145dc729606804434901162f87eb5076ca9165b72f7e08ae010"
