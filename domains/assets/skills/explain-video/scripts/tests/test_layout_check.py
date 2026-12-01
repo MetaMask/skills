@@ -12,7 +12,7 @@ SKILL = Path(__file__).resolve().parents[2]
 VW = SKILL / "scripts" / "render" / "vw.ts"
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "layout"
 ME_CSS = FIXTURE / "me" / "style.css"
-ME_URL = "https://raw.githubusercontent.com/Prithpal-Sooriya/tiny-video-renderer/v0.2.3/example/styles/motion-engineering/style.css"
+ME_URL = "https://raw.githubusercontent.com/Prithpal-Sooriya/tiny-video-renderer/v0.2.4/example/styles/motion-engineering/style.css"
 ME_SHA = "c2f5f7e9daf7d11718f954c2f1afbe891e0204a12421ec6d2ee7565fff26d17b"
 
 

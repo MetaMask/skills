@@ -94,7 +94,7 @@ After approval, follow these steps in this order. Do not skip or reorder them.
 Run [scripts/setup.sh](scripts/setup.sh) once if `~/.venvs/explain-video` is not yet set up (Kokoro 82M, Misaki, and Whisper).
 Always use the **local Kokoro 82M voice** (`af_heart`, 24 kHz). The voice runs on your machine. Do not use a cloud voice. Do not clone a person's voice.
 
-Videos are built with [scripts/render/vw.ts](scripts/render/vw.ts), a single-file renderer for HTML/TypeScript/Web Animations segments: a copy of <https://github.com/Prithpal-Sooriya/tiny-video-renderer> at `v0.2.3` (sha256 `4311f02377511163984bd222024d2f09e08377102ca91230b1edf80c039b7d51`), derived from Videowright (MIT), plus a local layout and contrast check (`--check`, `scripts/render/layout-check.js`) that is not upstream yet. It needs **no npm install, no `package.json` and no `node_modules`**: Node 22.18+ (verified on 24), Chrome, and ffmpeg. To update it, re-download a newer tag, verify its hash as that repo's README describes, and re-apply the `--check` changes; do not edit it otherwise.
+Videos are built with [scripts/render/vw.ts](scripts/render/vw.ts), a single-file renderer for HTML/TypeScript/Web Animations segments: a byte-identical copy of <https://github.com/Prithpal-Sooriya/tiny-video-renderer> at `v0.2.4` (sha256 `c98273068e8498394158a48d65422ce55c37a616cd2ac4082e025978196e9270`), derived from Videowright (MIT), with its layout and contrast check (`--check`, [scripts/render/layout-check.js](scripts/render/layout-check.js), also byte-identical, sha256 `62a41100d7522f3d116028dd963389c62d74bb271fcdc7f9b32477bd1318055b`). It needs **no npm install, no `package.json` and no `node_modules`**: Node 22.18+ (verified on 24), Chrome, and ffmpeg. To update either file, re-download a newer tag and verify its hash as that repo's README describes; do not edit them otherwise.
 
 1. **Project structure & Config:**
    In the explainer folder (e.g. `~/Videos/explainers/<topic-slug>/`):
@@ -103,7 +103,7 @@ Videos are built with [scripts/render/vw.ts](scripts/render/vw.ts), a single-fil
    - **Motion Engineering:** its CSS comes from the renderer repo, pinned like `vw.ts`. From the explainer folder run:
      ```bash
      mkdir -p styles/motion-engineering
-     curl -fsSL https://raw.githubusercontent.com/Prithpal-Sooriya/tiny-video-renderer/v0.2.3/example/styles/motion-engineering/style.css -o styles/motion-engineering/style.css
+     curl -fsSL https://raw.githubusercontent.com/Prithpal-Sooriya/tiny-video-renderer/v0.2.4/example/styles/motion-engineering/style.css -o styles/motion-engineering/style.css
      echo "c2f5f7e9daf7d11718f954c2f1afbe891e0204a12421ec6d2ee7565fff26d17b  styles/motion-engineering/style.css" | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -)
      cp <skill>/assets/styles/motion-engineering/STYLE.md styles/motion-engineering/
      ```
@@ -188,10 +188,9 @@ The description plays a video only from a GitHub-hosted attachment URL — a bar
 Then upload from the directory that contains the video:
 
 ```bash
-REAL_GH="$(which -a gh | tail -n 1)"   # last match = the real gh; harness shims prepend themselves to PATH
-env -i HOME="$HOME" PATH="$PATH" TERM=xterm "$REAL_GH" pr edit <pr-num> -R <owner>/<repo> --body-file body.md --attach ./video.mp4
+gh pr edit <pr-num> -R <owner>/<repo> --body-file body.md --attach ./video.mp4
 ```
 
-`gh` rewrites the reference to the bare asset URL, which renders as a player. The sanitized environment plus the resolved real-gh path bypass agent-harness `gh` shims (e.g. Kandev's), which inject a fine-grained PAT the upload endpoint rejects. Prerequisites: a browser-flow `gh auth login` (`gho_` token with `repo` scope) in secure storage, and a video under 10 MB.
+`gh` rewrites the reference to the bare asset URL, which renders as a player. Prerequisites: a browser-flow `gh auth login` (`gho_` token with `repo` scope) in secure storage, and a video under 10 MB. If the upload fails, do not work around it: give the video file to the user to attach.
 
 A description edit is not a commit. If any step needs a commit, stop and ask the user to sign it. Do not push an unsigned commit. Do not pass `--no-gpg-sign`.
