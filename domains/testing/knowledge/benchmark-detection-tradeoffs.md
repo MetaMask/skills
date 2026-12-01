@@ -64,7 +64,7 @@ The detector's floors are absolute, in ms: Chrome `load` 13.5, Chrome `uiStartup
 
 ## Throttled CPU runs, with their own floors
 
-A daily run of the startup presets at 2× CPU throttling (metamask-extension#48156, open as of 2026-12-01).
+A daily run of the startup presets at 2× CPU throttling (MetaMask/metamask-extension#48156, open as of 2026-12-01).
 
 - **Statistics:** throttling scales CPU-bound work and leaves network and fixed waits alone, so it raises the share of the interval a code change can move.
 - **Engineering:** a blocking task that a fast runner finishes in under 50 ms is invisible to blocking-time metrics, and at 2× it can cross. Throttled medians are about twice the unthrottled ones, so a floor taken as a percentage of the median would double. Floors for a throttled series come from throttled A/A runs, in ms, never from scaling the unthrottled floor.

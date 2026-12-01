@@ -9,7 +9,7 @@ parent: benchmark-admission
 
 The main-commit performance detector runs after each `Main` workflow on `main`: `.github/workflows/main-detector.yml`, scoring in `.github/scripts/main-detector/`, and its README there, which documents floors, the ping rule and triage. Where the README and `score.mts` disagree, the code decides: as of 2026-12-01 the README's Known limits still describe a job's score as a ratio of means, while `classify` decides on the shift in ms. It compares each commit's build with its nearest earlier first-parent build in paired jobs and posts to Slack. It never blocks a merge.
 
-As of 2026-12-01 it scores `startupStandardHome` only (`uiStartup` and `load`, Chrome and Firefox): the preset is fixed in `main-detector-measure.yml`. Other presets, the daily throttled run and critical-user-flow steps are in open PRs (#48156 throttled and scheduled runs, #48290 critical-user-flow detection, #48395 in-page step timers).
+As of 2026-12-01 it scores `startupStandardHome` only (`uiStartup` and `load`, Chrome and Firefox): the preset is fixed in `main-detector-measure.yml`. Other presets, the daily throttled run and critical-user-flow steps are in open PRs (MetaMask/metamask-extension#48156 throttled and scheduled runs, MetaMask/metamask-extension#48290 critical-user-flow detection, MetaMask/metamask-extension#48395 in-page step timers).
 
 ## Dispatching admission runs
 
@@ -50,4 +50,4 @@ gh workflow run main-detector.yml --repo MetaMask/metamask-extension \
 |---|---|---|---|
 | Standard home startup, unthrottled | 0 of 100, upper bound 2.95%, in-sample (the floors were set from these runs). 0 of 30 separately built no-op pairs | All four series pinged in every usable run at 193 ms (2 × δ_block on Chrome `load`). Chrome `load` 7 of 7, lower bound 65.2% | Actions runs 44809611737 onward (A/A, 2026-11-20), 45390915533 to 45390952603 and 45395532027 (recall) |
 | Power-user home startup, unthrottled | 0 of 68 | 7 of 7 at 147 ms, shift 131 to 154 ms | Recall runs 45955787686 to 45955833599 |
-| Both startup presets, 2× CPU throttle | 0 of 7 | 7 of 7 at 147 ms, shift 143 to 159 ms | #48156, recall runs 46405689461 to 46587837577 |
+| Both startup presets, 2× CPU throttle | 0 of 7 | 7 of 7 at 147 ms, shift 143 to 159 ms | MetaMask/metamask-extension#48156 (daily throttled runs), recall runs 46405689461 to 46587837577 |
