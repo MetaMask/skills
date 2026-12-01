@@ -26,13 +26,14 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 6. Record the target and rationale
   Record the route or surface each AC is proven on and why (rules: proof-rules.md, Plan and baseline).
 - [ ] 7. Plan the baseline proof and apply the Mainnet policy
-  Plan the expected buggy evidence and each AC's state (rules: proof-rules.md, Bug fixing).
+  Plan the expected buggy evidence and each AC's state (rules: proof-rules.md, Bug fixing). Verify live environment/runtime constraints (for example, venue limits or account state) before hardcoding expected error strings in assertions.
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - [ ] 8. Add and commit the reproduction marker
   Add `console.error('[<ticket>] BUG_MARKER: <condition>')` at the bug condition, observe it in the app console log (`terminal/app-console.log`, listed by `mm-harness logs`), and commit it alone as `debug(<ticket>): add reproduction marker`.
 - [ ] 9. Draft the baseline recipe in reuse order
   Draft `artifacts/recipe-baseline.json` asserting the fixed behavior, so the unfixed app fails at the first new-behavior `ac<N>` node, and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
+  `ui.set_input` requires a non-empty string and reads `el.value` immediately after typing, which can race controlled or formatted inputs (`Input target value mismatch`); seed a clean initial value (e.g. a preset button) before typing and assert the rendered value with `ui.wait_for` rather than changing product code for readback.
   Pair ordering, portal or z-index screenshots with a bounding-box read.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
 - [ ] 10. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
@@ -46,13 +47,13 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Add `--already-fixed` to the terminal mark when this branch already fixes it.
 - [ ] 12. Record the root cause
   In TASK.md `## Root Cause`, trace file:line from symptom to source.
-  If the ticket wording has two readings, name both and pick the one its screenshot or ACs confirm; list the callers of the code you change and the states it can be in (disabled, loading, error, empty, flag on/off), marking which ones the fix covers.
+  If the ticket wording has two readings, name both and pick the one its screenshot or ACs confirm; list the callers of the code you change, the states it can be in (disabled, loading, error, empty, flag on/off), and all validation or accessibility edge cases in the touched component (such as empty/decimal boundaries and `aria-invalid`) beyond the ticket's example inputs, marking which ones the fix covers.
   If the root cause is in a shared package (`@metamask/perps-controller` or another Core package), stop with `<task>/mark blocked --reason "..."` naming the Core fix; never work around it in this client.
   With `inputs/plan.md`, apply proof-rules.md, Supplied plan.
 
 ## Fix
 - [ ] 13. Make the minimal AC-mapped fix
-  First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
+  Do not edit product source until step 10 is marked (apart from the step 8 marker). First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
   No unrelated refactoring; locator `data-testid` additions are allowed (rules: proof-rules.md, Implementation and checks).
 - [ ] 14. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 14`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
@@ -61,7 +62,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 15. Write the fixed-behavior after recipe and plan it
   `artifacts/recipe.json` keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
 - [ ] 16. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
-  Run the configured recipe command into a fresh `<task>/artifacts/recipe-runs/<attempt>` with `--record-video=full-run`.
+  Run the configured recipe command with `--record-video=full-run` without `--artifacts-dir` so the harness writes a fresh `<task>/artifacts/recipe-runs/<attempt>` and updates `latest-valid-recipe-run.json` for `acceptance-cli render`. If the slot dev server serves stale code or hits an upgrade lock, restart it through the project's `restart-dev-server` action (not `dev-server.sh` directly, and with `AI_AGENT` unset if invoked manually) and reopen the browser if the app listener PID changed; do not assume a `ui.set_input` value mismatch is stale code.
   After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).
 - [ ] 17. Write regression tests and inspect the CI receipt
   Follow the repository's testing guidance and record the gap when none applies (rules: proof-rules.md, Tests).
@@ -75,7 +76,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 19. Run the domain review
   Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 19 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
-  Work it with `<task>/mark sub <D>-review <criterion-number>`; close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`.
+  Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 20. Rerun proof or record no-rerun
   Rerun the recipe when proven behavior changed; otherwise record an explicit no-rerun decision (rules: proof-rules.md, Runtime proof).
 
