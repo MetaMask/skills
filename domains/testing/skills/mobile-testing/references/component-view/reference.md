@@ -94,7 +94,7 @@ Before declaring the task done, go through this checklist for every test written
 | 25  | **Changed tests repeated before opening the PR** — the `--randomize` repeat started in the background before the format and lint checks (see [Run the Tests](#run-the-tests)) and finished without a failure | On the first failed repetition, note the printed seed and follow Fixing a Flake |
 | 26  | **Format check passes** — run `yarn format:check` (or `npx prettier --check <file>`) on the new test file and every new supporting file (renderer, preset, api-mock). | Run `npx prettier --write <file>` to auto-fix, then re-run the check |
 | 27  | **Lint is clean** — `yarn eslint <file>` passes on every new or edited `*.view.test.tsx`. See [Rules (enforced by lint)](../component-view.md#rules-enforced-by-lint). | Fix the violation. Do not disable the rule to keep a sleep, a nested `find*`, or a bare timeout. |
-| 28  | **No `await findBy*` inside `expect`, and no synchronous content read after an await** — the awaited node can detach before the matcher runs, and a sibling's await does not settle another element's content; both are lint warnings that flip to errors ([metamask-mobile#41004](https://github.com/MetaMask/metamask-mobile/pull/41004)) | Use `await waitFor(() => expect(getBy*(...)).<matcher>())`; see Rules 9 and 10 in [`../component-view.md`](../component-view.md#rules-enforced-by-lint) |
+| 28  | **No `await findBy*` inside `expect`, and no synchronous content read after awaiting a sibling element (within()-scoped and existence reads stay allowed)** — the awaited node can detach before the matcher runs, and a sibling's await does not settle another element's content; both are lint warnings that flip to errors ([metamask-mobile#41004](https://github.com/MetaMask/metamask-mobile/pull/41004)) | Use `await waitFor(() => expect(getBy*(...)).<matcher>())`; see Rules 9 and 10 in [`../component-view.md`](../component-view.md#rules-enforced-by-lint) |
 
 ---
 
@@ -178,7 +178,7 @@ await waitFor(
   () => {
     expect(getAllByTestId(MyViewSelectorsIDs.ROW)).toHaveLength(3);
   },
-  // Rows arrive from a second query chained on the first; name the boundary.
+  // Rows arrive from a second query chained on the first.
   { timeout: 5000 },
 );
 

@@ -49,7 +49,7 @@ Do not read the full reference files until the decision tree or workflow sends y
 
 Component view tests are **integration-level** tests that test views through real Redux state — no mocked hooks or selectors. They live alongside the component as `ComponentName.view.test.tsx` and use a dedicated framework in `tests/component-view/`.
 
-Key constraint: **only Engine and allowed native modules may be mocked** (enforced at runtime by `app/util/test/testSetupView.js` and by the `component-view` ESLint plugin in `eslint.config.mjs` for `**/*.view.test.*`). The full lint list is *Rules (enforced by lint)*.
+Key constraint: **only Engine and allowed native modules may be mocked** (enforced at runtime by `app/util/test/testSetupView.js` and by the `**/*.view.test.*` `no-restricted-syntax` override kept from `.eslintrc.js` and re-applied in `eslint.config.mjs`). The full lint list is *Rules (enforced by lint)*.
 
 
 ## The Framework at a Glance

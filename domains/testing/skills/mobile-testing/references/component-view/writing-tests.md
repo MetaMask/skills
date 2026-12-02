@@ -189,15 +189,12 @@ it('calls quote API with custom slippage when user has set 5% and quote is reque
     store.dispatch(setSlippage('5'));
   });
 
-  await waitFor(
-    () => {
-      expect(updateQuoteSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ slippage: 5 }),
-        expect.anything(),
-      );
-    },
-    { timeout: 1000 },
-  );
+  await waitFor(() => {
+    expect(updateQuoteSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ slippage: 5 }),
+      expect.anything(),
+    );
+  });
 
   updateQuoteSpy.mockRestore();
 });
