@@ -10,6 +10,7 @@ A change to controller state shape, method signatures, event names or payloads, 
 - [ ] **Method signature changes without compatibility plan** — exported controller methods need backward compatibility or coordinated client changes.
 - [ ] **Event name/payload drift** — clients and metrics rely on stable events.
 - [ ] **Package export changes without package-level tests** — changing exports must include consumer-style assertions.
+- [ ] **One-client API shape** — a new method, subscription or event shaped for one client (named after its screen or hook, returning that client's query or view shape, or usable only through its stream layer). New contracts are provider-agnostic, go through the provider interface, and are consumed through one generic stream manager shared by every client. Data that changes over time ships as a subscription with an initial value, not a getter clients must poll. The PR names how Mobile, Extension and Terminal consume it.
 
 <a id="package-release-metadata-must-match-contract-impact"></a>
 
@@ -87,6 +88,15 @@ Display formatting lives in `src/utils/perpsFormatters.ts` as a few reusable for
 
 - [ ] **Duplicate formatting logic** — new or changed controller code repeats rounding, significant-digit, range, sign or fallback logic that `perpsFormatters.ts` already has, instead of calling it.
 - [ ] **Variant function instead of an option** — a new export that differs from an existing formatter only in precision, sign or fallback; add an option instead, in an options object rather than positional arguments.
+
+<a id="provider-rejections-have-two-shapes"></a>
+
+## Provider Rejections Have Two Shapes
+
+A venue call fails either by throwing or by returning a non-`ok` status result that the caller wraps. A fix to API response handling handles and tests both shapes, and a fix in shared code covers every provider path (today `HyperLiquidProvider` and `LighterProvider`).
+
+- [ ] **One rejection shape handled** — the thrown exception is caught but the wrapped non-`ok` result is not, or the reverse. Test both paths.
+- [ ] **Shared fix proven on one provider** — a change in shared code checked against only one provider's path.
 
 <a id="evidence-expected-before-core-perps-review"></a>
 
