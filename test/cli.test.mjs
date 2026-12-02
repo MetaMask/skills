@@ -157,6 +157,41 @@ describe('managed skill pruning', () => {
     }
   });
 
+  test('migrates a managed pre-.mdc RULE.md and keeps a hand-authored one', () => {
+    const run = (installTarget) =>
+      spawnSync('/bin/bash', [INSTALL, '--target', installTarget, '--repo', 'core', '--source', source], {
+        encoding: 'utf8',
+      });
+
+    const managedTarget = path.join(root, 'legacy-managed');
+    const managed = writeInstalledSkill('.cursor/rules', 'mms-current', 'RULE.md', true, managedTarget);
+    const managedResult = run(managedTarget);
+    assert.equal(managedResult.status, 0, `${managedResult.stdout}\n${managedResult.stderr}`);
+    assert.equal(existsSync(path.join(managed, 'RULE.md')), false);
+    assert.ok(existsSync(path.join(managed, 'RULE.mdc')));
+
+    const customTarget = path.join(root, 'legacy-custom');
+    const custom = writeInstalledSkill('.cursor/rules', 'mms-current', 'RULE.md', false, customTarget);
+    const customResult = run(customTarget);
+    assert.equal(customResult.status, 0, `${customResult.stdout}\n${customResult.stderr}`);
+    assert.equal(readFileSync(path.join(custom, 'RULE.md'), 'utf8'), 'Hand-authored.\n');
+    assert.ok(existsSync(path.join(custom, 'RULE.mdc')));
+  });
+
+  test('prunes a stale skill whose only marker is a managed pre-.mdc RULE.md', () => {
+    const stale = writeInstalledSkill('.cursor/rules', 'mms-legacy-stale', 'RULE.md', true);
+    const custom = writeInstalledSkill('.cursor/rules', 'mms-legacy-custom', 'RULE.md', false);
+    const result = spawnSync(
+      '/bin/bash',
+      [INSTALL, '--target', target, '--repo', 'core', '--source', source, '--prune-stale'],
+      { encoding: 'utf8' },
+    );
+
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal(existsSync(stale), false);
+    assert.equal(existsSync(custom), true);
+  });
+
   test('dry-run reports but preserves a stale managed skill', () => {
     const stale = writeInstalledSkill('.agents/skills', 'mms-dry-run-stale', 'SKILL.md', true);
     const result = spawnSync(
