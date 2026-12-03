@@ -512,13 +512,13 @@ describe('installed knowledge references resolve', () => {
   });
 });
 
-describe('corpus: knowledge citations resolve within their own domain', () => {
-  // Asserts a SOURCE-TREE convention, not delivery: the installer does deliver cross-domain
-  // knowledge, so these resolve for an operator. KNOWN_UNRESOLVED may only ever shrink.
+describe('corpus: knowledge citations resolve', () => {
+  // Tests what the installer delivers: the citing domain ships the file, or exactly one other
+  // domain does. KNOWN_UNRESOLVED holds only citations no domain can satisfy, and may only shrink.
   const KNOWN_UNRESOLVED = new Set([
-    'domains/coding/skills/coding-guidelines/repos/metamask-mobile.md → knowledge/testing-layers.md',
-    'domains/pr-workflow/skills/pr-guidelines/repos/metamask-mobile.md → knowledge/testing-layers.md',
-    'domains/pr-workflow/skills/pr-readiness-check/repos/metamask-mobile.md → knowledge/testing-layers.md',
+    'domains/observability/skills/instrumentation/skill.md → knowledge/metrametrics-identity.md',
+    'domains/observability/skills/instrumentation/skill.md → knowledge/segment-governance.md',
+    'domains/observability/skills/sentry-quota/skill.md → knowledge/segment-governance.md',
   ]);
 
   function collectCitations(domainsDir) {
@@ -542,18 +542,39 @@ describe('corpus: knowledge citations resolve within their own domain', () => {
     return found;
   }
 
-  test('no skill cites a knowledge file its own domain does not ship', () => {
+  // The same lookup `resolve_foreign_knowledge` performs, so the guard and the installer agree
+  // on every citation: own domain, else exactly one foreign domain, else nothing to deliver.
+  function foreignDomainsHolding(domainsDir, selfDomain, ref) {
+    return readdirSync(domainsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name !== selfDomain)
+      .filter((d) => existsSync(path.join(domainsDir, d.name, ref)))
+      .map((d) => d.name);
+  }
+
+  function classify(domainsDir, c) {
+    if (existsSync(path.join(domainsDir, c.domain, c.ref))) return 'own';
+    const foreign = foreignDomainsHolding(domainsDir, c.domain, c.ref);
+    if (foreign.length === 1) return 'foreign';
+    return foreign.length === 0 ? 'unresolved' : 'ambiguous';
+  }
+
+  test('every knowledge citation resolves in its own domain or exactly one other', () => {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
     const domainsDir = path.join(repoRoot, 'domains');
-    const unresolved = collectCitations(domainsDir).filter(
-      (c) => !existsSync(path.join(domainsDir, c.domain, c.ref)),
+    const citations = collectCitations(domainsDir);
+
+    const ambiguous = citations.filter((c) => classify(domainsDir, c) === 'ambiguous');
+    assert.deepEqual(
+      ambiguous.map((c) => c.key),
+      [],
+      'knowledge filename exists in more than one domain — the installer cannot choose, so rename one',
     );
 
-    const unexpected = unresolved.filter((c) => !KNOWN_UNRESOLVED.has(c.key));
+    const unresolved = citations.filter((c) => classify(domainsDir, c) === 'unresolved');
     assert.deepEqual(
-      unexpected.map((c) => c.key),
+      unresolved.filter((c) => !KNOWN_UNRESOLVED.has(c.key)).map((c) => c.key),
       [],
-      'new dangling knowledge citation(s) — a skill may only cite its own domain\'s knowledge',
+      'knowledge citation that no domain ships — add the file, or cite one that exists',
     );
   });
 
@@ -577,7 +598,7 @@ describe('corpus: knowledge citations resolve within their own domain', () => {
     const domainsDir = path.join(repoRoot, 'domains');
     const stillBroken = new Set(
       collectCitations(domainsDir)
-        .filter((c) => !existsSync(path.join(domainsDir, c.domain, c.ref)))
+        .filter((c) => classify(domainsDir, c) === 'unresolved')
         .map((c) => c.key),
     );
     const fixed = [...KNOWN_UNRESOLVED].filter((k) => !stillBroken.has(k));
@@ -621,6 +642,13 @@ describe('corpus: content is safe to publish and links stay current', () => {
 
   // Never inline a private name: a denylist in a public repo publishes what it protects.
   // Shape patterns stay inline; names arrive from the environment via SKILLS_PRIVATE_PATTERNS.
+  //
+  // Test fixtures that need a literal remote to parse, keyed by path for the same reason: the
+  // path says which file is exempt without republishing the remote. Only ever shrinks.
+  const KNOWN_FIXTURE_REMOTES = new Set([
+    'domains/agentic/skills/recipe-cook/scripts/tests/platform.test.sh',
+    'domains/pr-workflow/skills/review-pr/scripts/collect-self-review-context.test.mjs',
+  ]);
   test('no personal paths, handles, or private-repo references', () => {
     const PERSONAL = [
       [/(^|[\s"'`(])\/(home|Users)\/[a-z][a-z0-9_.-]*/u, 'absolute personal path'],
@@ -644,11 +672,26 @@ describe('corpus: content is safe to publish and links stay current', () => {
     for (const { rel, body } of allSkillDocs()) {
       body.split('\n').forEach((line, i) => {
         for (const [re, label] of PERSONAL) {
+          if (label === 'ssh remote' && KNOWN_FIXTURE_REMOTES.has(rel)) continue;
           if (re.test(line)) hits.push(`${rel}:${i + 1} (${label})`);
         }
       });
     }
     assert.deepEqual(hits, [], 'personal or private references must not ship in a public skill');
+  });
+
+  test('the fixture-remote list has no stale entries', () => {
+    const SSH_REMOTE = /\bgit@[a-z0-9.-]+:[^\s]+/u;
+    const stillPresent = new Set(
+      allSkillDocs()
+        .filter(({ body }) => body.split('\n').some((line) => SSH_REMOTE.test(line)))
+        .map(({ rel }) => rel),
+    );
+    assert.deepEqual(
+      [...KNOWN_FIXTURE_REMOTES].filter((rel) => !stillPresent.has(rel)),
+      [],
+      'these files no longer carry an ssh remote — remove them from KNOWN_FIXTURE_REMOTES',
+    );
   });
 
   // A frozen branch is worse than a deleted one: the link loads, and the reader gets
