@@ -381,9 +381,6 @@ describe('tools/sync installer resolution', () => {
 });
 
 describe('hook registration', () => {
-  // Copying a hook does not activate it: Claude Code runs one only once it is registered
-  // in settings.json, and the path to register is absolute — different per machine and per
-  // consumer repo, so it cannot be documented as a constant. Both surfaces resolve it.
   let root;
   let source;
   let target;
@@ -456,8 +453,8 @@ describe('hook registration', () => {
     assert.match(all, /legacy-gate\.sh/u);
   });
 
-  // copy_user_bundles writes outside the target repo, so a user-scope hook is the one
-  // install path the notice can miss entirely: copied, never mentioned, never registered.
+  // copy_user_bundles writes outside the target repo, so its hooks need the same
+  // registration notice.
   test('a user-scope skill ships its hook into the registration notice', () => {
     const userRoot = mkdtempSync(path.join(os.tmpdir(), 'mms-userhook-'));
     const userSource = path.join(userRoot, 'source');

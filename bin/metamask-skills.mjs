@@ -942,9 +942,7 @@ function printHookRegistration(args) {
   let entries = [];
   // `hooks/` is copied whole, but the command below is `python3 <file>`, so only a Python
   // hook can be registered from a path alone. Anything else needs its own interpreter, which
-  // the skill does not declare — so collect those separately and name them. Dropping them
-  // silently would reproduce the bug this subcommand exists to fix: a hook that shipped,
-  // looked installed, and never ran.
+  // the skill does not declare, so collect those separately and name them.
   const unregisterable = [];
   try {
     for (const skill of readdirSync(skillsDir, { withFileTypes: true })) {
@@ -964,7 +962,7 @@ function printHookRegistration(args) {
   if (unregisterable.length > 0) {
     warn(
       `${unregisterable.length} hook file(s) are not \`.py\` and cannot be registered as ` +
-        `\`python3 <file>\`; register each by hand with its own interpreter:\n` +
+        `\`python3 <file>\`. Register each by hand with its own interpreter:\n` +
         unregisterable.map((f) => `  ${f}`).join('\n'),
     );
   }
@@ -979,7 +977,7 @@ function printHookRegistration(args) {
     .join(',\n');
 
   process.stdout.write(
-    `${entries.length} hook(s) installed. Copying a hook does not activate it — Claude Code\n` +
+    `${entries.length} hook(s) installed. Copying a hook does not activate it. Claude Code\n` +
       `runs one only once it is registered. Add this to ~/.claude/settings.json, or to\n` +
       `${path.join(target, '.claude', 'settings.json')} to scope it to this repo:\n\n` +
       '  {\n    "hooks": {\n      "PreToolUse": [\n        {\n          "matcher": "Bash",\n          "hooks": [\n' +
