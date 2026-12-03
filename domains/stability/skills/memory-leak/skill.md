@@ -110,7 +110,8 @@ gate. In brief:
 ## CI coverage is neither re-verified nor narrated
 
 Before running a lane, run the PR's own committed tests against its falsifier: mutate the
-mechanism and run the test that covers it. If that test fails, CI already closes the falsifier.
+mechanism, run the test that covers it, and restore the mechanism. If that test fails, CI already
+closes the falsifier.
 Drop the lane, and leave it out of the output entirely: no check counts, no "tests pass at
 head", no "CI already covers X". Only a falsifier the committed tests stay green under earns a
 lane, and only that lane's result is reported.

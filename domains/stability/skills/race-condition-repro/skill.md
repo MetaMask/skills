@@ -64,7 +64,8 @@ tested.
    race. Show both runs — that mutation pair is the evidence, not the green run alone. Where the
    implementation has more than one ordering mechanism, as an asymmetric guarantee does, revert
    each one separately: a single revert turns the suite red if any one test catches it, which
-   hides a test that never exercised its own mechanism.
+   hides a test that never exercised its own mechanism. Restore the implementation after each
+   revert and again at the end: the mutation is an instrument, and the tree ends as it started.
 
 4. **Assert the negative side explicitly.** Cancellation guarantees are proven by absence:
    `expect(recoveryEvent).not.toHaveBeenCalled()`. A suite that only asserts things happened
@@ -86,7 +87,8 @@ tested.
 ## CI coverage is neither re-verified nor narrated
 
 Before running a lane, run the PR's own committed tests against its falsifier: mutate the
-mechanism and run the test that covers it. If that test fails, CI already closes the falsifier.
+mechanism, run the test that covers it, and restore the mechanism. If that test fails, CI already
+closes the falsifier.
 Drop the lane, and leave it out of the output entirely: no check counts, no "tests pass at
 head", no "CI already covers X". Only a falsifier the committed tests stay green under earns a
 lane, and only that lane's result is reported.
