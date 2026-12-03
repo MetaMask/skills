@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Every repository mentioned in this public repo must be fetchable anonymously; the mention is
-// what counts, not the sentiment. Keep the fetch tokenless. Exit 0 ok, 1 unresolvable, 2 offline.
+// Every repository named in this public repo must be fetchable anonymously. The fetch runs
+// without a token, because a token sees private repos and passes them.
+// Exit 0 ok, 1 unresolvable, 2 offline.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,15 +12,12 @@ const ROOT = process.env.SKILLS_LINT_ROOT
 
 // `orgs/`, `sponsors/` and friends are github.com paths that are not repositories.
 const NOT_A_REPO = new Set(['orgs', 'sponsors', 'users', 'settings', 'apps', 'topics', 'features', 'pricing']);
-// Org-internal repos are private to the public but readable by colleagues, and naming them is a
-// deliberate call: they are load-bearing context for the audience this repo is written for. The
-// rule being enforced is about *personal* repos, which are unreachable by colleagues too.
+// MetaMask and Consensys repos are readable by colleagues, so the check targets personal
+// repos, which are not.
 const INTERNAL_OWNERS = new Set(['MetaMask', 'Consensys']);
 // Template placeholders in contributor docs are meant to be substituted, not resolved.
-// `example` and `owner` are here because they are the conventions, not because they turned
-// up: `example` is reserved for documentation by RFC 2606, and `owner/repo` is the slug
-// GitHub's own API docs use. Both resolve to a 404 for everyone, author included, which is
-// the tell that no reader was ever going to follow them.
+// RFC 2606 reserves `example` for documentation, and `owner/repo` is the slug GitHub's own
+// API docs use. Neither resolves.
 const PLACEHOLDER = /^(YOUR|MY|<|\$\{|example$|owner$)/u;
 const REPO_REF = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][\w.-]*)\/([A-Za-z0-9][\w.-]*)/gu;
 const TEXT = /\.(md|sh|py|mjs|cjs|js|ya?ml|json|tsx?)$/u;
