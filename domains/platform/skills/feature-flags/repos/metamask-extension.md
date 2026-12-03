@@ -83,8 +83,8 @@ export function isMyFeatureEnabled(
 ```
 
 Background code reads the bag through the `RemoteFeatureFlagController:getState` messenger
-action. Until this session's fetch completes, that state holds the flags persisted from the
-previous fetch.
+action. Until the browser session's first fetch completes, that state holds the flags
+persisted from the previous fetch.
 
 The selector then composes that predicate over `getRemoteFeatureFlags`, which keeps one
 version-gate interpretation shared between the UI and the background:
