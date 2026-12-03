@@ -216,7 +216,8 @@ only the opt-in path.
 
 ## Related
 
-- The payload axis — what a field holds once it is permitted to leave — is reviewed separately,
-  and a change frequently needs both.
+- `data-egress-diligence` — the payload axis: what a field holds once it is permitted to leave,
+  and whether the Sentry mask, an event property or an interpolated error string should carry it.
+  A change frequently needs both.
 - Instrumentation review covers whether an event is correctly identified and routed, which is a
   third question again.

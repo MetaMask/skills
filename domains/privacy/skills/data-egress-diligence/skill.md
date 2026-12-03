@@ -105,7 +105,7 @@ consent state, basic functionality, compliance and region gates, and what happen
 buffered before a user decided. A correctly masked field sent without consent is the worse
 failure of the two, and nothing here can see it.
 
-That axis is reviewed separately. Run both on a change that adds collection; either alone
+That axis is `consent-gate-diligence`. Run both on a change that adds collection; either alone
 leaves half the question open.
 
 ## Common pitfalls
@@ -125,4 +125,6 @@ leaves half the question open.
   diff-is-mechanical-judgement-is-not pattern.
 - `instrumentation` — whether an event is correctly *identified* and *gated*
   (`optedIn`, `analyticsId`). This skill is about whether its payload is *sendable*.
+- `consent-gate-diligence` — whether a send is permitted at all, for this user, right now.
+  This skill assumes it is and asks what the send carries.
 - `supply-chain-audit` — the third diligence lane, for dependency capability.
