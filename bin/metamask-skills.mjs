@@ -961,6 +961,8 @@ export {
   repoNameFromGitHubUrl,
   repoOverlays,
   cacheHoldsPinnedRef,
+  contentRef,
+  ensurePublicSkillsCache,
   hasSkillsSource,
   shouldSkipPostinstall,
   splitList,

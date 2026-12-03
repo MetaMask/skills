@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -8,6 +8,7 @@ import { after, before, describe, test } from 'node:test';
 import {
   bodyAfterFrontmatter,
   cacheHoldsPinnedRef,
+  ensurePublicSkillsCache,
   hasSkillsSource,
   collectSkills,
   domainMatches,
@@ -325,5 +326,59 @@ describe('cacheHoldsPinnedRef', () => {
   test('a directory with no skills source is never used', () => {
     const empty = mkdtempSync(path.join(root, 'empty-'));
     assert.equal(cacheHoldsPinnedRef(empty), false);
+  });
+});
+
+describe('a missing release tag fails closed', () => {
+  let root;
+  let target;
+  let cache;
+  let pinnedHead;
+  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  const MARKER = 'FALLBACK_MARKER.md';
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-failclosed-'));
+    const origin = path.join(root, 'origin.git');
+    const work = path.join(root, 'work');
+    spawnSync('git', ['init', '-q', '--bare', origin]);
+    mkdirSync(path.join(work, 'domains'), { recursive: true });
+    mkdirSync(path.join(work, 'tools'), { recursive: true });
+    writeFileSync(path.join(work, 'domains', 'a.md'), 'a\n');
+    git(work, 'init', '-q');
+    git(work, 'add', '-A');
+    let tree = git(work, 'write-tree').stdout.trim();
+    const first = git(work, 'commit-tree', tree, '-m', 'first').stdout.trim();
+    // `main` carries a marker the pinned tag does not. The tag itself is never created,
+    // so anything that reaches the marker reached it by widening to the branch.
+    writeFileSync(path.join(work, MARKER), 'reached main\n');
+    git(work, 'add', '-A');
+    tree = git(work, 'write-tree').stdout.trim();
+    const second = git(work, 'commit-tree', tree, '-p', first, '-m', 'second').stdout.trim();
+    git(work, 'update-ref', 'refs/heads/main', second);
+    git(work, 'remote', 'add', 'origin', origin);
+    git(work, 'push', '-q', 'origin', 'main');
+
+    target = path.join(root, 'target');
+    cache = path.join(target, '.skills-cache', 'metamask-skills');
+    mkdirSync(path.dirname(cache), { recursive: true });
+    spawnSync('git', ['clone', '-q', origin, cache]);
+    git(cache, 'reset', '-q', '--hard', first);
+    pinnedHead = git(cache, 'rev-parse', 'HEAD').stdout.trim();
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('the refresh reports failure instead of installing something else', () => {
+    assert.equal(ensurePublicSkillsCache(target), false);
+  });
+
+  test('it does not widen to main', () => {
+    assert.equal(existsSync(path.join(cache, MARKER)), false, 'the cache was updated from main');
+    assert.equal(git(cache, 'rev-parse', 'HEAD').stdout.trim(), pinnedHead, 'the cache HEAD moved');
+  });
+
+  test('the unpinned cache is not used as the skills source', () => {
+    assert.equal(cacheHoldsPinnedRef(cache), false);
   });
 });

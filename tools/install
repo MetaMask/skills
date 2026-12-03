@@ -455,9 +455,10 @@ refuse_if_drifted() {
     # Unchanged since this installer wrote it — safe to replace.
     [[ "$(dir_hash "$dest")" == "$recorded" ]] && return 0
   else
-    # No record: predates the manifest. Fall back to comparing against source,
-    # which is conservative — it refuses a legitimate update too, once, until a
-    # manifest exists. Better a one-time prompt to re-run than a silent delete.
+    # No record: predates the manifest. Compare against source instead, which
+    # cannot tell a local edit from source having moved ahead, so it refuses both.
+    # The refusal repeats on every run until `--force`: nothing records a manifest
+    # row for a path it refused, and clearing it by re-running would delete an edit.
     diff -r -q "$src" "$dest" >/dev/null 2>&1 && return 0
   fi
 

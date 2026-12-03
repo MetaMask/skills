@@ -869,3 +869,61 @@ describe('a stale cache does not outrank the bundled content', () => {
     assert.ok(parsed.skills.length > 0, 'discovery returned nothing, so the checks above prove nothing');
   });
 });
+
+describe('a refusal is not cleared by re-running', () => {
+  let root;
+  let source;
+  let target;
+  const installed = (t) => path.join(t, '.claude/skills', 'mms-guidelines', 'references', 'a.md');
+  const run = (...extra) =>
+    spawnSync('/bin/bash', [INSTALL, '--target', target, '--repo', 'core', '--source', source, ...extra], {
+      encoding: 'utf8',
+    });
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-refuse-rerun-'));
+    source = path.join(root, 'source');
+    target = path.join(root, 'target');
+    const dir = path.join(source, 'domains', 'coding', 'skills', 'guidelines');
+    mkdirSync(path.join(dir, 'references'), { recursive: true });
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(source, 'tools', 'install'));
+    mkdirSync(target, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'skill.md'),
+      ['---', 'name: guidelines', 'description: guidelines', 'maturity: stable', '---', 'Body.'].join('\n'),
+    );
+    writeFileSync(path.join(dir, 'references', 'a.md'), 'source v1\n');
+    assert.equal(run().status, 0, 'seed install should succeed');
+    // Drop the manifest to reproduce a target installed before it existed, which is the
+    // state every upgrading user is in, then move source ahead of the installed copy.
+    rmSync(path.join(target, '.claude/skills', 'mms-guidelines', '.mms-install-manifest'), { force: true });
+    writeFileSync(path.join(dir, 'references', 'a.md'), 'source v2\n');
+    writeFileSync(installed(target), 'edited by hand\n');
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('the first run refuses and keeps the edit', () => {
+    const first = run();
+    assert.equal(first.status, 1, first.stdout);
+    assert.match(first.stderr, /REFUSED/u);
+    assert.equal(readFileSync(installed(target), 'utf8'), 'edited by hand\n');
+  });
+
+  test('a bare re-run refuses again rather than overwriting', () => {
+    const second = run();
+    assert.equal(second.status, 1, 'a re-run cleared the refusal and would have overwritten the edit');
+    assert.match(second.stderr, /REFUSED/u);
+    assert.equal(
+      readFileSync(installed(target), 'utf8'),
+      'edited by hand\n',
+      'the edit was overwritten by a re-run; only --force may discard it',
+    );
+  });
+
+  test('--force is the only way through', () => {
+    assert.equal(run('--force').status, 0);
+    assert.equal(readFileSync(installed(target), 'utf8'), 'source v2\n');
+  });
+});
