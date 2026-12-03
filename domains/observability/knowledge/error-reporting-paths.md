@@ -10,11 +10,11 @@ What reaches Sentry when something throws, and what a `catch` does to that.
 
 Read at `metamask-extension` [`a5fc11920`](https://github.com/MetaMask/metamask-extension/commit/a5fc11920). The reporting paths below are the extension's; on another client, check its own `Sentry.init` before relying on them. Weighting a finding by how loudly its failure reports holds on any client.
 
-## An uncaught throw already reports
+## An uncaught throw already reports in page contexts
 
 `Sentry.init` in [`app/scripts/lib/setupSentry.ts`](https://github.com/MetaMask/metamask-extension/blob/a5fc11920/app/scripts/lib/setupSentry.ts#L199) passes an `integrations` array and never sets `defaultIntegrations: false`. A grep for `defaultIntegrations` across `app/` and `shared/` returns nothing, so the browser SDK merges its own defaults alongside the listed ones.
 
-That default list includes `globalHandlersIntegration()`, which hooks `onerror` and `onunhandledrejection`. So an uncaught throw and an unhandled rejection both produce a Sentry event with no code at the throw site doing anything.
+That default list includes `globalHandlersIntegration()`, which hooks `onerror` and `onunhandledrejection`. So in a page context an uncaught throw and an unhandled rejection both produce a Sentry event with no code at the throw site doing anything. `globalHandlersIntegration` is written against `window` events, and the MV3 service worker has no `window`, so the worker scope is a separate and unverified case.
 
 ## A catch that only logs deletes the report
 
@@ -40,7 +40,7 @@ Weight findings by observability rather than by likelihood alone. **An unlikely 
 
 ## Not established: the MV3 service worker scope
 
-Whether the MV3 service worker's global scope hooks these handlers the way the window scope does. `globalHandlersIntegration` is written against `window` events, and the worker has no `window`. Settling it needs a runtime check in the worker context rather than a reading of the SDK source, and until then the reported-versus-silent claim above is verified for page contexts only.
+Whether the MV3 service worker's global scope hooks these handlers the way the window scope does. Settling it needs a runtime check in the worker context rather than a reading of the SDK source.
 
 ## Related
 
