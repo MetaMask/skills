@@ -8,7 +8,7 @@ description: What already reaches Sentry when a path throws, and why a catch tha
 
 What reaches Sentry when something throws, and what a `catch` does to that.
 
-Read at `metamask-extension` [`a5fc11920`](https://github.com/MetaMask/metamask-extension/commit/a5fc11920).
+Read at `metamask-extension` [`a5fc11920`](https://github.com/MetaMask/metamask-extension/commit/a5fc11920). The reporting paths below are the extension's; on another client, check its own `Sentry.init` before relying on them. The weighting rule under "A reported-but-swallowed path is still quiet" holds on any client.
 
 ## An uncaught throw already reports
 
