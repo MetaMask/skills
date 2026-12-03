@@ -1,12 +1,12 @@
 ---
 name: metrics-pipeline-design
 domain: performance
-description: Four-layer metric pipeline architecture for E2E benchmarks, with domain-specific statistical bounds and split reporting paths.
+description: The four layers of the E2E benchmark metric pipeline in metamask-extension, the per-metric sanity bounds each new metric type needs, and where aggregates and per-run samples are each reported.
 ---
 
 # Metrics Pipeline Design
 
-Architecture for adding metric types to an E2E benchmark suite. Separates collection, running, statistics, and reporting into independent layers.
+The symbols named below are `metamask-extension`'s, at [`b1bca38`](https://github.com/MetaMask/metamask-extension/tree/b1bca3855bab7a078bd1ba7f3268db76fedce759).
 
 ## Architecture
 
@@ -26,14 +26,14 @@ Flow files call the collector and return snapshots alongside timers. No flow fil
 ## Adding a New Metric Type
 
 1. **Create collector** — function returning typed snapshot with nullable fields for unobserved metrics
-2. **Define types** — per-run snapshot, aggregated (reuse `TimerStatistics` for numeric fields), summary
+2. **Define types** — per-run snapshot, aggregated (reuse [`TimerStatistics`](https://github.com/MetaMask/metamask-extension/blob/b1bca3855bab7a078bd1ba7f3268db76fedce759/shared/constants/benchmarks.ts) for numeric fields), summary
 3. **Add domain-specific bounds** — each numeric field gets `{ min, max, allowZero }`
 4. **Wire into runner** — collect alongside timers, call aggregation
 5. **Add reporter** — per-run spans with `setMeasurement`, aggregated summary as structured log
 
-## Domain-Specific Statistical Bounds
+## Per-Metric Sanity-Check Bounds
 
-Generic timer bounds (1ms–120s, zero=invalid) silently discard valid data from other domains.
+Generic timer bounds (1ms–120s, zero=invalid) silently discard valid data from other metric types. [`filterBySanityChecks`](https://github.com/MetaMask/metamask-extension/blob/b1bca3855bab7a078bd1ba7f3268db76fedce759/test/e2e/benchmarks/utils/statistics.ts) applies them.
 
 ```typescript
 // WRONG: CLS values (0–1) all rejected by min=1ms floor
@@ -49,7 +49,7 @@ const BOUNDS = {
 
 **Rule:** When adding a new metric type, verify whether existing `filterBySanityChecks` assumptions (ms units, zero=invalid) hold. If not, define metric-specific bounds.
 
-`allowZero` is the critical distinction: CLS=0 means perfect stability (valid); timer=0ms means measurement error (invalid).
+`allowZero` is the distinction: CLS=0 means perfect stability (valid); timer=0ms means measurement error (invalid).
 
 ## Split Reporting Path
 
@@ -60,8 +60,6 @@ const BOUNDS = {
 
 `tracesSampleRate: 1.0` required in CI so all per-run spans are captured.
 
-## SDK Isolation Pattern
+## Keeping the Node and Browser Sentry SDKs Apart
 
-When CI benchmark scripts run in Node but the extension uses a browser SDK (e.g. `@sentry/node` vs `@sentry/browser`): these never share a process. The package manager resolves separate versions per dependency tree. No compatibility issue — they are fully isolated under different lockfile entries.
-
-Risk: a shared module accidentally importing from the wrong SDK at bundle time. Mitigation: keep the CI SDK as a devDependency excluded from extension builds.
+CI benchmark scripts run in Node and the extension uses a browser SDK (`@sentry/node` against `@sentry/browser`), so the two resolve to separate lockfile entries and run in separate processes. The remaining exposure is the import target: a module shared between the benchmark scripts and the extension can pick up the wrong SDK at bundle time. Keep the CI SDK a devDependency excluded from extension builds.
