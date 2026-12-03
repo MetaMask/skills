@@ -61,7 +61,7 @@ Low fan-out + discrete user action + already gated = fine. Don't flag healthy sp
 ### Mitigate
 Pick the lowest tier that stops the bleed.
 
-## PR Report
+## Output format
 
 What the review emits, not a form the author fills in. Every field but the last is derivable from the diff plus one Sentry query; the last is the author's, and it is the term the estimate is most sensitive to.
 
