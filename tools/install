@@ -36,7 +36,7 @@ INCLUDE_USER=false
 PRUNE_STALE=false
 FORCE_OVERWRITE=false
 SOURCES=()
-# Paths whose installed copy is ahead of source. Populated by refuse_if_drifted;
+# Paths whose installed copy has local changes. Populated by refuse_if_drifted;
 # reported at exit. An install that would destroy local edits fails instead.
 DRIFTED=()
 
@@ -909,7 +909,7 @@ DRIFTED_COUNT=${#DRIFTED[@]}
 set -u
 if (( DRIFTED_COUNT > 0 )); then
   echo >&2
-  echo "Refused to overwrite $DRIFTED_COUNT path(s) whose installed copy is ahead of source:" >&2
+  echo "Refused to overwrite $DRIFTED_COUNT path(s) whose installed copy has local changes:" >&2
   for d in "${DRIFTED[@]}"; do echo "  - $d" >&2; done
   echo >&2
   echo "These were left untouched. Copy the changes back into the source skill and" >&2
