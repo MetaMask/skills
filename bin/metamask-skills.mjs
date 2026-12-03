@@ -382,6 +382,21 @@ function contentRef(env = process.env) {
   return null;
 }
 
+// Only a cache sitting on the pinned ref may outrank the bundled `domains/`. A cache left
+// at an earlier tag still has `domains/`, so a content check alone cannot tell current from
+// stale, and the stale copy would win over the tarball that does match this version. An
+// explicit SKILLS_REF names a ref the tarball cannot supply, so that case keeps the old test.
+function cacheHoldsPinnedRef(cache) {
+  if (!hasSkillsSource(cache)) return false;
+  const selected = contentRef();
+  if (!selected) return false;
+  if (!selected.pinned) return true;
+  if (!isGitDir(cache)) return false;
+  const head = run('git', ['-C', cache, 'rev-parse', 'HEAD']);
+  const want = run('git', ['-C', cache, 'rev-parse', `${selected.ref}^{commit}`]);
+  return head.status === 0 && want.status === 0 && head.stdout.trim() === want.stdout.trim();
+}
+
 function ensurePublicSkillsCache(target) {
   const cache = cacheDir(target);
   const selected = contentRef();
@@ -495,7 +510,7 @@ function buildDelegatedEnv(target) {
 
   if (!env.METAMASK_SKILLS_DIR) {
     const cache = cacheDir(target);
-    env.METAMASK_SKILLS_DIR = hasSkillsSource(cache) ? cache : PACKAGE_ROOT;
+    env.METAMASK_SKILLS_DIR = cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
   }
 
   return { env, localConfig };
@@ -945,6 +960,7 @@ export {
   inferRepoFromBasename,
   repoNameFromGitHubUrl,
   repoOverlays,
+  cacheHoldsPinnedRef,
   hasSkillsSource,
   shouldSkipPostinstall,
   splitList,

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import {
   bodyAfterFrontmatter,
+  cacheHoldsPinnedRef,
+  hasSkillsSource,
   collectSkills,
   domainMatches,
   expandHome,
@@ -276,5 +279,51 @@ describe('collectSkills (fixture)', () => {
 
   test('returns empty for a source without skills', () => {
     assert.deepEqual(collectSkills([path.join(root, 'nonexistent')], 'core'), []);
+  });
+});
+
+describe('cacheHoldsPinnedRef', () => {
+  let root;
+  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  const pinnedTag = () =>
+    `v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
+
+  function makeCache(tagToCheckOut) {
+    const cache = mkdtempSync(path.join(root, 'cache-'));
+    mkdirSync(path.join(cache, 'domains'), { recursive: true });
+    mkdirSync(path.join(cache, 'tools'), { recursive: true });
+    writeFileSync(path.join(cache, 'domains', 'a.md'), 'a\n');
+    git(cache, 'init', '-q');
+    git(cache, 'add', '-A');
+    const tree = git(cache, 'write-tree').stdout.trim();
+    const older = git(cache, 'commit-tree', tree, '-m', 'older').stdout.trim();
+    git(cache, 'update-ref', 'HEAD', older);
+    git(cache, 'tag', 'v0.0.1-old', older);
+    const current = git(cache, 'commit-tree', tree, '-p', older, '-m', 'current').stdout.trim();
+    git(cache, 'tag', pinnedTag(), current);
+    git(cache, 'update-ref', 'HEAD', tagToCheckOut === 'pinned' ? current : older);
+    return cache;
+  }
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-cacheref-'));
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('a cache left at an earlier tag does not outrank the bundled content', () => {
+    const stale = makeCache('old');
+    // The content check the decision used to rest on still passes here, which is why the
+    // stale copy won; the ref check is what separates a current cache from an old one.
+    assert.equal(hasSkillsSource(stale), true);
+    assert.equal(cacheHoldsPinnedRef(stale), false);
+  });
+
+  test('a cache sitting on the pinned tag is used', () => {
+    assert.equal(cacheHoldsPinnedRef(makeCache('pinned')), true);
+  });
+
+  test('a directory with no skills source is never used', () => {
+    const empty = mkdtempSync(path.join(root, 'empty-'));
+    assert.equal(cacheHoldsPinnedRef(empty), false);
   });
 });

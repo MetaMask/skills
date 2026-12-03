@@ -797,3 +797,52 @@ describe('cross-domain knowledge references', () => {
     rmSync(clash, { recursive: true, force: true });
   });
 });
+
+describe('a stale cache does not outrank the bundled content', () => {
+  let root;
+  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-stalecache-'));
+    const cache = path.join(root, '.skills-cache', 'metamask-skills');
+    const skillDir = path.join(cache, 'domains', 'testing', 'skills', 'stale-marker-skill');
+    mkdirSync(skillDir, { recursive: true });
+    mkdirSync(path.join(cache, 'tools'), { recursive: true });
+    writeFileSync(
+      path.join(skillDir, 'skill.md'),
+      ['---', 'name: stale-marker-skill', 'description: Only ever present in a stale cache', 'maturity: stable', '---', 'Body.'].join('\n'),
+    );
+    writeFileSync(path.join(cache, 'tools', 'placeholder'), 'x\n');
+    const version = JSON.parse(readFileSync(path.join(path.dirname(BIN), '..', 'package.json'), 'utf8')).version;
+    git(cache, 'init', '-q');
+    git(cache, 'add', '-A');
+    const tree = git(cache, 'write-tree').stdout.trim();
+    const older = git(cache, 'commit-tree', tree, '-m', 'older release').stdout.trim();
+    const current = git(cache, 'commit-tree', tree, '-p', older, '-m', 'current release').stdout.trim();
+    // The cache is parked on the earlier tag while the package pins the later one, which is
+    // the state a release window leaves behind when the new tag is not pushed yet.
+    git(cache, 'tag', `v${version}`, current);
+    git(cache, 'update-ref', 'HEAD', older);
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('discovery reads the bundled domains, not a cache parked on an earlier tag', () => {
+    const result = runCli(['list', '--json', '--target', root, '--repo', 'core']);
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = JSON.parse(result.stdout);
+    const cache = path.join(root, '.skills-cache', 'metamask-skills');
+    assert.equal(
+      parsed.sources.includes(cache),
+      false,
+      'a cache left on an earlier tag was used as the skills source',
+    );
+    assert.deepEqual(parsed.sources, [path.resolve(path.dirname(BIN), '..')]);
+    assert.equal(
+      parsed.skills.some((s) => s.id === 'testing/stale-marker-skill'),
+      false,
+      'the stale cache content reached discovery',
+    );
+    assert.ok(parsed.skills.length > 0, 'discovery returned nothing, so the checks above prove nothing');
+  });
+});
