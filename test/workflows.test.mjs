@@ -12,7 +12,8 @@ const WORKFLOWS = path.resolve(
 );
 
 // `uses: owner/repo@ref` and `uses: owner/repo/path/to.yml@ref`, but not `uses: ./local`.
-const EXTERNAL_USES = /^\s*-?\s*uses:\s*([A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+)@(\S+)/u;
+// Quotes are optional in YAML, so a matcher that skips `uses: "owner/repo@v1"` lets it through.
+const EXTERNAL_USES = /^\s*-?\s*uses:\s*["']?([A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+)@([^\s"']+)/u;
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
 
 function workflowFiles() {
@@ -58,6 +59,12 @@ describe('workflow action references', () => {
       .filter((r) => !/#\s*v?\d+(\.\d+)*/u.test(r.raw))
       .map((r) => `${r.file}:${r.line} → ${r.action}`);
     assert.deepEqual(unlabelled, [], 'add a trailing `# v<version>` comment beside the hash');
+  });
+
+  test('a quoted reference is matched, so it cannot skip the checks above', () => {
+    const m = EXTERNAL_USES.exec('      uses: "owner/action@v1"');
+    assert.ok(m, 'a quoted `uses:` must match, or an unpinned reference passes both checks');
+    assert.equal(m[2], 'v1', 'the captured ref must not include the closing quote');
   });
 
   test('at least one external reference exists, so the checks above are not vacuous', () => {
