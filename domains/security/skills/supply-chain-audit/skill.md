@@ -38,53 +38,54 @@ different question and is blind to the others, so a single green check is never 
 | **does untrusted code run in CI?** | **`uses:` pinning** in `.github/workflows` | third-party actions pinned to a full SHA, not a mutable tag |
 | **does untrusted code run at install?** | **`.yarn/plugins/*.cjs`** + their `spec:` URLs | committed bundle reviewed; spec pinned, not `main` |
 
-## The fronts that no scanner covers
+## The five lanes no upstream scanner covers
 
 Socket, `audit`, and LavaMoat all examine the dependency **as published**. The last five lanes
-above are things *your own repo, or your CI,* does around dependencies afterwards, so no
-upstream scanner sees them. Measured on `metamask-extension` today, to show these aren't hypothetical:
+in the table above are things *your own repo, or your CI,* does around dependencies afterwards,
+so no upstream scanner sees them. Measured on `metamask-extension` at
+[`b1bca38`](https://github.com/MetaMask/metamask-extension/tree/b1bca3855bab7a078bd1ba7f3268db76fedce759)
+(2026-12-03):
 
 - **Yarn patches — 53 of them.** A patch is arbitrary modification of a dependency's source,
   applied at install, living in your repo. The package can be clean at every scanner and still
   execute your patch. **Read every patch diff on change**, the same way you'd read a diff to
   `app/`. A patch that grows beyond its stated purpose, or touches a file unrelated to the bug it
   works around, is the finding. Record why each patch exists and what removes it (upstream fix,
-  version bump) — an unattributed patch is technical debt with a security surface.
+  version bump). An unattributed patch is technical debt with a security surface.
 
-- **`resolutions` — 149 entries.** Forcing a version across the tree. Two failure modes: a pin
+- **`resolutions` — 183 entries.** Forcing a version across the tree. Two failure modes: a pin
   that holds a transitive *below* the version that fixed an advisory (audit may not flag it,
-  because the range resolves), and outright substitution — this repo maps several packages to
-  `npm:npm-empty-package@1.0.0` to neutralize them. Substitution is legitimate and deliberate,
-  but it means **"same version range" does not imply "same code"**, so treat a resolution
-  change as a dependency change and re-run the lanes on it.
+  because the range resolves), and outright substitution, which `metamask-extension` uses on
+  three packages mapped to `npm:npm-empty-package@1.0.0` to neutralize them. Substitution is
+  legitimate and deliberate, but it means **"same version range" does not imply "same code"**,
+  so treat a resolution change as a dependency change and re-run the lanes on it.
 
 - **`npmAuditIgnoreAdvisories` — a suppression list.** Entries here are accepted risks by
-  definition, and this repo's numeric IDs carry no inline reason (its deprecation entries do).
-  This directly contradicts this skill's own falsifier: an unaccounted finding is the output.
-  Each entry wants a reason, an owner, and a condition that retires it. An ignore list nobody
-  revisits converts a finding into silence.
+  definition: 11 advisory IDs and 6 deprecation entries, each carrying a comment that names the
+  advisory and the reason. Three of the 11 also name the condition that retires them (two on a
+  React Router upgrade, one on a patched `picomatch`, with a tracking issue); the other eight
+  name no condition, and none of the 17 names an owner. An ignore list nobody revisits converts
+  a finding into silence.
 
-- **CI action pinning — all 7 third-party actions are SHA-pinned.** The MetaMask org's Actions
-  policy blocks unpinned or non-allowlisted third-party actions at workflow dispatch. It allows
-  GitHub-owned (`actions/*`, `github/*`) and `MetaMask/*` actions by tag, and 107 of the 112
-  `actions/*` uses in `.github/workflows` ride one (`actions/checkout@v6`,
-  `actions/github-script@v8`). On a diff,
-  the lane's question is whether a `uses:` line adds a third-party action, and whether that
-  action is pinned to a full 40-char commit SHA.
+- **CI action pinning — all 8 third-party actions are SHA-pinned.** The MetaMask org's Actions
+  policy blocks unpinned or non-allowlisted third-party actions at workflow dispatch, and allows
+  GitHub-owned (`actions/*`, `github/*`) and `MetaMask/*` actions by tag. On a diff, the lane's
+  question is whether a `uses:` line adds a third-party action, and whether that action is
+  pinned to a full 40-char commit SHA.
 
-- **Yarn plugins execute at install with full privilege.** Three `.cjs` bundles are committed
-  (good — the committed bytes are what runs), but their `spec:` URLs point at
+- **Yarn plugins execute at install with full privilege.** Three `.cjs` bundles are committed,
+  so the committed bytes are what runs, and the two carrying a `spec:` URL point at
   `raw.githubusercontent.com/.../main/...`, a moving branch. Re-importing pulls whatever `main`
   holds that day. Pin the spec to a tag or SHA, and review the bundle diff when it changes.
 
-**Also consider `enableHardenedMode`** (Yarn 4) — not currently set here. It validates
-resolutions and checksums against the registry, and is designed for exactly the untrusted-PR
-case. And leave `checksumBehavior` at its default (`throw`): a checksum mismatch means the
-registry served different bytes for a version you already resolved, which is a signal, not a
-nuisance.
+**Also consider `enableHardenedMode`** (Yarn 4), unset in `metamask-extension` at that commit.
+It validates resolutions and checksums against the registry, and is designed for exactly the
+untrusted-PR case. And leave `checksumBehavior` at its default (`throw`): a checksum mismatch
+means the registry served different bytes for a version you already resolved, which is a signal,
+not a nuisance.
 
 Run the lanes the change actually touches. A lockfile-only bump of a build-time dev dependency
-does not need the same treatment as a new runtime dependency in the wallet's hot path — but
+does not need the same treatment as a new runtime dependency in the wallet's hot path, but
 say which lanes you ran and which you skipped, and why.
 
 ## Method
@@ -103,8 +104,8 @@ say which lanes you ran and which you skipped, and why.
 
 3. **Prefer the CI-generated artifact over a local regeneration.** Where a bot regenerates
    something (policies especially) and CI enforces drift, that committed artifact is
-   authoritative. Regenerate locally only as a **fallback** — bot hasn't run, branch unpushed,
-   variant not covered — and note that the provenance is weaker (your node version, OS, and
+   authoritative. Regenerate locally only as a **fallback** (bot hasn't run, branch unpushed,
+   variant not covered), and note that the provenance is weaker (your node version, OS, and
    lockfile resolution, not CI's). Re-check against the bot's artifact once it runs.
 
 4. **Disposition every finding; the reason is the deliverable.** For each alert or advisory:
@@ -130,11 +131,11 @@ say which lanes you ran and which you skipped, and why.
 LavaMoat policy grants are a specialized lane with their own method and tooling. **Delegate to
 `lavamoat-policy`** and fold its result in as this audit's capability-containment lane.
 
-Do not restate that lane's question as "does each new capability have a call site" — the policy
+Do not restate that lane's question as "does each new capability have a call site": the policy
 is generated by static analysis, so it always does, and that check cannot fail. The lane's actual
-output is a least-privilege triage: which grants are removal candidates (`🔍 candidate`, their
+output is a least-privilege triage: which grants are removal candidates (`candidate`, their
 gate is never opened by our usage), which are candidates at a stated cost, and which show no gate
-(`➖ no gate found`), plus anything the reading turned up bearing on security. Carry those
+(`no gate found`), plus anything the reading turned up bearing on security. Carry those
 findings through; do not compress them to a pass/fail.
 
 Keep the boundary straight in the writeup: **a clean policy diff does not mean a safe
@@ -152,7 +153,7 @@ Supply-chain assessment — <package> <old> -> <new>   (<direct|transitive|resol
   resolutions        <forced/stubbed entries touched> | unchanged
   audit ignores      <npmAuditIgnoreAdvisories added> → reason + retire-when | unchanged
   ci actions         <third-party uses: added> → SHA-pinned? | unchanged
-  capabilities       → lavamoat-policy: <🔍 candidate: …; ➖ no gate found: …>  | no policy change
+  capabilities       → lavamoat-policy: <candidate: …; no gate found: …>  | no policy change
   lanes skipped      <lane> — <why>
 Unresolved: <finding> — <what would settle it>   | none
 ```
@@ -167,7 +168,8 @@ unresolved and what would settle it.
 
 - `lavamoat-policy` — the capability-containment engine this skill delegates to.
 - `assets/dependency-bump-audit` — the other half of *is this bump safe?*: whether the new
-  versions break this repo's own code, audited against release notes and call sites. It fires on
+  versions break the code of the repo taking the bump, audited against release notes and call
+  sites. It fires on
   the same `package.json` and `yarn.lock` diffs this skill does and answers a different question,
   so on a bump PR both apply: that skill rules on behavior, this one on risk.
 - `knowledge/extension-messaging-and-isolation.md` — who can reach a background handler, which isolation boundaries actually hold, and what a deeplink signature covers.
