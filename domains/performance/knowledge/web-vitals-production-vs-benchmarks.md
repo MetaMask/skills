@@ -6,7 +6,7 @@ description: Web Vitals need different collection in production (web-vitals lib)
 
 # Web Vitals — Production vs Benchmarks
 
-Collection differs by environment due to timing constraints.
+Production reports Web Vitals on `visibilitychange`; benchmarks query `PerformanceObserver` on demand.
 
 ## Production — `web-vitals` library
 - Reports on `visibilitychange` / `pagehide`
@@ -18,4 +18,5 @@ Collection differs by environment due to timing constraints.
 
 ## Benchmarks — direct `PerformanceObserver`
 - Query on demand (not dependent on page hide)
-- Fits an existing `collectMetrics()` pattern
+- Fits an existing [`collectMetrics()`](https://github.com/MetaMask/metamask-extension/blob/b1bca3855bab7a078bd1ba7f3268db76fedce759/test/e2e/webdriver/driver.js) pattern
+- Metrics: **INP, LCP, CLS, TBT** (a benchmark flow is bounded, so TBT's total is defined)

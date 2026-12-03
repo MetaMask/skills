@@ -6,12 +6,12 @@ description: Core Web Vitals (INP, TBT) are runtime responsiveness metrics, not 
 
 # Web Vitals as Runtime Metrics
 
-Core Web Vitals (INP, TBT) measure **runtime responsiveness**, not just page load. For a browser extension this distinction is critical.
+Core Web Vitals (INP, TBT) measure **runtime responsiveness**, not just page load.
 
-- **Page load is less relevant** — the popup opens fast; there's no traditional navigation.
+- **Page load is less relevant** — an extension popup has no document navigation to time.
 - **Runtime interactions matter** — every button click, form submit, confirmation. INP and TBT measure responsiveness during interactions. As CI benchmark gates both have measurement limits: INP is quantized to 8 ms before any harness code sees it, and TBT and every long-task metric read exactly 0 in 60 of 60 Firefox runs.
 
-## Orthogonal to distributed tracing
+## Web Vitals and Distributed Tracing Answer Different Questions
 
 | | Web Vitals | Distributed Tracing |
 |---|---|---|
@@ -19,4 +19,4 @@ Core Web Vitals (INP, TBT) measure **runtime responsiveness**, not just page loa
 | Scope | user perception | operation attribution |
 | Granularity | per-interaction aggregate | per-operation breakdown |
 
-Use both — perception (web vitals) + attribution (tracing) — not one instead of the other.
+Read them together: Web Vitals for perception, tracing for attribution.
