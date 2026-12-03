@@ -1,7 +1,7 @@
 ---
 name: benchmark-statistical-hygiene
 domain: performance
-description: Three patterns for defensible A/B benchmark results: one primary analysis with per-round sensitivity, fix-vector isolation, and artifact sort-order trap.
+description: Three patterns for defensible A/B benchmark results: one primary analysis fixed before the runs with per-round sensitivity, one changed code path per flow, and sorting artifacts by timestamp rather than filename.
 ---
 
 # Benchmark Statistical Hygiene
@@ -13,6 +13,8 @@ Three patterns that prevent the most common classes of invalid benchmark conclus
 Later benchmark rounds accumulate system noise (background load, memory pressure, I/O contention). Pooling all rounds blindly treats noisy late-session data equally with clean early-session data.
 
 **Instead:** Fix one primary analysis per metric before the runs, including any rule for dropping a round, such as a stability check that does not look at the treatment effect. Compute per-round statistics as sensitivity analyses and report them with explicit round attribution. They cannot change the verdict. Choosing the round with the cleanest signal after seeing the data is cherry-picking a favorable time range.
+
+The figures below are illustrative, not measured:
 
 ```
 Round 1 (clean):    metric X → treatment wins,           p=0.04, d=-1.7
@@ -26,9 +28,9 @@ Report, with pooled as the primary analysis and no round-drop rule fixed in adva
    Sensitivity: Round 1 alone p=0.04, d=-1.7. Round 3 alone d=+0.04."
 ```
 
-## Pattern: Isolate the Fix Vector
+## Pattern: One Changed Code Path per Flow
 
-Design each benchmark flow to exercise the optimization's specific input vector as its primary signal source. Incidental coverage produces fragile results where signal-to-noise depends on how much of the measured duration is optimization-affected.
+Design each benchmark flow so that the code path the optimization changes is its primary signal source. Incidental coverage produces fragile results where signal-to-noise depends on how much of the measured duration is optimization-affected. The shares below illustrate that gap and are not measured values.
 
 | | Weak | Strong |
 |-|------|--------|
@@ -41,4 +43,4 @@ Unpadded iteration numbers in filenames break lexicographic sorting: `iteration-
 
 **Rule:** When processing sequentially-numbered artifacts, extract the embedded timestamp or numeric value for sorting. Never rely on string sort order when numbers cross digit boundaries.
 
-**Diagnosis:** If pipeline results look implausible (p-values that are too perfect, round-level stats that don't match spot checks), print the actual file ordering the pipeline used. Check for lexicographic interleaving at digit boundaries. Re-sort by extracted timestamp or zero-padded key.
+**Diagnosis:** If pipeline results look implausible (p-values that are too perfect, round-level stats that do not match spot checks), print the actual file ordering the pipeline used. Check for lexicographic interleaving at digit boundaries. Re-sort by extracted timestamp or zero-padded key.
