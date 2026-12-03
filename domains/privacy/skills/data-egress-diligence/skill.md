@@ -87,7 +87,7 @@ rather than from recall. It does not read the Sentry mask, which steps 1 to 3 co
 
 4. **Check the sibling surfaces** the same PR may have widened:
    - **Event properties** — a new MetaMetrics/Segment property carrying an address or amount
-     is the same defect on a different pipe. `instrumentation` covers whether the
+     is the same defect on a different pipe. `analytics` covers whether the
      event is *correct*; this covers whether its payload is *sendable*.
    - **Error strings** — `throw new Error(\`... ${someValue}\`)` reaches Sentry as the message.
      Interpolating an address or a balance leaks it regardless of the mask.
@@ -123,8 +123,9 @@ leaves half the question open.
 
 - `lavamoat-policy` — same shape for capability grants; read it for the
   diff-is-mechanical-judgement-is-not pattern.
-- `instrumentation` — whether an event is correctly *identified* and *gated*
-  (`optedIn`, `analyticsId`). This skill is about whether its payload is *sendable*.
+- `analytics` — whether an event is correctly built, registered and identified, with
+  `platform/knowledge/metametrics-identity.md` for which events drop the user's analytics ID.
+  This skill is about whether the payload is *sendable*.
 - `consent-gate-diligence` — whether a send is permitted at all, for this user, right now.
   This skill assumes it is and asks what the send carries.
 - `supply-chain-audit` — the third diligence lane, for dependency capability.
