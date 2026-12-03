@@ -11,7 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add a MetaMask Extension overlay to `analytics` for MetaMetrics and Segment events, and the `metametrics-identity` and `segment-governance` knowledge files to the `platform` domain, which install beside each `platform` skill an install selects: `analytics` in MetaMask Extension, and `analytics`, `feature-flags` and `navigation` in MetaMask Mobile. ([#324](https://github.com/MetaMask/skills/pull/324))
 - Add a MetaMask Extension overlay to `feature-flags` for `getBooleanFeatureFlag`, the two same-named version-gating modules in `shared/lib`, and the `APP_VERSION` basis, which is `package.json` rather than a native binary version. ([#324](https://github.com/MetaMask/skills/pull/324))
-- Add `platform/consent-gate-diligence`, which has an agent check whether a network call, analytics event, trace or breadcrumb may be sent at all before checking what it carries. Installs for MetaMask Extension only. ([#324](https://github.com/MetaMask/skills/pull/324))
 
 ### Changed
 
