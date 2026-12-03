@@ -31,7 +31,7 @@ A custom span is a quota risk when these stack. The first three together are the
 |---|---|---|
 | **Fan-out** | span created in a loop / `.map` / `.forEach` / per-asset / per-account / per-chain / poller, or a `trace()` callback that awaits requests | N spans per trace, not 1. Each request inside an active span is an automatic `http.client` child |
 | **Always-on** | no `tracesSampleRate` sub-rate, no hash gate before the span | every qualifying call emits |
-| **No per-name rate** | the transaction name is absent from the sampler's rate table | cutting it needs a release, because a runtime throttle can only act on a name it holds |
+| **No per-name rate** | the transaction name is absent from the sampler's rate table | nothing sets the rate it ships at: a root transaction runs at the global rate, and a span started under an already-sampled parent is kept at 1 |
 | Hot path | data-source / update-pipeline / network callback, not a discrete user action | high call frequency |
 
 Low fan-out + discrete user action + already gated = fine. Don't flag healthy spans.
@@ -86,10 +86,9 @@ with spans per occurrence from field 3 and the rate from field 6.
 
 ## Which Control To Ask For
 
-**The per-name rate is the kill switch.** A remote name-to-rate map pins any transaction to zero at runtime, with no release, and it wins over the build-time table. So do not ask an author to build an env flag — ask that the name ship in the rate table alongside the code that emits it. Two limits belong in the report:
+**The per-name rate is the kill switch.** A remote name-to-rate map pins any transaction to zero at runtime, with no release, and it reaches a name no build has ever carried: the extension checks it by name before its build-time table ([`getTransactionSampleRate` L128-L144](https://github.com/MetaMask/metamask-extension/blob/2c74ff6881860eba66e3287b1ae7f6e08b6a1d02/app/scripts/lib/sentry-traces-sampler.ts#L128-L144)) and mobile keeps no build-time table at all ([`tracesSampler` L757-L766](https://github.com/MetaMask/metamask-mobile/blob/a56cf669bd9ae5a96e01307b2dbd708163243c28/app/util/sentry/utils.ts#L757-L766)). What it will not reach is an installed build shipped before the sampler, which is why the release inbound filter (Tier 1) is a separate instrument rather than a redundant one.
 
-- **It reaches only builds that read it.** A rate published today does nothing for an installed build shipped before the sampler, which is why the release inbound filter (Tier 1) is a separate instrument rather than a redundant one.
-- **It only sees transactions.** A span handed an explicit parent is a child span and the sampler is never called for it, so there the call-site gate is the only control.
+**A name with no per-name rate anywhere ships at whatever it inherits.** A root transaction runs at the global rate, and a span started under an already-sampled parent inherits that decision and is kept at 1, which is why `Swap Quote Fetch` holds an explicit 0.5%: *"Without a pinned rate the `parentSampled` path would return `1`, recording every nested quote fetch at full rate"* ([`SWAP_QUOTE_FETCH_SAMPLE_RATE` L15-L22](https://github.com/MetaMask/metamask-extension/blob/2c74ff6881860eba66e3287b1ae7f6e08b6a1d02/app/scripts/lib/sentry-traces-sampler.ts#L15-L22)). So do not ask an author to build an env flag — ask that the name ship in the rate table at its intended rate, alongside the code that emits it.
 
 **A call-site gate is for the two things a rate cannot do**, and asking for both by reflex is how a review spends its credit on redundancy:
 
@@ -121,7 +120,7 @@ Tier 0 + 1 stop the bleed; Tier 2 is the follow-up so the metric returns.
 | "No grep hits, so it's safe" | The culprit may be on a release ref not checked out — verify the version/ref |
 | Disable the span on `main` only | Cherry-pick to the active release branch — `main` alone leaves the live release breaching |
 | Treat "move to Segment" as free | Segment events ship without CI governance or billing review (data domain `knowledge/segment-governance.md`) |
-| Ship a new transaction whose name is not in the sampler's rate table | The name is the unit a runtime throttle acts on. In the table on day one, a later cut is a flag value; absent from it, a cut is a release |
+| Ship a new transaction whose name is not in the sampler's rate table | A later cut is a flag value either way: the remote map holds any name. What the table sets is the rate the name ships at, and with no entry the name inherits — the global rate for a root transaction, and 1 for a span started under a sampled parent |
 | Ask the author for a bespoke env kill-switch | The per-name rate is the kill switch. Ask for a call-site gate only where per-trace coherence, or not building the span at all, is the point |
 | An optional `trace?` param passes review because it emits nothing | It is a dormant fan-out — it detonates when any caller supplies the argument. Remove the *param*, not just the argument, so one line can't re-arm it. |
 | Disable one entry point of a multi-path change | One change can reach the backend by more than one path (a controller callback *and* a selector param). Audit every entry point it added, not just the one that fired. |
