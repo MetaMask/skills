@@ -182,8 +182,12 @@ is no acquire/release in the changed lines to match, so the evidence is Phase 2 
   intervention that separates cause from correlate. A three-line patch to `@lavamoat/snow`,
   fixing extension#42891 (Memory leak in Firefox). The PR reports its intervention (only this
   hook changed, 30 cycles) taking retained documents from +2,100 (3.35 GB) to -13 (1.6 MB),
-  reported, not reproduced. A separate two-arm reproduction's prototype arm retained 6 of 8
-  in each of six replicates on an isolated host, with valid controls in all six.
+  reported, not reproduced. A separate reproduction disagrees with that
+  figure. The prototype arm, which is the fix configuration, retained 6 of 8 in each of six
+  replicates on an isolated host with valid controls in all six, having read 0, 0, 2 on a
+  contended host and left no detached windows at all in an `about:memory` capture at N=12 on a
+  third. The fix arm's own reading is host-dependent, so the PR's -13 stands as its report
+  rather than as a reproduction.
 
 **The lesson for the hunt:** a native-lifecycle leak, a closure stored on a native object in a
 cycle the engine can't collect, is invisible to Phase 1 pairing, because there is no
