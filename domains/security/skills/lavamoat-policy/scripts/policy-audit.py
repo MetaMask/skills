@@ -4,19 +4,19 @@ and audit hand-written overrides for scope.
 
 Detection is LavaMoat's job: `@metamaskbot update-policies` regenerates the policy by
 static analysis of the source and CI fails on drift. This script does NOT re-derive or classify that
-diff — it enumerates every capability newly granted so each can be JUSTIFIED with a permalink
+diff. It enumerates every capability newly granted so each can be JUSTIFIED with a permalink
 to the dependency's own source, or reported where no call site uses it.
 
-With --override it also audits `policy-override.json`. Per lavamoat-core/src/mergePolicy.js the
-effective policy is `mergePolicy(generated, override)`, with priority to stricter decisions in
-the override. The two files are DESIGNED not to align: the generated policy is regenerated on
+With --override it also audits `policy-override.json`. The effective policy is
+`mergePolicy(generated, override)`, with priority to stricter decisions in the override
+(https://github.com/LavaMoat/LavaMoat/blob/f5e52ab457c16c3aea72cc8a9dd0833547dd7d2c/packages/core/src/mergePolicy.js). The two files are DESIGNED not to align: the generated policy is regenerated on
 dependency updates while the override persists, which is the whole point of separating them.
 So an override entry absent from the generated policy is the normal case, not a finding.
 
 What the audit reports is therefore scope, not divergence: which entries persist without a
 recorded reason, which are broader than the generated policy shows a need for, and which grant
-write. Narrowing a whole-object grant requires setting the parent to `false` — `validateHierarchy`
-throws if `X` and `X.y` are both present.
+write. Narrowing a whole-object grant requires setting the parent to `false`: merging throws
+when `X` and `X.y` are both GRANTED, and a parent set to `false` is not a grant.
 
 Usage:
   policy-audit.py <base/policy.json> <head/policy.json>
@@ -28,7 +28,7 @@ import json
 import sys
 
 # Capability classes where a wrong call is not recoverable by a follow-up PR. The script
-# refuses a verdict on these by design — it reports and escalates. Naming them explicitly
+# refuses a verdict on these by design. It reports and escalates. Naming them explicitly
 # rather than scoring them keeps the escalation auditable.
 CRITICAL = {
     "child_process", "fs", "vm", "worker_threads", "module", "process",
@@ -38,13 +38,13 @@ CRITICAL = {
 }
 CRITICAL_PKG_HINTS = ("keyring", "vault", "snap", "lavamoat", "seed", "wallet")
 
-# ECMAScript and DOM intrinsics. Granting these is unremarkable — a package that renders
-# anything touches Element and Object — so they never escalate on their own. Without this
+# ECMAScript and DOM intrinsics. Granting these is unremarkable (a package that renders
+# anything touches Element and Object), so they never escalate on their own. Without this
 # a sensitive-package hint floods the list with `Object`, `String`, `Array`, and an
 # escalation list that is mostly noise trains its reader to skip it.
 BENIGN = {
     "Array", "Object", "String", "Number", "Boolean", "Symbol", "BigInt", "Math",
-    "JSON", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet", "Weakmap",
+    "JSON", "Date", "RegExp", "Map", "Set", "WeakMap", "WeakSet",
     "Promise", "Error", "TypeError", "Proxy", "Reflect", "Intl",
     "Document", "DocumentFragment", "Element", "Event", "EventTarget", "Node",
     "NavigateEvent", "NavigationDestination", "Clipboard", "CSS", "Text",
@@ -74,7 +74,7 @@ def root_of(cap):
 
 def criticality(pkg, cap):
     """Return a reason string, or None. The reason is reported verbatim, so it must be
-    true of THIS row — a package-level hint is not a claim about the capability."""
+    true of THIS row: a package-level hint is not a claim about the capability."""
     root = root_of(cap)
     if root in CRITICAL:
         return f"critical capability: {root}"
@@ -92,9 +92,10 @@ def is_critical(pkg, cap):
 def audit_overrides(over, gen):
     """Classify each override entry against what the generated policy observed.
 
-    widened   granted here, not observed by the toolchain — a human decision needing a reason
-    tightened explicit false over an observed grant — listed with what it turns off
-    broad     whole-object grant where only specific members were observed — narrowable
+    widened   granted in the override only, printed as `persisting`: expected, since the two
+              files are regenerated independently, but each needs a standing reason
+    tightened explicit false over an observed grant, listed with what it turns off
+    broad     whole-object grant where only specific members were observed, so narrowable
     write     write access; read may suffice, and only call sites can settle it
     """
     widened, tightened, broad, write = [], [], [], []
@@ -113,9 +114,9 @@ def audit_overrides(over, gen):
                         tightened.append((pkg, kind, cap))
                     continue
                 if not gcaps.get(cap):
-                    # NOT "never observed" — the generated policy is regenerated
-                    # independently, so absence here is expected. This is only a list of
-                    # entries whose justification lives outside both files.
+                    # Absence from the generated policy is expected: it is regenerated
+                    # independently of the override. These are entries whose justification
+                    # lives outside both files.
                     widened.append((pkg, kind, cap))
                 if "." not in cap:
                     members = sorted(
@@ -126,14 +127,15 @@ def audit_overrides(over, gen):
     return widened, tightened, broad, write
 
 
-def partition_escalations(rows, base, write_set):
+def partition_escalations(rows, base):
     """Split a human's worklist into decisions and consequences.
 
     A capability granted to a package the base policy did not contain at all arrives
-    because the package arrived — a bundle-graph change, not a choice anyone made about
+    because the package arrived: a bundle-graph change, not a choice anyone made about
     that capability. A capability newly granted to a package already contained is
     somebody's decision. Under one heading the second is buried in the first: a list
-    where 23 of 24 rows are not actionable teaches its reader to skim past the one that is.
+    where almost every row is not actionable teaches its reader to skim past the one
+    that is.
     """
     chosen, inherited = [], []
     for pkg, kind, cap in rows:
@@ -164,7 +166,7 @@ def main():
     print("or record that no call site uses the capability.\n")
 
     if not grants:
-        print("  (no new grants between base and head — nothing to justify)")
+        print("  (no new grants between base and head, nothing to justify)")
     else:
         for pkg, kind, cap in grants:
             mark = "!" if is_critical(pkg, cap) else " "
@@ -173,7 +175,7 @@ def main():
         crit = [g for g in grants if is_critical(g[0], g[2])]
         print(f"\n  {len(grants)} grant(s) to justify"
               + (f"; {len(crit)} marked ! for escalation." if crit else "."))
-        print("  A grant with no locatable call site is the finding — report it for the reviewer.")
+        print("  A grant with no locatable call site is the finding. Report it for the reviewer.")
 
     if not over_p:
         return
@@ -202,12 +204,13 @@ def main():
             print(f"  [ ] {pkg[:42]:44s} {kind[:3]}:{cap:20s}  when off: <degrades | throws>")
 
     if broad:
-        print("\n\nSUGGESTED TIGHTENINGS — evidence-based, functionality-preserving")
+        print("\n\nSUGGESTED TIGHTENINGS — narrower grants covering every observed member")
         print("-" * 74)
         print("A whole-object grant where the generated policy shows only members in use.")
-        print("`validateHierarchy` REJECTS a policy containing both `X` and `X.y`, so narrowing")
-        print("requires denying the parent explicitly — that is LavaMoat's documented form:")
-        print("  \"You could set the parent to false if you intended a less permissive policy.\"")
+        print("Merging REJECTS a policy that GRANTS both `X` and `X.y`, so narrowing")
+        print("requires denying the parent explicitly, which is LavaMoat's documented form:")
+        print("  \"You could set the parent <p> to false if you intended to override to a")
+        print("   less permissive policy.\"")
         print("Regenerate and re-run the app after applying; an over-narrowed grant fails loudly.\n")
         for pkg, kind, cap, members in sorted(broad)[:20]:
             print(f"  {pkg}")
@@ -224,7 +227,7 @@ def main():
     ))
     if escalate:
         write_set = set(write)
-        chosen, inherited = partition_escalations(escalate, base, write_set)
+        chosen, inherited = partition_escalations(escalate, base)
         print("\n\nRAISE WITH A HUMAN — no verdict offered")
         print("-" * 74)
         print("These widen a capability class where a wrong call is not recoverable by a")
@@ -240,16 +243,15 @@ def main():
             for pkg, kind, cap in chosen:
                 row(pkg, kind, cap)
         else:
-            print("  (none — every escalation below arrived with a new package)")
+            print("  (none: every escalation below arrived with a new package)")
 
         if inherited:
             print(f"\nARRIVES WITH A NEWLY-CONTAINED PACKAGE — {len(inherited)} row(s)")
             print("  The package is new to this policy, so the grant follows from containing")
             print("  it. The question is whether the package belongs in this bundle, not")
             print("  whether the capability was correctly chosen.")
-            # Write access is never truncated. It is the smallest and highest-signal
-            # category, and a cap that hides it turns the section into a list whose
-            # most important row is the one the reader cannot see.
+            # Write access is never truncated: it is the smallest and highest-signal
+            # category, and a row limit that hid it would hide the most important row.
             w = [r for r in inherited if r in write_set]
             rest = [r for r in inherited if r not in write_set]
             for pkg, kind, cap in w:
