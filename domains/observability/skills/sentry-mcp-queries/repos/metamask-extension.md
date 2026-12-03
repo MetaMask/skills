@@ -81,8 +81,6 @@ Sentry ignores a `start` older than the project's retention. It returns data for
 
 The result is a count that reads as the window you asked for and covers the window retention allowed. State the window you actually got, not the one you requested.
 
-The retention period for this project is not recorded here. Establish it before sizing any window that reaches back further than a few weeks.
-
 The response does not echo the range it used, but `meta.dataScanned` reports whether the scan was complete: `full` when the requested window was served, `partial` when it was not. Read that field on any query with an absolute window, and treat `partial` as a truncated result rather than a slow one.
 
 Verified against the events API with a control: the same span query over 2026-08-19 to 2026-09-17 returns `dataScanned: full`, and the same query with `start` set to 2025-01-01 returns `dataScanned: partial` with a count an order of magnitude apart.
