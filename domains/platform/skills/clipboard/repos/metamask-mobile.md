@@ -10,16 +10,18 @@ instead of importing `@react-native-clipboard/clipboard`.
 
 ## Presence and paste
 
-Follow `useHomepageSearchPaste.ts` under
-`app/components/Views/TrendingView/search/`: use `hasString()` for initial and
-refocus checks, refresh it from `addListener`, and call `getString()` only from
-the paste handler. If the presence check fails, treat paste as unavailable.
+For an example of focus checks and listener cleanup, see
+`app/components/Views/TrendingView/search/useHomepageSearchPaste.ts`. Use
+`hasString()` for presence and `getString()` only in the paste handler. If the
+presence check fails, treat paste as unavailable.
 
 `addListener` returns the native subscription. In an effect, use
 `const subscription = ClipboardManager.addListener(refreshPresence)` and return
-`() => subscription?.remove?.()` for cleanup. `getRevision()` counts successful
-writes through the manager in this process; it does not track external changes
-or clipboard clears. Use the listener to refresh presence.
+`() => subscription?.remove?.()` for cleanup. The homepage also uses
+`getRevision()` to suppress repeat paste prompts for a consumed revision.
+The revision counts successful writes through the manager in this process.
+Native writes bypass that counter; presence still comes from `hasString()`
+and listener updates.
 
 ## Copy and expiry
 
@@ -36,12 +38,9 @@ the original value is still present. Do not promise removal on either platform.
 
 ## Migrating a direct caller
 
-`git grep -l "@react-native-clipboard/clipboard" -- app` lists the files that
-still bypass the manager. Most only call `setString`, so the edit is the import
-plus the method name. `app/components/UI/SrpInputGrid/index.tsx` shows the
-larger shape on the native library: `hasString`, then `addListener` with
-`.remove()` cleanup, then `getString` on paste. Move all three to
-`ClipboardManager` and the flow is equivalent, with revisions tracked.
-
-Keep `app/core/ClipboardManager.js` and `app/util/test/testSetup*.js` as they
-are.
+Use `git grep -l "@react-native-clipboard/clipboard" -- app` to locate native
+imports, including the manager and test mocks. For example,
+`app/components/UI/SrpInputGrid/index.tsx` uses `hasString`, `addListener` with
+`.remove()` cleanup, and `getString` on paste. When editing that caller, move
+all three calls to `ClipboardManager` and keep the same cleanup and paste
+behavior.

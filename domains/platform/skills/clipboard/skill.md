@@ -48,11 +48,6 @@ The swap is mechanical, because the manager wraps the same library:
 | `Clipboard.getString()` | `ClipboardManager.getString()` | None |
 | `Clipboard.addListener(fn)` | `ClipboardManager.addListener(fn)` | None; keep `.remove()` cleanup |
 
-The revision bump is the reason this is worth doing beyond tidiness. Presence UI
-that keys off `getRevision()` cannot see a copy made by a caller that bypassed
-the manager.
-
-Leave the manager itself and the native test mocks (`testSetup*.js`) alone. A
-credential file that writes with the native library stays as it is unless that
-flow already approves the reveal; migrating it silently would change expiry
-behavior you have not reviewed.
+Keep existing write handling and clipboard lifetime when migrating. Never
+switch a copy to `setStringExpire()` as part of a mechanical migration. Leave
+the manager's own native import and shared native test mocks in place.
