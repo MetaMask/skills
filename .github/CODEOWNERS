@@ -63,15 +63,24 @@
 **/repos/metamask-mobile.md                                 @MetaMask/mobile-platform
 **/repos/core.md                                            @MetaMask/core-platform
 
-# Domains whose own team keeps its overlays. One line per domain the block above
-# would otherwise hand to a platform team, with that domain's own owners repeated.
+# Domains whose own team keeps its overlays: every domain with no platform team among
+# its owners, listed whether or not it has an overlay file yet, with its own owners
+# repeated. A domain a platform team already co-owns is not listed, so its overlays
+# follow the defaults above.
 /domains/agentic/**/repos/                                  @MetaMask/perps
+/domains/api-platform/**/repos/                             @MetaMask/api-platform @MetaMask/wallet-api-platform-engineers
 /domains/assets/**/repos/                                   @MetaMask/metamask-assets
+/domains/card/**/repos/                                     @MetaMask/card
+/domains/engagement/**/repos/                               @MetaMask/engagement
+/domains/notifications/**/repos/                            @MetaMask/notifications
 /domains/performance/**/repos/                              @MetaMask/performance-council @MetaMask/engineering
 /domains/perps/**/repos/                                    @MetaMask/perps
+/domains/portfolio/**/repos/                                @MetaMask/portfolio
 /domains/swaps/**/repos/                                    @MetaMask/swaps-engineers
 /domains/testing/**/repos/                                  @MetaMask/qa
+/domains/transactions/**/repos/                             @MetaMask/transactions
 /domains/ui/**/repos/                                       @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
+/domains/web3auth/**/repos/                                 @MetaMask/web3auth @MetaMask/web3auth-platform
 
 # The CODEOWNERS file constitutes an agreement amongst organization
 # admins and maintainers to restrict approval capabilities to a subset
