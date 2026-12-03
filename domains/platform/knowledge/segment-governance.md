@@ -1,23 +1,23 @@
 ---
 name: segment-governance
 domain: platform
-description: Segment event governance via segment-schema is advisory — no CI enforcement prevents unregistered events from shipping
+description: How MetaMask Extension events are registered in the `Consensys/segment-schema` tracking plan, and why no CI check stops an unregistered event from shipping
 ---
 
 # Segment Event Governance
 
-## Architecture
+## Where the Tracking Plan and the Event Name Enum Live
 
 | Component | Location |
 |-----------|----------|
 | Tracking plan | `Consensys/segment-schema` → `tracking-plans/metamask-extension.yaml` |
-| Event registry | `shared/constants/metametrics.ts` → `MetaMetricsEventName` enum (300+ entries) |
+| Event name enum | `shared/constants/metametrics.ts` → `MetaMetricsEventName` enum |
 | Review process | `CONTRIBUTING.md` in segment-schema; Data Council review |
 | Governance contact | `#metamask-metametrics` in Slack, and a Data Council delegate, who is a required reviewer on each `Consensys/segment-schema` pull request |
 
-## The Gap
+## No CI Check Enforces the Tracking Plan
 
-There is **no CI enforcement** in the extension repo. A developer can:
+At `e81ed46` there is **no CI enforcement** in the extension repo. A developer can:
 
 1. Add entry to `MetaMetricsEventName` enum
 2. Call `trackEvent` with it
@@ -32,9 +32,6 @@ There is **no CI enforcement** in the extension repo. A developer can:
 - Billing impact goes unreviewed
 - Data Council review is bypassable by omission
 
-## Recommended Fix
+## The Missing CI Check
 
-CI check that:
-1. Parses `MetaMetricsEventName` entries
-2. Validates each against `tracking-plans/metamask-extension.yaml`
-3. Fails build if event is missing from the plan
+Not filed. It would parse the `MetaMetricsEventName` entries, validate each against `tracking-plans/metamask-extension.yaml`, and fail the build on an event missing from the plan.

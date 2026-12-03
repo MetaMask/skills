@@ -1,6 +1,6 @@
 ---
 repo: metamask-extension
-parent: instrumentation
+parent: sentry-spans
 ---
 
 ## Key Files
@@ -75,4 +75,4 @@ Group by: span.description, transaction
 Sort: -count(span.duration)
 ```
 
-The sampled population is MetaMetrics opted-in users only: the Sentry integration drops every event unless `consentDecisionMade && optedIn`, and Segment gates differently. Attribution across the two pipelines therefore holds at install granularity, not per session.
+The sample population is MetaMetrics opted-in users only: the Sentry integration drops every event unless `consentDecisionMade && optedIn`, and Segment gates differently. Attribution across the two pipelines therefore holds at install granularity, not per session.
