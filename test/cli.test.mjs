@@ -456,6 +456,34 @@ describe('hook registration', () => {
     assert.match(all, /legacy-gate\.sh/u);
   });
 
+  // copy_user_bundles writes outside the target repo, so a user-scope hook is the one
+  // install path the notice can miss entirely: copied, never mentioned, never registered.
+  test('a user-scope skill ships its hook into the registration notice', () => {
+    const userRoot = mkdtempSync(path.join(os.tmpdir(), 'mms-userhook-'));
+    const userSource = path.join(userRoot, 'source');
+    const userTarget = path.join(userRoot, 'target');
+    const dir = path.join(userSource, 'domains', 'testing', 'skills', 'userhook');
+    mkdirSync(path.join(dir, 'hooks'), { recursive: true });
+    mkdirSync(path.join(userSource, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(userSource, 'tools', 'install'));
+    mkdirSync(path.join(userRoot, 'home', '.claude'), { recursive: true });
+    mkdirSync(userTarget, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'skill.md'),
+      ['---', 'name: userhook', 'description: User scope gate', 'maturity: stable', 'scope: user', '---', 'Body.'].join('\n'),
+    );
+    writeFileSync(path.join(dir, 'hooks', 'user-gate.py'), 'print("gate")\n');
+    const r = spawnSync(
+      'bash',
+      [INSTALL, '--target', userTarget, '--repo', 'core', '--source', userSource, '--include-user'],
+      { encoding: 'utf8', env: { ...process.env, HOME: path.join(userRoot, 'home') } },
+    );
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Copying the file does not activate it/u, r.stdout);
+    assert.match(r.stdout, /mms-userhook\/hooks\/user-gate\.py/u, r.stdout);
+    rmSync(userRoot, { recursive: true, force: true });
+  });
+
   test('a target with no hooks says so rather than printing empty JSON', () => {
     const bare = mkdtempSync(path.join(os.tmpdir(), 'mms-nohooks-'));
     mkdirSync(path.join(bare, '.claude', 'skills', 'mms-x'), { recursive: true });

@@ -442,9 +442,9 @@ copy_domain_knowledge() {
 
 copy_project_bundles() {
   local skill_dir="$1" out_name="$2"
-  # A hook is inert until an operator registers it, so remember which skills shipped one
+  # A hook is inert until an operator registers it, so remember where each one landed
   # and print the registration at the end rather than leaving the file to be discovered.
-  [[ -d "$skill_dir/hooks" ]] && HOOK_SKILLS+=("$out_name")
+  [[ -d "$skill_dir/hooks" ]] && HOOK_DIRS+=("$CLAUDE_DIR/$out_name/hooks")
   copy_bundle_dirs "$skill_dir" "$CLAUDE_DIR/$out_name" ".claude/skills/$out_name"
   copy_domain_knowledge "$skill_dir" "$CLAUDE_DIR/$out_name" ".claude/skills/$out_name"
   copy_bundle_dirs "$skill_dir" "$CURSOR_DIR/$out_name" ".cursor/rules/$out_name"
@@ -504,6 +504,9 @@ remove_stale_project_skills() {
 copy_user_bundles() {
   local skill_dir="$1" out_name="$2"
   if [[ -d "$HOME/.claude" ]]; then
+    # User scope lands outside the target repo, so it needs the same notice: without this
+    # a user-scope hook is copied and never mentioned, which is the case this exists to fix.
+    [[ -d "$skill_dir/hooks" ]] && HOOK_DIRS+=("$USER_CLAUDE_DIR/$out_name/hooks")
     copy_bundle_dirs "$skill_dir" "$USER_CLAUDE_DIR/$out_name" "~/.claude/skills/$out_name"
     copy_domain_knowledge "$skill_dir" "$USER_CLAUDE_DIR/$out_name" "~/.claude/skills/$out_name"
   fi
@@ -701,7 +704,7 @@ RESOLVED_KEYS=()
 RESOLVED_DIRS=()
 RESOLVED_DOMAINS=()
 SKIPPED_USER_SKILLS=()
-HOOK_SKILLS=()
+HOOK_DIRS=()
 FAILED_SKILLS=()
 EXPECTED_PROJECT_SKILLS=()
 
@@ -774,7 +777,7 @@ echo
 $DRY_RUN && echo "Dry run complete. No files written." || echo "Install complete."
 
 set +u
-HOOK_COUNT=${#HOOK_SKILLS[@]}
+HOOK_COUNT=${#HOOK_DIRS[@]}
 set -u
 if (( HOOK_COUNT > 0 )) && ! $DRY_RUN; then
   echo
@@ -790,8 +793,8 @@ if (( HOOK_COUNT > 0 )) && ! $DRY_RUN; then
   # dropping it: a hook that shipped, looked installed and never ran is the bug this notice
   # exists to prevent.
   unregisterable=()
-  for out_name in "${HOOK_SKILLS[@]}"; do
-    for hook_file in "$CLAUDE_DIR/$out_name/hooks"/*; do
+  for hook_dir in "${HOOK_DIRS[@]}"; do
+    for hook_file in "$hook_dir"/*; do
       [[ -f "$hook_file" ]] || continue
       if [[ "$hook_file" == *.py ]]; then
         hook_entries+=("            { \"type\": \"command\", \"command\": \"python3 $hook_file\" }")
