@@ -58,15 +58,13 @@
 /domains/web3-tools/     @MetaMask/developer-relations @MetaMask/extension-platform @MetaMask/mobile-platform
 
 # Repo overlays name one client, so that client's platform team owns them by default.
-# These follow the domain rules above because the last matching pattern wins.
+# These lines come after the domain rules because the last matching pattern wins.
 **/repos/metamask-extension.md                              @MetaMask/extension-platform
 **/repos/metamask-mobile.md                                 @MetaMask/mobile-platform
 **/repos/core.md                                            @MetaMask/core-platform
 
-# Domains whose own team keeps its overlays: every domain with no platform team among
-# its owners, listed whether or not it has an overlay file yet, with its own owners
-# repeated. A domain a platform team already co-owns is not listed, so its overlays
-# follow the defaults above.
+# Exceptions to the defaults above: in these domains the domain's own team owns the repo overlays.
+# A domain is listed when no platform team owns it, even before it has a repo overlay.
 /domains/agentic/**/repos/                                  @MetaMask/perps
 /domains/api-platform/**/repos/                             @MetaMask/api-platform @MetaMask/wallet-api-platform-engineers
 /domains/assets/**/repos/                                   @MetaMask/metamask-assets
