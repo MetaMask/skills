@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the experimental `privacy/data-egress-diligence` skill for triaging a change to what user data leaves the device: the telemetry state mask, new MetaMetrics and Segment event properties, and error or breadcrumb strings that interpolate user values. It sorts newly unmasked fields into bounded, needs-narrowing and must-not-egress with the evidence for each, and ships an `egress-delta.py` script that reads a patch for added sends and for removed consent gates, sanitizers and redactions. The MetaMask Extension overlay carries the `sentry-state.ts` mask, how it is walked, and the commands; the skill installs for MetaMask Extension only. ([#324](https://github.com/MetaMask/skills/pull/324))
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
