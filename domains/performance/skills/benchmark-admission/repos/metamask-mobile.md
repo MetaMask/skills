@@ -31,7 +31,7 @@ How the skill's steps land on each:
 - On a PR the suite runs only with the `run-performance-tests` label or an area label such as `run-performance-perps-tests`. It never runs on push.
 - CI runs Android only, on one Google Pixel 8 Pro (Android 14) on TestMu HyperExecute (`tests/performance/device-matrix.json`, the `testmu-android*` projects in `tests/playwright.testmu.config.ts`). iOS series have no CI runs to admit.
 - **A/A on mobile is repeated runs of one build**, not the skill's same code on distinct commits: with no paired runner, distinct commits carry real changes. Pin the build with `testmu_app_url_android_onboarding` and `testmu_app_url_android_imported_wallet`, which take the uploaded app's `lt://` URL and skip the build. Without them, each dispatch can measure a different build.
-- No workflow input injects a delay. Recall (step 6) needs a delay committed under `app/` on a branch, inside the series' timed interval. A series with no such branch yet is unadmitted, not NOT ADMITTABLE HERE.
+- No workflow input injects a delay. Recall (step 6) needs a delay committed under `app/` on a branch, inside the series' timed interval. A series with no such branch yet is unadmitted and waiting on one: NOT ADMITTABLE HERE is for a setup where no lever can land in the timed interval, as with the swaps budgets above.
 
 ## Exposure: which build a dispatch measures
 

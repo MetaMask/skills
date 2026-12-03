@@ -16,7 +16,7 @@ maturity: experimental
 
 # Benchmark Admission
 
-This skill checks that a benchmark series' output is signal before its alerts are trusted: the instrument times the app, unchanged code does not ping, and a regression of known size does. It records a verdict a reviewer can reproduce. The criteria follow the extension's benchmark admission ADR (extension ADR 0072 in MetaMask/decisions), which is **Proposed** as of 2026-12-01, so treat its bars as a proposal.
+This skill checks that a benchmark series' output is signal before its alerts are trusted: the instrument times the app, unchanged code does not ping, and a regression of known size does. It records a verdict a reviewer can reproduce. The criteria follow the extension's benchmark admission ADR, [Add Extension ADR: Benchmark Admission Gate](https://github.com/MetaMask/decisions/pull/314) (`decisions/extension/0072-benchmark-admission-gate.md`), which is **Proposed** and unmerged as of 2026-12-01, so treat its bars as a proposal. `MetaMask/decisions` numbers per directory and three other ADRs numbered 0072 are open under other directories, so cite it as *extension* ADR 0072.
 
 Why each step exists, in statistical and engineering terms: installed `knowledge/benchmark-detection-tradeoffs.md`. What failed before, and will look reasonable again: installed `knowledge/benchmark-admission-failures.md`. Read the failures file before step 3.
 
@@ -29,9 +29,9 @@ Why each step exists, in statistical and engineering terms: installed `knowledge
 
 ## Do Not Use When
 
-- Profiling a single reported slowdown: use the profiling skills in the performance domain
+- Profiling a single reported slowdown: use `extension-profiling`, `selector-antipattern-scan` or `effect-antipattern-scan`
 - Comparing two branches once, with no alert to follow: a paired comparison is enough
-- Writing a new benchmark flow, or reading one comparison's statistics: use `mms-benchmark-design`, and get the flow recording values before admitting it
+- Writing a new benchmark flow, or reading one comparison's statistics: use `benchmark-design`, and get the flow recording values before admitting it
 
 ## Workflow
 
@@ -90,7 +90,7 @@ Recall here is for a constant added delay. A regression that changes variance or
 
 | Class | Meaning | ADR 0072 verdict |
 |---|---|---|
-| GATEABLE | Instrument checks, A/A noise, A/A pings and recall all pass | GATE |
+| GATEABLE | The timer measures the app, and A/A noise, A/A pings and recall all pass | GATE |
 | NOT GATEABLE | A criterion was measured and failed | REPORT-ONLY or REJECT, by which check failed |
 | NOT ADMITTABLE HERE | Recall cannot be shown on this setup: no lever lands in the interval | REPORT-ONLY until a lever exists |
 
