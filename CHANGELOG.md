@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the experimental `testing/benchmark-design` and `testing/benchmark-admission` skills for E2E performance benchmarks. `benchmark-design` covers designing and reading one comparison: one optimization vector per flow, reference runs first, per-round statistics before pooling, artifacts grouped by timestamp rather than filename order, and the primary analysis fixed before the runs so a favorable round cannot be chosen afterwards. `benchmark-admission` decides whether a series may raise CI regression alerts, checking that the timer measures the app rather than the test driver, that the rule and batch sizes are committed before the counted runs, and that recall is shown at a planted regression of known size, with overlays for `metamask-extension`, whose post-merge detector compares paired builds of two commits, and `metamask-mobile`, where no check does. Both ship with knowledge files recording why detection is built the way it is, what was tried and failed, the four-layer metric pipeline, and why production and benchmark Web Vitals numbers disagree by construction.
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
@@ -16,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.15.0 and `@metamask/device-mcp` 0.9.0. Android taps on a covered target now fail with `MM_TARGET_OBSCURED`, `visible: false` now marks off-screen elements on Android too, `mm type <field> ""` clears a field, and `mm cdp` reuses the launch Metro port over one persistent connection. The "Android `visible` is always `true`", "pass `--metro-port` on every `cdp` call" and `press-button back` keyboard workarounds are removed. The skill adds the slow-first-screen recipe (`wait-for` the new screen, do not tap again), the `run-steps` `ref` shorthand, the shared timeout budget with `MM_QUEUE_TIMEOUT`, the iOS tab bar that is not in the tree, and a warning that a mobile ref is resolved again at tap time and can tap another element with the same test ID or label ([#298](https://github.com/MetaMask/skills/pull/298)).
 - Run the `mm` CLI in `testing/mobile-visual-testing` as `node_modules/.bin/mm <command>` from the repository root: the Mobile overlay states the invocation rule once in its prerequisites, writes commands as `mm <command>`, and uses the full form in the first Launch block. `yarn mm <command>` is noted as also working but slower, and `yarn mm:doctor` is unchanged. ([#309](https://github.com/MetaMask/skills/pull/309))
 - Run `mm` as `node_modules/.bin/mm` from the repository root in `testing/visual-testing`: the Extension overlay states the rule in its prerequisites and uses the full path in its launch and cleanup commands. `yarn mm` also works but is slower, because Yarn starts on every call. ([#308](https://github.com/MetaMask/skills/pull/308))
+
+### Fixed
+
+- Point the `testing/ab-testing` extension overlay at `withRemoteFeatureFlagController({ remoteFeatureFlags: { ... } })` on `FixtureBuilderV2`. It named `FixtureBuilder.withRemoteFeatureFlags(...)`, which has no definition in `metamask-extension`, so a flag-gated test written from the overlay failed before it ran.
 
 ## [0.5.0]
 
