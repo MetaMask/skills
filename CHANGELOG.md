@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add a MetaMask Extension overlay to `feature-flags` for `getBooleanFeatureFlag`, the two same-named version-gating modules in `shared/lib`, and the `APP_VERSION` basis, which is `package.json` rather than a native binary version. ([#324](https://github.com/MetaMask/skills/pull/324))
+- Add a MetaMask Extension overlay to `feature-flags` for `getBooleanFeatureFlag`, the two same-named version-gating modules in `shared/lib`, and the version basis, `package.json`'s version rather than a native binary version. ([#324](https://github.com/MetaMask/skills/pull/324))
 
 ### Changed
 

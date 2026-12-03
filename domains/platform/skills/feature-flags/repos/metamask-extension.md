@@ -23,9 +23,7 @@ gating.
 `app/util/remoteFeatureFlag/index.ts` and its own header says so, so the exported names match
 mobile. The evaluation differs in one respect that matters: `hasMinimumRequiredVersion`
 compares against `packageJson.version`, read from the repo's `package.json` at build time.
-There is no native binary version and no `react-native-device-info` equivalent. A flag change
-reaches only installs running a build whose code reads the flag, so it cannot change behavior
-on an older build.
+There is no native binary version and no `react-native-device-info` equivalent.
 
 `getBooleanFeatureFlag(flagValue, defaultValue)` is the usual entry point, at 24 call sites
 against 14 for `validatedVersionGatedFeatureFlag` — counting non-test code under `app/`, `ui/`
@@ -43,8 +41,9 @@ unwrapped by `unwrapVersionGatedFeatureFlag` inside both helpers.
 ### Two modules export the same three names
 
 `shared/lib/feature-flags/version-gating.ts` also exports `hasMinimumRequiredVersion`,
-`validatedVersionGatedFeatureFlag` and the type `VersionGatedFeatureFlag`. An import of either
-name compiles against either module, so read the import path before trusting the behavior.
+`validatedVersionGatedFeatureFlag` and the type `VersionGatedFeatureFlag`. A call passing a
+typed `{ enabled, minimumVersion: string }` compiles against either module, so read the import
+path before trusting the behavior.
 
 | | `shared/lib/remote-feature-flag-utils.ts` | `shared/lib/feature-flags/version-gating.ts` |
 |---|---|---|
