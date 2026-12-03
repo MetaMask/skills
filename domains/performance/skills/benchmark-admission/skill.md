@@ -18,7 +18,7 @@ maturity: experimental
 
 This skill checks that a benchmark series' output is signal before its alerts are trusted: the instrument times the app, unchanged code does not ping, and a regression of known size does. It records a verdict a reviewer can reproduce. The criteria follow the extension's benchmark admission ADR (extension ADR 0072 in MetaMask/decisions), which is **Proposed** as of 2026-12-01, so treat its bars as a proposal.
 
-Why each step exists, in statistical and engineering terms: testing domain `knowledge/benchmark-detection-tradeoffs.md`. What failed before, and will look reasonable again: testing domain `knowledge/benchmark-admission-failures.md`. Read the failures file before step 3.
+Why each step exists, in statistical and engineering terms: installed `knowledge/benchmark-detection-tradeoffs.md`. What failed before, and will look reasonable again: installed `knowledge/benchmark-admission-failures.md`. Read the failures file before step 3.
 
 ## When To Use
 

@@ -1,6 +1,6 @@
 ---
 name: benchmark-detection-tradeoffs
-domain: testing
+domain: performance
 description: >
   Why post-merge benchmark detection on the extension is built the way it is:
   recall before precision, paired base/head jobs, floors in measured
@@ -12,7 +12,7 @@ description: >
 
 # Benchmark Detection Tradeoffs
 
-Each section states a choice, the alternative it rejected, and why, first as the statistical quantity and then as the engineering consequence. Every number has its source beside it. What was tried and failed is in testing domain `knowledge/benchmark-admission-failures.md`. The procedure that applies all of this is the `benchmark-admission` skill.
+Each section states a choice, the alternative it rejected, and why, first as the statistical quantity and then as the engineering consequence. Every number has its source beside it. What was tried and failed is in `knowledge/benchmark-admission-failures.md`. The procedure that applies all of this is the `benchmark-admission` skill.
 
 Terms follow the extension's benchmark admission ADR (MetaMask/decisions, extension ADR 0072, **Proposed**, decision outcome undecided as of 2026-12-01). Treat its stage bars as a proposal, not a ratified standard.
 

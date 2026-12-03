@@ -1,6 +1,6 @@
 ---
 name: benchmark-statistical-hygiene
-domain: testing
+domain: performance
 description: Three patterns for defensible A/B benchmark results: one primary analysis with per-round sensitivity, fix-vector isolation, and artifact sort-order trap.
 ---
 

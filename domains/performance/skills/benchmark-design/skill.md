@@ -6,7 +6,7 @@ description: Design, run, and analyze E2E performance benchmarks — session hyg
 
 # Benchmark Design
 
-The full statement of the analysis and sort-order rules this skill applies, with worked examples: testing domain `knowledge/benchmark-statistical-hygiene.md`.
+The full statement of the analysis and sort-order rules this skill applies, with worked examples: installed `knowledge/benchmark-statistical-hygiene.md`.
 
 ## When To Use
 

@@ -1,6 +1,6 @@
 ---
 name: benchmark-admission-failures
-domain: testing
+domain: performance
 description: >
   Approaches to benchmark regression detection and admission that were tried
   on the extension and failed, each with the evidence: percentage floors on
@@ -13,7 +13,7 @@ description: >
 
 # Benchmark Admission Failures
 
-Each entry is an approach that looked right, what it did, and what replaced it. Every one of them reads as a reasonable proposal, which is why a successor tends to make it again. The choices that replaced them, with their reasons, are in testing domain `knowledge/benchmark-detection-tradeoffs.md`.
+Each entry is an approach that looked right, what it did, and what replaced it. Every one of them reads as a reasonable proposal, which is why a successor tends to make it again. The choices that replaced them, with their reasons, are in `knowledge/benchmark-detection-tradeoffs.md`.
 
 ## Rules and floors
 
