@@ -259,7 +259,7 @@ entry nobody is watching. The same edit in a hot path would be caught in minutes
 Weight findings by observability, not just by likelihood: **an unlikely failure in a
 swallowed path can outrank a likely one in a loud path.**
 
-On `metamask-extension` the prior question is whether the path reported at all: in page contexts an uncaught throw already does (the MV3 service worker is unverified), so a `catch` that only logs removes the report rather than softening a crash. See the observability domain's `knowledge/error-reporting-paths.md`.
+On `metamask-extension` the prior question is whether the path reported at all: in page contexts an uncaught throw already does (the MV3 service worker is unverified), so a `catch` that only logs removes the report rather than softening a crash.
 
 ## Why the build stays green regardless
 
