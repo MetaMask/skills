@@ -16,7 +16,7 @@ maturity: experimental
 
 # Benchmark Admission
 
-This skill checks that a benchmark series' output is signal before its alerts are trusted: the instrument times the app, unchanged code does not ping, and a regression of known size does. It records a verdict a reviewer can reproduce. The criteria follow the extension's benchmark admission ADR, [Add Extension ADR: Benchmark Admission Gate](https://github.com/MetaMask/decisions/pull/314) (`decisions/extension/0072-benchmark-admission-gate.md`), which is **Proposed** and unmerged as of 2026-12-01, so treat its bars as a proposal. `MetaMask/decisions` numbers per directory and three other ADRs numbered 0072 are open under other directories, so cite it as *extension* ADR 0072.
+This skill checks that a benchmark series' output is signal before its alerts are trusted: the instrument times the app, unchanged code does not ping, and a regression of known size does. It records a verdict a reviewer can reproduce. The criteria follow the Benchmark Admission Gate ADR ([`MetaMask/decisions#314`](https://github.com/MetaMask/decisions/pull/314), open, status **Proposed** and decision outcome undecided as of 2026-12-01), so treat its bars as a proposal.
 
 Why each step exists, in statistical and engineering terms: installed `knowledge/benchmark-detection-tradeoffs.md`. What failed before, and will look reasonable again: installed `knowledge/benchmark-admission-failures.md`. Read the failures file before step 3.
 
@@ -67,7 +67,7 @@ Record, in the PR or the admission record, before the first counted run:
 | Runner budget | Job-minutes the series may use per commit, and for the admission batch |
 | Floor or δ_block, in ms | δ_block = 10% of the A/A median less fixed waits, never under 33 ms. A detector floor is about 2 to 3 standard deviations of one batch's mean shift, from a calibration set of that series' own A/A runs |
 | Validation A/A runs | At least 60 on distinct commits, separate from the calibration set: 0 pings in 60 bounds the false positive rate under 5% at 95% |
-| Recall runs and sizes | 7 runs per size: 7 of 7 gives a one-sided 95% lower bound of 65.2%. ADR 0072's bar is 2 × δ_block. For a detector that pings at a floor, that size sits far above the floor (14 times on Chrome `load`) and says nothing about the band between, which is what recall-first detection buys. Which size certifies a detector series is not yet decided, so run a second size near the floor and report both |
+| Recall runs and sizes | 7 runs per size: 7 of 7 gives a one-sided 95% lower bound of 65.2%. The admission gate ADR's bar is 2 × δ_block, which on Chrome `load` is 192.74 ms against the detector's 13.5 ms floor, 14 times it. That size says nothing about the band between, which is what recall-first detection buys. Which size certifies a detector series is not yet decided, so run a second size near the floor and report both |
 | Exclusion rule | A run that measured nothing is excluded from the counts and replaced on a different commit, and counted toward missingness. A miss is never excluded |
 
 A series that misses recall may be admitted at a larger δ_block, committed before the new recall runs. Its A/A results carry over, since a larger δ_block can only remove pings.
@@ -78,7 +78,7 @@ A floor set and validated on the same runs is in-sample. The validation runs com
 
 Run head and base as the same code on distinct commits, after the rule's commit. Report pings over measured runs with the one-sided 95% upper bound (0 of n gives about 3/n). Report how many first-batch flags the confirmation batch removed, since that is what holds the rate down.
 
-From the same runs, check the series' noise (ADR 0072 stage 3): missingness under 1% and not predicted by runner, position or time, since after merge an unmeasured commit is an unseen regression, and one peak in the values (a dip test).
+From the same runs, check the series' noise (the admission gate ADR's stage 3): missingness under 1% and not predicted by runner, position or time, since after merge an unmeasured commit is an unseen regression, and one peak in the values (a dip test).
 
 ### 6. Run recall at the committed size
 
@@ -88,17 +88,17 @@ Recall here is for a constant added delay. A regression that changes variance or
 
 ### 7. Classify and record
 
-| Class | Meaning | ADR 0072 verdict |
+| This skill's verdict | What it means | The admission gate ADR's verdict |
 |---|---|---|
 | GATEABLE | The timer measures the app, and A/A noise, A/A pings and recall all pass | GATE |
 | NOT GATEABLE | A criterion was measured and failed | REPORT-ONLY or REJECT, by which check failed |
 | NOT ADMITTABLE HERE | Recall cannot be shown on this setup: no lever lands in the interval | REPORT-ONLY until a lever exists |
 
-A detector series that passes alerts. It does not block a merge, and a pass under the detector's floor rule is not a pass under ADR 0072's blocking rule.
+A detector series that passes is allowed to alert. It does not block a merge, and a pass under the detector's floor rule is not a pass under the admission gate ADR's blocking rule.
 
 Each verdict names its scope: runner, build source (CI build or source-built), throttle setting, harness commit. The record holds the run ids, the scoring commit, and the per-job artifacts downloaded before CI retention deletes them, so every figure can be recomputed. The goal is to identify which series are gateable, not to make every series gateable.
 
-Admission can be lost. A series whose canary false pings climb past its budget, or whose alerts stop matching real regressions when replayed against history (ADR 0072 stage 5), goes back to step 2.
+Admission can be lost. A series whose false pings on A/A canary runs climb past its budget, or whose alerts stop matching real regressions when replayed against history (the admission gate ADR's stage 5), goes back to step 2.
 
 ## Recalibrating a detector
 
