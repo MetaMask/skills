@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `auto-instrumentation` knowledge to the `observability` domain: which Sentry spans the browser SDK creates without a `trace()` call, and why an `http.client` count is a floor on requests. `sentry-quota` now reviews requests a diff adds or re-triggers, and `sentry-mcp-queries` checks the active-span condition before using an endpoint as a volume anchor. ([#173](https://github.com/MetaMask/skills/pull/173))
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
