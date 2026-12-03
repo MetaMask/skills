@@ -1,6 +1,7 @@
 // Measures retained heap over N request cycles of metamask-extension#40684's PatchStoreSubstreamConnection;
 // ARM B withholds responses and is the control that must grow, so a flat ARM A means something.
-// Imports resolve only from `ui/store/` at that PR's merge commit 9ac832b3cb (#43142 reverted the module).
+// The imported module exists at `ui/store/patch-store-substream-connection.ts` only at
+// metamask-extension commit `9ac832b3cb`.
 import v8 from 'node:v8';
 import ObjectMultiplex from '@metamask/object-multiplex';
 import { PATCH_STORE_SUBSTREAM_METHODS } from '../../shared/constants/patch-store-substream-methods';

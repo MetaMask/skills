@@ -42,8 +42,8 @@ def scan(src_path, patch_path):
             rows.append((new,'OPEN',f"{emitter}.on('{ev}', {handler})",ln,"no removeListener in file"))
     # named-subscription listeners: onXxx(handler) / subscribe(handler) / addXxxListener(handler).
     # The quoted-event form above cannot see these — the method name carries the event, and
-    # there is no event-name argument to pair on. Missing them yields a clean verdict over a
-    # real unpaired listener (observed: background.onNotification on extension#42823).
+    # there is no event-name argument to pair on. Missing them yields a clean verdict over a real
+    # unpaired listener, such as `background.onNotification(handler)` with no `removeOnNotification`.
     for m in re.finditer(
         r'(\w+)\.(on[A-Z]\w*|subscribe|addEventListener|add[A-Z]\w*Listener)\(\s*([\w.]+)\s*[,)]',
         src):
@@ -75,8 +75,8 @@ def scan(src_path, patch_path):
                          "no " + "/".join(rel) + " in file"))
 
     # Map registries: any name assigned a `new Map`, .set paired with .delete (or .clear).
-    # Matching the Map rather than a name like `pending`/`requests` keeps the pass from
-    # taking the shape of the one registry it was first written against.
+    # Matching the Map rather than a variable name keeps the pass from being limited to
+    # registries named `pending` or `requests`.
     for m in re.finditer(r'(#?\w+)\s*[=:][^\n]*?\bnew Map\b', src):
         name=m.group(1); ln=src[:m.start()].count('\n')+1
         new=lines[ln-1].strip() in added
