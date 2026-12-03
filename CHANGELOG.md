@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `error-reporting-paths` knowledge to the `observability` domain: `Sentry.init` never sets `defaultIntegrations: false`, so an uncaught throw or unhandled rejection already reports, and a `catch` that only logs removes that report rather than softening a crash. `instrumentation`'s `metamask-extension` overlay points at it.
+
 ### Changed
 
+- Ask `observability/instrumentation` what already records an interval before any span is written: `browserTracingIntegration()` emits `pageload`, `navigation` and `http.client` spans with no `trace()` site, so a timing span that waits on a request has to say what it measures beyond the `http.client` span already there. The skill also takes the time-to-content end condition (end on the state the UI renders from, not on the request settling), cross-platform parity as a property of the span's definition rather than of its name, and the `tags` split where a numeric value becomes a measurement and never a filterable tag.
+- Give `instrumentation`'s `metamask-extension` overlay the trace-wrapper behaviour a reviewer cannot see from the call site: where `tags`, `data` and measurements each land, the two `endTrace()` no-ops that produce no span and no error (a mismatched `id`, and a second `trace()` under the same key), the background state update debounced 200 ms with a 1 s `maxWait` that sits between a response and the render, and the swallowed error that deletes a report the SDK was already sending.
+- Give `performance-attribution`'s `metamask-extension` overlay the set of trace names shared with `metamask-mobile`: 50 of the extension's 84 `TraceName` values and 10 of its 12 `TraceOperation` values appear in both, so a shared name is one queryable series whatever the code does. The notification-list and banner spans are the worked cases, one where the same tag selects different populations and one where no naming change makes the two numbers comparable.
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
 - Record Recipe Cook's final PR proof from the clean commit proposed for publication. Preserve the selected attempt's screenshot paths when Pretty PR packages evidence. ([#311](https://github.com/MetaMask/skills/pull/311))
 - Update `testing/visual-testing` for `@metamask/client-mcp-core` 0.16.0. An unknown command or a bad `launch` value exits 2 with `MM_INVALID_INPUT`, a target that matches several elements fails with `MM_TARGET_NOT_FOUND`, `mm screenshot --selector` takes `--timeout` and fails after 2 s with `MM_TARGET_NOT_FOUND` when nothing matches, a `--frame` wrapper with one iframe resolves to that iframe, `mm mock-network requests` redacts URLs, and daemon log lines name the call's target. ([#316](https://github.com/MetaMask/skills/pull/316))
