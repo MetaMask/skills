@@ -57,11 +57,7 @@
 /domains/platform/skills/*/repos/metamask-mobile.md         @MetaMask/mobile-platform
 /domains/pr-workflow/    @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/security/       @MetaMask/extension-platform @MetaMask/mobile-platform
-/domains/security/skills/*/repos/metamask-extension.md      @MetaMask/extension-platform
-/domains/security/skills/*/repos/metamask-mobile.md         @MetaMask/mobile-platform
 /domains/stability/      @MetaMask/extension-platform @MetaMask/mobile-platform
-/domains/stability/skills/*/repos/metamask-extension.md     @MetaMask/extension-platform
-/domains/stability/skills/*/repos/metamask-mobile.md        @MetaMask/mobile-platform
 /domains/testing/        @MetaMask/qa
 /domains/typescript/     @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/typescript/skills/*/repos/metamask-extension.md    @MetaMask/extension-platform
