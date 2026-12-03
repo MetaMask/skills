@@ -17,21 +17,9 @@ description: How MetaMask Extension events are registered in the `Consensys/segm
 
 ## No CI Check Enforces the Tracking Plan
 
-At `e81ed46` there is **no CI enforcement** in the extension repo. A developer can:
+At `e81ed46` nothing in the extension repository checks an event against the tracking plan, so adding a `MetaMetricsEventName` entry, calling `trackEvent` with it and shipping it to production all pass without a `Consensys/segment-schema` registration or a Data Council review.
 
-1. Add entry to `MetaMetricsEventName` enum
-2. Call `trackEvent` with it
-3. Merge and ship to production
+Two things follow for anyone reading event data:
 
-...without registering in segment-schema or going through Data Council review.
-
-## Implications
-
-- Schema drift between tracking plan and production events
-- No property schema validation for unregistered events
-- Billing impact goes unreviewed
-- Data Council review is bypassable by omission
-
-## The Missing CI Check
-
-Not filed. It would parse the `MetaMetricsEventName` entries, validate each against `tracking-plans/metamask-extension.yaml`, and fail the build on an event missing from the plan.
+- The tracking plan and the events in production drift apart, and an unregistered event has no property schema to be validated against, so its properties are whatever its call sites happen to pass.
+- The event's billing impact reaches production unreviewed, because the Data Council review that would have weighed it is the step that was skipped.
