@@ -75,7 +75,7 @@ What the review emits, not a form the author fills in. Every field but the last 
 | 6 | Which rate resolves, and where it lives | sampler source |
 | 7 | Whether a call-site gate is warranted | fields 2 and 3 |
 | 8 | Attributes, and the cardinality of each dynamic key | diff |
-| 9 | Reach | **the author** |
+| 9 | Reach | **the author**; a stated range when no answer comes back |
 
 1. **Names.** Every new `TraceName`, every new `trace(` site, and any `trace` passed as an *argument* into an existing call — the third has no `trace(` in the diff to find.
 2. **Triggers.** What starts it and what stops it: a discrete user action, a page load, a poller, a selector, a loop. Follow mounts, subscriptions and inits, not only `trace(` sites, because a change can start a traced process with no span anywhere in its diff. "Nothing stops it" is a finding, not a blank.
