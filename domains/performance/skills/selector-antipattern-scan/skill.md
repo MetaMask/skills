@@ -17,6 +17,7 @@ Both `metamask-extension` and `metamask-mobile` share the same React + Redux arc
 
 ## When To Use
 
+- **Writing.** Adding or changing a selector, a `useSelector` call, or a `createSelector` / `createDeepEqualSelector` definition, whatever the task is about
 - **Pre-merge.** Reviewing a PR that touches a `selectors/` directory, adds a `useSelector` call, or modifies a `createSelector` / `createDeepEqualSelector` definition
 - **Post-merge.** Re-renders are disproportionate to state change size, performance degrades non-linearly with user data size, or components re-render during idle
 - **Triage.** A WDYR counter jumps 5+ times per action, or a React render counter shows unexpected re-renders
