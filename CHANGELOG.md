@@ -9,13 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader.
+- Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 ### Changed
 
-- **BREAKING:** Refuse to overwrite an installed skill whose files no longer match what the installer last wrote. Each install records a content hash to `.mms-install-manifest` and a later run compares against that record, so a routine update still applies however far source has moved and only a local edit refuses. `--force` restores the previous behavior. An install predating the manifest compares against source instead, refusing one legitimate update until a manifest exists.
-- **BREAKING:** Install skill content from the release tag matching the CLI's own package version, and resolve `tools/bootstrap` to the newest release tag, rather than tracking `main`. Both fail closed when no tag resolves instead of widening back to a branch, and `SKILLS_REF` still overrides. A skill merged today ships on the next tagged release rather than immediately; checkouts through `METAMASK_SKILLS_DIR` are unaffected.
-- Ask a new skill's contributor for its **Domain** rather than a **Provider Name** in the pull request template, matching the `domains/<domain>/skills/<name>/` layout that `tools/install` addresses.
+- **BREAKING:** Refuse to overwrite an installed skill whose files no longer match what the installer last wrote. Each install records a content hash to `.mms-install-manifest` and a later run compares against that record, so a routine update still applies however far source has moved and only a local edit refuses. `--force` restores the previous behavior. An install predating the manifest compares against source instead, refusing one legitimate update until a manifest exists. ([#327](https://github.com/MetaMask/skills/pull/327))
+- **BREAKING:** Install skill content from the release tag matching the CLI's own package version, and resolve `tools/bootstrap` to the newest release tag, rather than tracking `main`. Both fail closed when no tag resolves instead of widening back to a branch, and `SKILLS_REF` still overrides. A skill merged today ships on the next tagged release rather than immediately; checkouts through `METAMASK_SKILLS_DIR` are unaffected. ([#327](https://github.com/MetaMask/skills/pull/327))
+- Ask a new skill's contributor for its **Domain** rather than a **Provider Name** in the pull request template, matching the `domains/<domain>/skills/<name>/` layout that `tools/install` addresses. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
 - Record Recipe Cook's final PR proof from the clean commit proposed for publication. Preserve the selected attempt's screenshot paths when Pretty PR packages evidence. ([#311](https://github.com/MetaMask/skills/pull/311))
@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all.
+- Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 ## [0.5.0]
 
