@@ -15,9 +15,8 @@ Use the existing `ClipboardManager` for clipboard code, new and existing.
 
 ## When To Use
 
-- Adding or reviewing clipboard presence, paste, or copy in Mobile.
-- Updating a `ClipboardManager` caller.
-- Touching a file that imports `@react-native-clipboard/clipboard` directly.
+- Adding, updating, or reviewing Mobile clipboard presence, paste, or copy.
+- Editing a file that directly imports `@react-native-clipboard/clipboard`.
 
 ## Workflow
 
@@ -35,19 +34,8 @@ Use the existing `ClipboardManager` for clipboard code, new and existing.
 
 ## Existing Direct Callers
 
-Many files still import `@react-native-clipboard/clipboard` directly. Replace
-that import when the change you are already making edits the file. Do not sweep
-untouched files in the same change, and do not report them as fixed.
-
-The swap is mechanical, because the manager wraps the same library:
-
-| Direct native call | Use instead | Difference |
-|--------------------|-------------|------------|
-| `Clipboard.setString(text)` | `ClipboardManager.setString(text)` | Also bumps the manager revision |
-| `Clipboard.hasString()` | `ClipboardManager.hasString()` | None |
-| `Clipboard.getString()` | `ClipboardManager.getString()` | None |
-| `Clipboard.addListener(fn)` | `ClipboardManager.addListener(fn)` | None; keep `.remove()` cleanup |
-
-Keep existing write handling and clipboard lifetime when migrating. Never
-switch a copy to `setStringExpire()` as part of a mechanical migration. Leave
-the manager's own native import and shared native test mocks in place.
+When editing a caller that imports the native library directly, move `hasString`,
+`getString`, `addListener`, and `setString` to the same methods on
+`ClipboardManager`. `setString` also increments the manager revision.
+Preserve listener cleanup, write handling, and clipboard lifetime.
+Leave untouched callers, the manager's native import, and shared native mocks in place.
