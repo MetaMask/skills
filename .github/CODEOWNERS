@@ -48,18 +48,12 @@
 /domains/coding/         @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 /domains/general/        @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/observability/  @MetaMask/sre @MetaMask/api-platform @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
-/domains/observability/skills/*/repos/metamask-extension.md @MetaMask/extension-platform
-/domains/observability/skills/*/repos/metamask-mobile.md    @MetaMask/mobile-platform
 /domains/performance/    @MetaMask/performance-council @MetaMask/engineering
 /domains/planning/       @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/platform/       @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
-/domains/platform/skills/*/repos/metamask-extension.md      @MetaMask/extension-platform
-/domains/platform/skills/*/repos/metamask-mobile.md         @MetaMask/mobile-platform
 /domains/pr-workflow/    @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/testing/        @MetaMask/qa
 /domains/typescript/     @MetaMask/extension-platform @MetaMask/mobile-platform
-/domains/typescript/skills/*/repos/metamask-extension.md    @MetaMask/extension-platform
-/domains/typescript/skills/*/repos/metamask-mobile.md       @MetaMask/mobile-platform
 /domains/ui/             @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
 /domains/web3-tools/     @MetaMask/developer-relations @MetaMask/extension-platform @MetaMask/mobile-platform
 
