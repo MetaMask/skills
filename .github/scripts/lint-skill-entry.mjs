@@ -143,22 +143,9 @@ export function lintSkill(skill) {
     }
   }
 
-  // The two repos/ shapes are opposites: no repos/ installs everywhere, and a repos/ that
-  // omits a repo makes `tools/install` skip the skill there rather than install it bare.
-  const repoAgnostic = raw.scope === 'user';
-  if (repoAgnostic) {
-    // User scope installs outside any consuming repo, so it has no reach to declare.
-  } else if (skill.repos.length > 0) {
-    const missing = KNOWN_REPOS.filter((r) => !skill.repos.includes(r));
-    if (missing.length > 0) {
-      warnings.push(
-        `repos/ covers ${skill.repos.join(', ')} but not ${missing.join(', ')}; ` +
-          `the installer SKIPS this skill entirely for ${missing.length === 1 ? 'that repo' : 'those repos'}. ` +
-          `Add repos/<repo>.md for each (a stub naming the repo is enough), or delete repos/ ` +
-          `to install everywhere with no repo-specific guidance.`,
-      );
-    }
-  } else {
+  // README.md documents a repos/ that omits a repo as the way to skip the skill there, so
+  // only the absence of repos/ altogether is unchosen. `scope: user` has no repo to target.
+  if (raw.scope !== 'user' && skill.repos.length === 0) {
     warnings.push(
       `no repos/ overlay; installs into every repo (${KNOWN_REPOS.join(', ')}) with no ` +
         `repo-specific guidance. Add a repos/<repo>.md per consumer, or leave as-is if the ` +

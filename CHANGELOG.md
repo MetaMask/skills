@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add a test that fails any GitHub Actions reference in `.github/workflows/` that is not a 40-character commit hash, or that is a hash with no trailing version comment, so a floating tag cannot be reintroduced unnoticed. ([#326](https://github.com/MetaMask/skills/pull/326))
 - Add a Dependabot `github-actions` entry with a seven-day cooldown, so a pinned action still receives version bumps without taking a release on the day it is published. ([#326](https://github.com/MetaMask/skills/pull/326))
-- Add two `lint-skill-entry` warnings for repo targeting: a skill with no `repos/` directory installs into every consuming repo, and a `repos/` that omits a known repo makes the installer skip that skill there entirely. Both are warnings rather than errors, and a `scope: user` skill is exempt from both. ([#326](https://github.com/MetaMask/skills/pull/326))
+- Add a `lint-skill-entry` warning for a skill with no `repos/` directory, which installs into every consuming repo with no repo-specific guidance. It is a warning rather than an error, and a `scope: user` skill is exempt. ([#326](https://github.com/MetaMask/skills/pull/326))
 - Add a `lint-skill-entry` check that a description advertising a slash command names the installed `mms-` prefixed form, which is the only form an operator exposes. ([#326](https://github.com/MetaMask/skills/pull/326))
 
 ### Changed

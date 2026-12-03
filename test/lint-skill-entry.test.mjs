@@ -350,9 +350,8 @@ describe('changed-files mode', () => {
     assert.match(output, /over the \d+-char budget/u);
   });
 
-  // The two repos/ shapes mean opposite things to the installer, so each needs its own
-  // warning: no repos/ at all installs everywhere, while a repos/ that omits a repo makes
-  // `tools/install` skip the skill there outright.
+  // README.md documents a repos/ that omits a repo as the way to skip the skill there, so
+  // that shape is a declared choice and only the absence of repos/ altogether warns.
   describe('repo overlay coverage', () => {
     test('no repos/ warns that the skill installs into every repo', () => {
       const root = makeRoot();
@@ -362,7 +361,7 @@ describe('changed-files mode', () => {
       assert.match(output, /no repos\/ overlay; installs into every repo/u);
     });
 
-    test('a repos/ missing one repo names the repo the installer skips', () => {
+    test('a repos/ missing one repo is documented targeting and does not warn', () => {
       const root = makeRoot();
       const dir = writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
       mkdirSync(path.join(dir, 'repos'), { recursive: true });
@@ -371,10 +370,11 @@ describe('changed-files mode', () => {
       }
       const { code, output } = lint(root);
       assert.equal(code, 0, output);
-      assert.match(output, /but not core; the installer SKIPS this skill entirely for that repo/u);
+      assert.doesNotMatch(output, /the installer SKIPS this skill entirely/u);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
     });
 
-    test('a repos/ covering every known repo warns about neither shape', () => {
+    test('a repos/ covering every known repo does not warn', () => {
       const root = makeRoot();
       const dir = writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
       mkdirSync(path.join(dir, 'repos'), { recursive: true });
