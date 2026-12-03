@@ -12,8 +12,8 @@ for a two-arm driver (real code flat vs control grows) over the real module.
 
 ### 1. Falsifying lifecycle test (preferred)
 
-Deterministic, fast, and it lives in the suite as a regression guard. Force the boundary the
-primitive should release at, then assert the release directly:
+It is deterministic and fast, and it stays in the suite as a regression guard. Force the
+boundary the primitive should release at, then assert the release directly:
 
 - listener: assert `emitter.listenerCount(ev)` returns to its pre-acquire value after the
   boundary (stream close, `destroy()`, instance replacement).

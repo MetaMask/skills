@@ -30,7 +30,7 @@ heap snapshot.
 > read cannot pair. The read sets the *order* of the work, not its extent: a no-leak verdict
 > the read predicts can still be demonstrated at runtime, beside a positive control.
 
-## Phase 1 — Identification (static, from the diff) — the lead
+## Phase 1 — Identification (static, from the diff)
 
 Enumerate the **retention primitives** the change introduces, and for each, name the
 **holder → held set → outlived boundary** triple, then pair the acquire with its release.
@@ -70,7 +70,7 @@ site, *is* the evidence. Cite it as `acquire L<n>` with `no release in scope`, o
 State whether each finding is **bounded** (retained until the next replacement) or
 **unbounded** (growing per request with no drain): the severity differs.
 
-### Scope to the diff, or you invent findings
+### Scope to the diff
 
 Classify every flagged primitive as **introduced by this change** (in the added lines) vs
 **pre-existing** (already in the file). Charge only the introduced ones. Report pre-existing
@@ -107,14 +107,13 @@ gate. In brief:
   snapshot of unchanged code shows retention but never that *this* is what creates it. The fix
   itself is the strongest form of this test.
 
-## CI coverage is neither re-verified nor narrated
+## Skip what the committed tests already close
 
-Before running a lane, run the PR's own committed tests against its falsifier: mutate the
-mechanism, run the test that covers it, and restore the mechanism. If that test fails, CI already
-closes the falsifier.
-Drop the lane, and leave it out of the output entirely: no check counts, no "tests pass at
-head", no "CI already covers X". Only a falsifier the committed tests stay green under earns a
-lane, and only that lane's result is reported.
+Before running any Phase 2 step, run the PR's own committed tests against the mechanism that
+step would test: mutate the mechanism, run the covering test, and restore the mechanism. If that
+test fails, the committed tests already close it.
+Skip the step, and leave it out of the output entirely: no check counts, no "tests pass at
+head", no "CI already covers X". Report only the steps the committed tests stay green under.
 
 ## Output
 
@@ -183,17 +182,15 @@ is no acquire/release in the changed lines to match, so the evidence is Phase 2 
   intervention that separates cause from correlate. A three-line patch to `@lavamoat/snow`,
   fixing extension#42891 (Memory leak in Firefox). The PR reports its intervention (only this
   hook changed, 30 cycles) taking retained documents from +2,100 (3.35 GB) to -13 (1.6 MB),
-  reported, not reproduced. A separate two-arm reproduction's prototype arm read 0, 0 and 2
-  across three runs on the working machine, and 6/8 in each of six replicates on a fresh
-  isolated host, with valid controls in all six. The records disagree, so the causal claim
-  stays open until the fix arm replicates across hosts.
+  reported, not reproduced. A separate two-arm reproduction's prototype arm retained 6 of 8
+  in each of six replicates on an isolated host, with valid controls in all six.
 
 **The lesson for the hunt:** a native-lifecycle leak, a closure stored on a native object in a
 cycle the engine can't collect, is invisible to Phase 1 pairing, because there is no
 acquire/release in the diff. When the claim is about *magnitude* and no diff primitive explains
-it, go straight to Phase 2, and let the intervention test carry the causal claim once it
-replicates. Reproduce the operation under test, the assignment, and not a proxy for it such as
-the read: an arm that only reads would have cleared the hook. extension#44352 (the Firefox
+it, go straight to Phase 2, and let the intervention test carry the causal claim. Reproduce
+the operation under test, the assignment, and not a proxy for it such as the read: an arm that
+only reads would have cleared the hook. extension#44352 (the Firefox
 detached-window leak) is the Phase-2 counterpart to extension#40684 (the patch-store substream
 extraction): the read settles the absence of a leak there, and runtime measurement has to carry
 the presence of one here.

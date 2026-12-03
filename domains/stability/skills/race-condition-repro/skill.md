@@ -26,9 +26,8 @@ value assertion touches that.
 > no race was exercised and the green is vacuous — and it looks identical to a real pass. The
 > proof obligation is to show **the interleaving happened**, not that the assertion passed.
 
-This is the reward-hack specific to the category, and it is easy to write by accident: `await`
-the first operation, then start the second, then assert. Every assertion passes. Nothing was
-tested.
+This is the easiest way to write a test that cannot fail: `await` the first operation, then
+start the second, then assert. Every assertion passes. Nothing was tested.
 
 ## Method
 
@@ -84,14 +83,13 @@ tested.
    `set-backup-retry-recovered` is not. If the observable can't tell the branches apart, it can't
    witness an asymmetric guarantee.
 
-## CI coverage is neither re-verified nor narrated
+## Skip what the committed tests already close
 
-Before running a lane, run the PR's own committed tests against its falsifier: mutate the
-mechanism, run the test that covers it, and restore the mechanism. If that test fails, CI already
-closes the falsifier.
-Drop the lane, and leave it out of the output entirely: no check counts, no "tests pass at
-head", no "CI already covers X". Only a falsifier the committed tests stay green under earns a
-lane, and only that lane's result is reported.
+Before running any repro step, run the PR's own committed tests against the mechanism that step
+would test: mutate the mechanism, run the covering test, and restore the mechanism. If that test
+fails, the committed tests already close it.
+Skip the step, and leave it out of the output entirely: no check counts, no "tests pass at
+head", no "CI already covers X". Report only the steps the committed tests stay green under.
 
 ## Output
 
