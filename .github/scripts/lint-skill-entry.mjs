@@ -172,6 +172,18 @@ export function lintSkill(skill) {
     }
   }
 
+  // Operators expose only the prefixed name, so a bare `/<name>` in a description is wrong.
+  // The lookbehind must keep a scoped package or path (`@metamask/gator-cli`) from matching.
+  if (raw.description && raw.name) {
+    const bare = new RegExp(`(?<![\\w@/-])/${raw.name}\\b`, 'u');
+    const prefixed = new RegExp(`(?<![\\w@/-])/${INSTALLED_PREFIX}${raw.name}\\b`, 'u');
+    if (bare.test(raw.description) && !prefixed.test(raw.description)) {
+      errors.push(
+        `\`description\` advertises \`/${raw.name}\` but the installer emits \`${INSTALLED_PREFIX}${raw.name}\`; name the installed form`,
+      );
+    }
+  }
+
   for (const section of RECOMMENDED_SECTIONS) {
     // A trailing `\b` let `## When To Use Cases` satisfy `When To Use` — a different
     // section. Anchoring to end-of-line fixes that but rejects `## Workflows` and
