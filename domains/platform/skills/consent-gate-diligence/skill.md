@@ -65,7 +65,7 @@ Two calls run in that window, read at
 `NetworkEnablementController.init()` runs at background
 initialization and, for each EVM network without a stored native-asset identifier, calls
 `Slip44Service.getEvmSlip44`, which fetches `https://chainid.network/chains.json`
-(`@metamask/network-enablement-controller` 7.1.3, inside the `^7.1.1` range that commit pins). It consults no check, so a fresh install sends
+(`@metamask/network-enablement-controller` 7.1.4, which that commit's lockfile resolves from its `^7.1.1` range). It consults no check, so a fresh install sends
 it before onboarding. The notification startup effect in
 `ui/contexts/metamask-notifications/metamask-notifications.tsx` reads the preference through
 `getUseExternalServices`, with sign-in, notifications enabled and unlock, but not onboarding
