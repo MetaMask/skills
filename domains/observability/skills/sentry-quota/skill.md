@@ -90,8 +90,9 @@ with spans per occurrence from field 3 and the rate from field 6.
 
 **A name with no per-name rate anywhere ships at whatever it inherits.** A root transaction runs at the global rate, and a span started under an already-sampled parent inherits that decision and is kept at 1, which is why `Swap Quote Fetch` holds an explicit 0.5%: *"Without a pinned rate the `parentSampled` path would return `1`, recording every nested quote fetch at full rate"* ([`SWAP_QUOTE_FETCH_SAMPLE_RATE` L15-L22](https://github.com/MetaMask/metamask-extension/blob/2c74ff6881860eba66e3287b1ae7f6e08b6a1d02/app/scripts/lib/sentry-traces-sampler.ts#L15-L22)). So do not ask an author to build an env flag — ask that the name ship in the rate table at its intended rate, alongside the code that emits it.
 
-**A call-site gate is for the two things a rate cannot do**, and asking for both by reflex is how a review spends its credit on redundancy:
+**A call-site gate is for the three things a rate cannot do**, and asking for all three by reflex is how a review spends its credit on redundancy:
 
+- **A child span.** The sampler runs per transaction, and a span handed an explicit parent is never passed to it.
 - **Per-trace coherence.** The sampler draws independently per name, so a per-name rate leaves a trace showing some of its spans and not others. A deterministic hash on the trace id keeps a whole family together, which is what makes the waterfall readable (`knowledge/span-sub-sampling.md`). Never `Math.random()` per span.
 - **Not creating the span at all**, rather than dropping it at send — the difference that matters on a hot path where building the span is itself the cost.
 
