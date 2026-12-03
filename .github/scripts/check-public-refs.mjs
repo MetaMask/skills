@@ -28,7 +28,7 @@ const KNOWN_FIXTURE_REFS = new Set([
   'domains/agentic/skills/recipe-qa/scripts/acquire-official-artifact.test.mjs',
 ]);
 const REPO_REF = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][\w.-]*)\/([A-Za-z0-9][\w.-]*)/gu;
-const TEXT = /\.(md|sh|py|mjs|js|ya?ml|json|tsx?)$/u;
+const TEXT = /\.(md|sh|py|mjs|cjs|js|ya?ml|json|tsx?)$/u;
 
 function walk(dir, out = []) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

@@ -615,7 +615,7 @@ describe('corpus: content is safe to publish and links stay current', () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(full);
-        else if (entry.isFile() && /\.(md|py|sh|ts|mjs)$/u.test(entry.name)) {
+        else if (entry.isFile() && /\.(md|py|sh|ts|mjs|cjs|js)$/u.test(entry.name)) {
           out.push({ rel: path.relative(repoRoot, full).split(path.sep).join('/'), body: readFileSync(full, 'utf8') });
         }
       }
@@ -648,6 +648,7 @@ describe('corpus: content is safe to publish and links stay current', () => {
   const KNOWN_FIXTURE_REMOTES = new Set([
     'domains/agentic/skills/recipe-cook/scripts/tests/platform.test.sh',
     'domains/pr-workflow/skills/review-pr/scripts/collect-self-review-context.test.mjs',
+    'domains/agentic/skills/recipe-pretty-pr/scripts/tests/evidence-scripts.test.cjs',
   ]);
   test('no personal paths, handles, or private-repo references', () => {
     const PERSONAL = [
@@ -709,6 +710,28 @@ describe('corpus: content is safe to publish and links stay current', () => {
       });
     }
     assert.deepEqual(hits, [], 'link points into a frozen branch — use the repo\'s default branch, or pin a SHA');
+  });
+
+  // The scan is only as wide as this list; a script type missing from it is unscanned
+  // and silent, which is the one direction a privacy check must not fail in.
+  test('every script type under domains/ is inside the scan', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const scanned = new Set(allSkillDocs().map(({ rel }) => rel.slice(rel.lastIndexOf('.') + 1)));
+    const onDisk = new Set();
+    const walk = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (/\.(mjs|cjs|js|ts|sh|py)$/u.test(e.name)) onDisk.add(e.name.slice(e.name.lastIndexOf('.') + 1));
+      }
+    };
+    walk(path.join(repoRoot, 'domains'));
+    assert.ok(onDisk.size > 0, 'found no scripts at all, so this check proves nothing');
+    assert.deepEqual(
+      [...onDisk].filter((ext) => !scanned.has(ext)).sort(),
+      [],
+      'a script type under domains/ is never read by the private-reference scan',
+    );
   });
 });
 
