@@ -65,27 +65,15 @@ Pick the lowest tier that stops the bleed.
 
 What the review emits, not a form the author fills in. Every field but the last is derivable from the diff plus one Sentry query; the last is the author's, and it is the term the estimate is most sensitive to.
 
-| # | Field | Source |
-|---|---|---|
-| 1 | Names this diff adds or changes | diff |
-| 2 | What starts each one, and what stops it | diff + repo |
-| 3 | Every span that will be a child of it | diff + SDK config |
-| 4 | What this measures that those spans do not | field 3 |
-| 5 | Whether the names already emit | one query, 90 days |
-| 6 | Which rate resolves, and where it lives | sampler source |
-| 7 | Whether a call-site gate is warranted | fields 2 and 3 |
-| 8 | Attributes, and the cardinality of each dynamic key | diff |
-| 9 | Reach | **the author**; a stated range when no answer comes back |
-
-1. **Names.** Every new `TraceName`, every new `trace(` site, and any `trace` passed as an *argument* into an existing call — the third has no `trace(` in the diff to find.
-2. **Triggers.** What starts it and what stops it: a discrete user action, a page load, a poller, a selector, a loop. Follow mounts, subscriptions and inits, not only `trace(` sites, because a change can start a traced process with no span anywhere in its diff. "Nothing stops it" is a finding, not a blank.
-3. **Children, enumerated rather than described.** A `trace()` callback holds its span active, so every request inside becomes an `http.client` child except those `shouldCreateSpanForRequest` drops, plus any nested traced call (`knowledge/auto-instrumentation.md`). This list is what makes one span more than one span, and it is what field 4 is answered against.
-4. **What it adds.** Where the new span wraps a request that already carries an `http.client` span with a duration, say what the new name measures that the existing one does not. A timing span over an interval already recorded is a rename of existing data.
-5. **Already emitting** — workflow step 2. Lead the verdict with the current count.
-6. **Rate resolution**, in order: a remote per-name rate, then a build-time per-name rate, then the enclosing trace's decision, then the global default. **A span started inside a sampled trace inherits that decision and the global default never applies.** Say whether the per-name entry is in *this* PR; a rate that ships in a later ref does not cap this one.
-7. **Gate** — see the next section. It is not a question about a kill switch.
-8. **Attributes.** Span `data`, not scope tags. For every dynamic key, the number of distinct values it can take.
-9. **Reach.** The share of sessions that reach the trigger. No static analysis reaches it, so the estimate ships as a range across it with the assumption written down, never folded into a single number.
+1. **Span names this diff adds or changes**, off the diff: every new `TraceName`, every new `trace(` site, and any `trace` passed as an *argument* into an existing call — the third has no `trace(` in the diff to find.
+2. **What starts each one, and what stops it**, off the diff and the repo around it: a discrete user action, a page load, a poller, a selector, a loop. Follow mounts, subscriptions and inits, not only `trace(` sites, because a change can start a traced process with no span anywhere in its diff. "Nothing stops it" is a finding, not a blank.
+3. **Every span that will be a child of it**, enumerated rather than described, off the diff and the SDK config. A `trace()` callback holds its span active, so every request inside becomes an `http.client` child except those `shouldCreateSpanForRequest` drops, plus any nested traced call (`knowledge/auto-instrumentation.md`). This list is what makes one span more than one span, and it is what field 4 is answered against.
+4. **What this measures that those spans do not**, answered against field 3. Where the new span wraps a request that already carries an `http.client` span with a duration, say what the new name measures that the existing one does not. A timing span over an interval already recorded is a rename of existing data.
+5. **Whether the names already emit**, from one query over 90 days (`## Workflow` → PR review step 2). Lead the verdict with the current count.
+6. **Which rate resolves, and where it lives**, off the sampler source, in this order: a remote per-name rate, then a build-time per-name rate, then the enclosing trace's decision, then the global default. **A span started inside a sampled trace inherits that decision and the global default never applies.** Say whether the per-name entry is in *this* PR; a rate that ships in a later ref does not cap this one.
+7. **Whether a call-site gate is warranted**, off fields 2 and 3, by the test in `## Which Control To Ask For`. It is not a question about a kill switch.
+8. **Attributes, and the cardinality of each dynamic key**, off the diff. Span `data`, not scope tags. For every dynamic key, the number of distinct values it can take.
+9. **Reach**, which only the author can answer. The share of sessions that reach the trigger. No static analysis reaches it, so the estimate ships as a range across it with the assumption written down, never folded into a single number, and a stated range stands in when no answer comes back.
 
 The report closes on
 
