@@ -6,7 +6,7 @@ parent: clipboard
 # Clipboard — MetaMask Mobile
 
 Import the default export from `app/core/ClipboardManager.js`. Use the manager
-instead of importing `@react-native-clipboard/clipboard` in new callers.
+instead of importing `@react-native-clipboard/clipboard`.
 
 ## Presence and paste
 
@@ -33,3 +33,15 @@ ordinary, non-expiring `setString` if it fails. On Android, the manager writes
 normally and schedules a best-effort clear after 60 seconds. That timer checks
 for text at expiry and may clear newer clipboard text; it does not verify that
 the original value is still present. Do not promise removal on either platform.
+
+## Migrating a direct caller
+
+`git grep -l "@react-native-clipboard/clipboard" -- app` lists the files that
+still bypass the manager. Most only call `setString`, so the edit is the import
+plus the method name. `app/components/UI/SrpInputGrid/index.tsx` shows the
+larger shape on the native library: `hasString`, then `addListener` with
+`.remove()` cleanup, then `getString` on paste. Move all three to
+`ClipboardManager` and the flow is equivalent, with revisions tracked.
+
+Keep `app/core/ClipboardManager.js` and `app/util/test/testSetup*.js` as they
+are.
