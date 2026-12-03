@@ -5,12 +5,11 @@ parent: benchmark-design
 
 # MetaMask Extension
 
-## Artifact Grouping
+## Grouping Artifacts by Timestamp
 
 Benchmark artifact filenames use `{test}-iteration-{N}-{ISO-timestamp}.json`. Unpadded N produces incorrect lexicographic sort.
 
 ```javascript
-// Extract seconds-since-midnight for round assignment
 const match = filename.match(/T(\d{2})-(\d{2})-(\d{2})/);
 const secondsOfDay = +match[1] * 3600 + +match[2] * 60 + +match[3];
 // Group by time range — never by filename position or array index
