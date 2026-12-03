@@ -63,6 +63,22 @@
 /domains/ui/             @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
 /domains/web3-tools/     @MetaMask/developer-relations @MetaMask/extension-platform @MetaMask/mobile-platform
 
+# Repo overlays name one client, so that client's platform team owns them by default.
+# These follow the domain rules above because the last matching pattern wins.
+**/repos/metamask-extension.md                              @MetaMask/extension-platform
+**/repos/metamask-mobile.md                                 @MetaMask/mobile-platform
+**/repos/core.md                                            @MetaMask/core-platform
+
+# Domains whose own team keeps its overlays. One line per domain the block above
+# would otherwise hand to a platform team, with that domain's own owners repeated.
+/domains/agentic/**/repos/                                  @MetaMask/perps
+/domains/assets/**/repos/                                   @MetaMask/metamask-assets
+/domains/performance/**/repos/                              @MetaMask/performance-council @MetaMask/engineering
+/domains/perps/**/repos/                                    @MetaMask/perps
+/domains/swaps/**/repos/                                    @MetaMask/swaps-engineers
+/domains/testing/**/repos/                                  @MetaMask/qa
+/domains/ui/**/repos/                                       @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
+
 # The CODEOWNERS file constitutes an agreement amongst organization
 # admins and maintainers to restrict approval capabilities to a subset
 # of contributors. Modifications to this file result in a modification of
