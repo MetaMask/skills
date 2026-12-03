@@ -31,7 +31,7 @@ Why each step exists, in statistical and engineering terms: testing domain `know
 
 - Profiling a single reported slowdown: use the profiling skills in the performance domain
 - Comparing two branches once, with no alert to follow: a paired comparison is enough
-- Writing a new benchmark flow: get it recording values first, then admit it
+- Writing a new benchmark flow, or reading one comparison's statistics: use `mms-benchmark-design`, and get the flow recording values before admitting it
 
 ## Workflow
 

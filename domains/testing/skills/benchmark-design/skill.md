@@ -6,6 +6,8 @@ description: Design, run, and analyze E2E performance benchmarks — session hyg
 
 # Benchmark Design
 
+The full statement of the analysis and sort-order rules this skill applies, with worked examples: testing domain `knowledge/benchmark-statistical-hygiene.md`.
+
 ## When To Use
 
 - Writing a new E2E benchmark flow
@@ -18,6 +20,7 @@ description: Design, run, and analyze E2E performance benchmarks — session hyg
 - Adding unit, integration, or correctness E2E tests
 - Profiling a single user-reported slowdown (use `mms-selector-antipattern-scan`)
 - Writing micro-benchmarks outside the E2E harness
+- Deciding whether a benchmark series may raise CI regression alerts: use `mms-benchmark-admission`
 
 ## Workflow
 
