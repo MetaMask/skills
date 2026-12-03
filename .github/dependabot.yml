@@ -12,9 +12,10 @@ updates:
       interval: weekly
     commit-message:
       prefix: 'ci'
-    # A pin is only as good as the moment it is bumped. Without a cooldown Dependabot
-    # opens the bump PR as soon as a tag moves, which is exactly when a compromised
-    # release is freshest and least likely to have been caught. Waiting lets the
-    # ecosystem find it first; the pin holds the old hash in the meantime.
+    # A pin is only as good as the moment it is bumped. Dependabot already holds a
+    # version update for 3 days by default, and 7 gives the ecosystem longer to catch a
+    # compromised release before the bump PR opens, with the pin holding the old hash
+    # meanwhile. Cooldown does not cover security updates, which are bumped regardless:
+    # https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
     cooldown:
       default-days: 7
