@@ -83,6 +83,16 @@
 /domains/ui/**/repos/                                       @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
 /domains/web3auth/**/repos/                                 @MetaMask/web3auth @MetaMask/web3auth-platform
 
+# Analytics content sits in the platform domain, not in an analytics domain, so the
+# /domains/analytics/ rule above matches none of it and the data council needs these
+# lines to reach it. They come after the repo-overlay defaults so each overlay keeps
+# its own target repo's platform team beside the council.
+/domains/platform/skills/analytics/                             @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
+/domains/platform/skills/analytics/repos/metamask-extension.md  @MetaMask/data-council @MetaMask/extension-platform
+/domains/platform/skills/analytics/repos/metamask-mobile.md     @MetaMask/data-council @MetaMask/mobile-platform
+/domains/platform/knowledge/metametrics-identity.md             @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
+/domains/platform/knowledge/segment-governance.md               @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
+
 # The CODEOWNERS file constitutes an agreement amongst organization
 # admins and maintainers to restrict approval capabilities to a subset
 # of contributors. Modifications to this file result in a modification of
