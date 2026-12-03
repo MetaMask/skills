@@ -38,7 +38,7 @@ function externalRefs() {
 describe('workflow action references', () => {
   // A tag is a moving pointer: whoever controls the action repo can repoint `@v3` at new
   // code, and every workflow here picks it up on the next run with no diff and no review.
-  // That is the vector behind the tj-actions/changed-files compromise. A hash cannot move.
+  // That is the vector behind the tj-actions/changed-files compromise.
   test('every external action is pinned to a commit hash', () => {
     const floating = externalRefs()
       .filter((r) => !COMMIT_SHA.test(r.ref))
@@ -51,8 +51,7 @@ describe('workflow action references', () => {
     );
   });
 
-  // A bare hash is unreadable — nobody can tell v3.5.0 from a random commit at a glance,
-  // and Dependabot uses the comment to know which tag the pin is tracking.
+  // Dependabot reads the trailing comment to know which tag the pin tracks.
   test('every pinned action records its version in a trailing comment', () => {
     const unlabelled = externalRefs()
       .filter((r) => COMMIT_SHA.test(r.ref))
