@@ -61,7 +61,7 @@ gh pr diff <n> --repo MetaMask/metamask-extension \
 
 A PR adding a timing span around a request is reviewed against what the request already records. The procedure is in `knowledge/auto-instrumentation.md` and the query that runs it is `sentry-mcp-queries` → Checking Whether an Endpoint Already Has Timings. The extension supplies a measured instance of each answer, one where the spans that exist are enough and one where they are not.
 
-Both requests were already recorded before a PR proposed adding custom time-to-content spans that wait on them.
+The carousel's Contentful `entries` request and `POST /api/v4/notifications` were both already recorded before [MetaMask/metamask-extension#46240](https://github.com/MetaMask/metamask-extension/pull/46240) (trace notification list time to content) proposed adding custom time-to-content spans that wait on them.
 
 Figures are `environment:production`, project `metamask` (273505), window 2026-08-19 to 2026-09-17, grouped by `transaction`. Counts move with the window, so re-run before citing them.
 
