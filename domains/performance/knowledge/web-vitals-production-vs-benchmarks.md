@@ -11,7 +11,7 @@ Collection differs by environment due to timing constraints.
 ## Production — `web-vitals` library
 - Reports on `visibilitychange` / `pagehide`
 - Handles browser quirks, bfcache, session windowing
-- Attribution build shows which element/script caused the metric
+- Can be built with attribution (performance domain `knowledge/web-vitals-attribution-import.md`)
 - Metrics: **INP, LCP, CLS** (not TBT)
 
 **Why no TBT in production:** TBT is cumulative and unbounded — it grows indefinitely over an open-ended session. INP is per-interaction → meaningful for real users. TBT fits bounded flows (benchmarks), not sessions.
