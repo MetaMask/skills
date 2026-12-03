@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the experimental, opt-in `platform/open-link` skill for opening external links in MetaMask Mobile through the `app/platform/links` API: choosing the system or sheet mode, hook versus imperative use, bottom sheet lifetime, handling the result, and caller-owned analytics. It has a Mobile overlay only and installs with `--include platform/open-link`. ([#TBD](https://github.com/MetaMask/skills/pull/TBD))
+
 ### Changed
 
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
