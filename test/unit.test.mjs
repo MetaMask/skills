@@ -32,6 +32,14 @@ import {
   unquote,
 } from '../bin/metamask-skills.mjs';
 
+// CI runners have no git identity, and `commit-tree` refuses to run without one.
+const GIT_IDENTITY = {
+  GIT_AUTHOR_NAME: 'test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+};
+
 describe('repoNameFromGitHubUrl', () => {
   test('parses https, ssh, .git, fragment, and trailing forms', () => {
     assert.equal(repoNameFromGitHubUrl('https://github.com/MetaMask/skills.git'), 'skills');
@@ -285,7 +293,11 @@ describe('collectSkills (fixture)', () => {
 
 describe('cacheHoldsPinnedRef', () => {
   let root;
-  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  const git = (cwd, ...args) =>
+    spawnSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, ...GIT_IDENTITY },
+    });
   const pinnedTag = () =>
     `v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
 
@@ -334,7 +346,11 @@ describe('a missing release tag fails closed', () => {
   let target;
   let cache;
   let pinnedHead;
-  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+  const git = (cwd, ...args) =>
+    spawnSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, ...GIT_IDENTITY },
+    });
   const MARKER = 'FALLBACK_MARKER.md';
 
   before(() => {
