@@ -2,10 +2,10 @@
 maturity: experimental
 name: instrumentation
 description: >-
-  Create and update Sentry performance spans, and estimate span or event volume from
-  Sentry span data — methodology, policies, common pitfalls. Use when adding or modifying
-  a Sentry performance span, estimating event or span volume from production data, or
-  auditing existing span instrumentation.
+  Create and update Sentry performance spans — trace names, the `trace()` wrapper, parent
+  inheritance, tags against measurements, and the end condition that decides what a duration
+  measures. Use when adding or modifying a Sentry performance span, or auditing an existing
+  one for correctness.
 ---
 
 # Sentry Span Instrumentation
@@ -13,14 +13,14 @@ description: >-
 ## When To Use
 
 - Adding or modifying a Sentry performance span
-- Estimating event or span volume from production data
-- Auditing existing span instrumentation for correctness
+- Auditing an existing span for correctness
 
 ---
 
 ## Do Not Use When
 
 - Adding or modifying a MetaMetrics / Segment event (use the `analytics` skill, `platform/analytics`)
+- Estimating how often a span or event fires — that's `sentry-mcp-queries` (Volume Estimation)
 - Adding local debug logging with no telemetry destination
 - Investigating an existing Sentry error report (use `sentry-mcp-queries`)
 - Internal feature flag evaluation not surfaced as an analytics event
@@ -61,30 +61,12 @@ description: >-
 
 ---
 
-## Volume Estimation via Sentry
-
-When direct Segment access is unavailable, estimate from Sentry production span data:
-
-1. **Find a correlated HTTP endpoint** — one that fires 1:1 with the event.
-2. **Query Sentry Traces Explorer** (aggregate mode):
-   ```
-   span.op:http.client span.description:*{endpoint}*
-   ```
-3. **Read the `count()` aggregate.** Span datasets already extrapolate it by each span's sample weight, so it is the estimate. Do not multiply it by `1 / tracesSampleRate`, which extrapolates twice.
-4. **Interpret as upper bound** — endpoint may have callers outside the event path.
-
-Caveats: sample population is MetaMetrics opted-in users only. The extension's Sentry integration drops every event unless `consentDecisionMade && optedIn`, and Segment gates differently, so attribution across the two pipelines holds at install granularity, not per session. For longer-range (30D+) or release-over-release queries, the sampled count is **not** comparable at face value — older releases are downsampled / retention-truncated and `.0` releases are sample-thin; see `sentry-mcp-queries` (Longer-Range Queries and Percentile Fidelity) and the `performance-attribution` skill.
-
----
-
 ## Common Pitfalls
 
 | Mistake | Correct Approach |
 |---------|-----------------|
 | Raw `Sentry.startSpan()` instead of the repo's `trace()` wrapper | Use the wrapper — handles cross-process context and active-span inheritance |
 | New span with no trace name enum entry | Register enum entry first; unnamed spans are invisible in Sentry filters |
-| Multiply a span `count()` by `1 / tracesSampleRate` | `count()` is already extrapolated, so read it as the estimate |
-| Treat Sentry estimates as exact counts | Probabilistic sample — state sample size and confidence |
 | New timing span for a request that already has an `http.client` span | Query the endpoint first, and say what the new span measures that the automatic one does not |
 | Span ends when the fetch settles, under a "time to content" name | End on the state the UI renders from; a debounced store update sits between the response and the render |
 | Same trace name as another platform, different end condition or tag derivation | Parity is the definition. Match start, end and every tag, or use a different name |

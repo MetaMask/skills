@@ -75,6 +75,8 @@ Group by: span.description, transaction
 Sort: -count(span.duration)
 ```
 
+The sampled population is MetaMetrics opted-in users only: the Sentry integration drops every event unless `consentDecisionMade && optedIn`, and Segment gates differently. Attribution across the two pipelines therefore holds at install granularity, not per session.
+
 ## Swallowing an Error Deletes Its Report
 
 `Sentry.init` here never sets `defaultIntegrations: false`, so the browser SDK merges `globalHandlersIntegration()` in and an uncaught throw or unhandled rejection already reports on its own.
