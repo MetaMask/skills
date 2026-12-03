@@ -209,12 +209,11 @@ function crossReferenceChecks(skill, raw, source, errors, warnings) {
     }
   }
 
-  // `[[snake_case]]` is wiki-link syntax from a private authoring vault. It renders as
-  // literal brackets on GitHub and resolves nowhere for any reader here. Underscores are
-  // what separate it from JS array literals (`[[signer1.address, …]]`), which are common
-  // in workflow snippets and must not trip this.
+  // `[[snake_case]]` renders as literal brackets on GitHub and resolves nowhere.
+  // Underscores separate it from JS array literals (`[[signer1.address, …]]`), which are
+  // common in workflow snippets and must not trip this.
   for (const [, link] of skill.body.matchAll(/\[\[([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\]\]/gu)) {
-    errors.push(`\`[[${link}]]\` is a private-vault wiki link; it resolves for no reader here — use a real path or URL`);
+    errors.push(`\`[[${link}]]\` renders as literal brackets and resolves nowhere — use a path or URL`);
   }
 
   const related = skill.body.match(RELATED_SECTION);

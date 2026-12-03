@@ -397,12 +397,12 @@ describe('cross-reference checks', () => {
     assert.doesNotMatch(output, /lane id|cites lane/u, 'the skill that defines the ids is exempt');
   });
 
-  test('a private-vault wiki link fails', () => {
+  test('a wiki link fails', () => {
     const root = makeRoot();
     writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\nSee [[some_note]].\n`);
     const { code, output } = lint(root);
     assert.equal(code, 1, output);
-    assert.match(output, /`\[\[some_note\]\]` is a private-vault wiki link/u);
+    assert.match(output, /`\[\[some_note\]\]` renders as literal brackets/u);
   });
 
   test('a nested JS array literal is not a wiki link', () => {
@@ -438,7 +438,7 @@ describe('cross-reference checks', () => {
     // Guards the behaviour, not the `name !== skill.name` clause that appears to deliver
     // it: the linted skill is collected from the same tree as the known-name set, so its
     // own name is always in that set and the clause never decides this case. Deleting the
-    // clause leaves this test green — which is how it was found.
+    // clause leaves this test green.
   });
 
   test('`## Related` ends at the next heading', () => {
