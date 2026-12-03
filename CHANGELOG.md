@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `error-reporting-paths` knowledge to the `observability` domain: `Sentry.init` never sets `defaultIntegrations: false`, so an uncaught throw or unhandled rejection already reports on its own, and a `catch` that only logs deletes that report rather than softening a crash. The shape that keeps both is a `catch` calling `captureException`.
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
