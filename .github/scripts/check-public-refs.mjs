@@ -21,12 +21,10 @@ const INTERNAL_OWNERS = new Set(['MetaMask', 'Consensys']);
 // GitHub's own API docs use. Both resolve to a 404 for everyone, author included, which is
 // the tell that no reader was ever going to follow them.
 const PLACEHOLDER = /^(YOUR|MY|<|\$\{|example$|owner$)/u;
-// Test fixtures whose synthetic URLs are data, not references anyone follows. Keyed by path,
-// never by the URL: naming it here would republish the thing the check exists to catch. Only
-// ever shrinks — a path whose fixture URLs are gone is reported below.
-const KNOWN_FIXTURE_REFS = new Set([
-  'domains/agentic/skills/recipe-qa/scripts/acquire-official-artifact.test.mjs',
-]);
+// Fixtures whose synthetic URLs are data rather than references anyone follows, keyed by path
+// and never by the URL, since naming one here would republish what the check exists to catch.
+// Empty today: the placeholder owners above cover every such fixture. Only ever shrinks.
+const KNOWN_FIXTURE_REFS = new Set([]);
 const REPO_REF = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][\w.-]*)\/([A-Za-z0-9][\w.-]*)/gu;
 const TEXT = /\.(md|sh|py|mjs|cjs|js|ya?ml|json|tsx?)$/u;
 
