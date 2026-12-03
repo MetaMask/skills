@@ -191,8 +191,9 @@ droppable. Those observations are worth more than the grant inventory. Lead with
 
    **Show the full comment body in the response before running `gh pr comment`.** The permission
    prompt renders the command, not the `--body-file` contents, so approving it blind is approving
-   unseen text published under the user's name. Paste the table and prose inline first, then post.
-   Naming the scratchpad path instead of showing the text is the same failure.
+   unseen text published under the user's name. Paste the table and prose inline first, then ask
+   whether to post it on that PR, and post only on the user's explicit yes. Naming the scratchpad
+   path instead of showing the text is the same failure.
 
    **Do not add `cc @MetaMask/policy-reviewers` — or any `@`-mention — unless the user asks for
    it in this session.** Authorization to post a comment is not authorization to notify a team,
