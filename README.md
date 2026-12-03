@@ -148,9 +148,9 @@ installed   .claude/skills/mms-<s>/knowledge/x.md  .claude/skills/mms-<s>/SKILL.
 ```
 
 A skill body therefore reaches its knowledge as **`knowledge/x.md`** once installed, but as
-`../../knowledge/x.md` in the repo — and from a `references/` file the two are `../knowledge/x.md`
-and `../../../knowledge/x.md`. **A repo-relative path is broken in the delivered output**, and
-nothing reports it. Cite by name, or by the installed-relative form:
+`../../knowledge/x.md` in the repo — and from a `references/` file the installed-relative form
+is `../knowledge/x.md` and the repo-relative form is `../../../knowledge/x.md`. **A repo-relative
+path is broken in the delivered output.** Cite by name, or by the installed-relative form:
 
 ```markdown
 See the `selector-anti-patterns` knowledge file.        <!-- safe anywhere -->
