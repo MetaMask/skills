@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add a Resolving Review Threads section to `pr-workflow/pr-guidelines`, stating that an agent resolves a thread or minimizes a comment only when the human who raised it asks, which threads to leave open, and not to re-post on an unresolved thread that has not been updated. The section ships in a new `core` overlay as well as the Extension overlay. A skill with a `repos/` directory and no overlay for the target repo is skipped, so `core` installed no part of this skill. The remaining sections stay Extension- and Mobile-specific.
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
