@@ -383,7 +383,7 @@ describe('tools/sync installer resolution', () => {
 describe('content ref is pinned', () => {
   // A lockfile pins the CLI; it does not pin the skill revision that reaches disk. These
   // assert the two are tied together, and that a missing tag fails rather than widening
-  // to a branch — silently installing from `main` is the behaviour this replaced.
+  // to a branch, which would silently install from `main`.
   const BIN_SRC = readFileSync(
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'metamask-skills.mjs'),
     'utf8',
@@ -656,9 +656,8 @@ describe('corpus: content is safe to publish and links stay current', () => {
       [/\bgit@[a-z0-9.-]+:[^\s]+/u, 'ssh remote'],
       // Derived, not listed. The identifiers most likely to leak are the ones belonging to
       // whoever is running — so ask the environment who that is instead of committing a
-      // denylist. In CI that is GITHUB_ACTOR; locally it is the git identity. This fires by
-      // default: an env-var-only version was inert everywhere, which is a check that cannot
-      // fail dressed as a check.
+      // denylist. In CI that is GITHUB_ACTOR; locally it is the git identity. It must fire
+      // by default: gated behind an env var, the check never runs.
       ...whoAmI().map((who) => [
         new RegExp(`\\b${who.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b`, 'iu'),
         'your own handle or identity',
@@ -955,7 +954,7 @@ describe('a local edit to delivered foreign knowledge is protected', () => {
       );
     };
     // `coding` ships no knowledge/ of its own, so the delivered file reaches the `else`
-    // branch on every later run — the path that used to delete it unguarded.
+    // branch on every later run, where an unguarded delete would lose it.
     const kdir = path.join(source, 'domains', 'testing', 'knowledge');
     mkdirSync(kdir, { recursive: true });
     writeFileSync(path.join(kdir, 'testing-layers.md'), '# Layers\n');

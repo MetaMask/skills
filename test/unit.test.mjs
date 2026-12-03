@@ -325,8 +325,8 @@ describe('cacheHoldsPinnedRef', () => {
 
   test('a cache left at an earlier tag does not outrank the bundled content', () => {
     const stale = makeCache('old');
-    // The content check the decision used to rest on still passes here, which is why the
-    // stale copy won; the ref check is what separates a current cache from an old one.
+    // The content check alone passes here, so it cannot tell a stale copy from a current
+    // one. The ref check is what separates them.
     assert.equal(hasSkillsSource(stale), true);
     assert.equal(cacheHoldsPinnedRef(stale), false);
   });
