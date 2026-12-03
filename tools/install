@@ -407,21 +407,9 @@ write_user_codex() {
   fi
 }
 
-# An install is a one-way copy over a tree the user can edit, so the copy is
-# capable of destroying work that exists nowhere else. Refuse rather than
-# overwrite: skipping leaves the installed copy ahead, which loses nothing,
-# while clobbering is unrecoverable. --force restores the old behaviour.
-#
-# Comparing source against the install cannot on its own tell the two cases
-# apart, because both make them differ:
-#
-#   the install was edited locally   -> overwriting destroys the only copy
-#   the SOURCE moved ahead           -> overwriting is the whole point
-#
-# A guard that refuses on any difference therefore breaks every routine update,
-# which is a good way to get itself disabled. So each install records what it
-# wrote; a later run compares the install against THAT. Matching means nothing
-# local happened and the copy is safe no matter how far source has moved.
+# Each install records a content hash of what it wrote. A later run compares the install
+# against that record, not against source, so a routine update still applies however far
+# source has moved and only a local edit refuses. --force overwrites without comparing.
 MANIFEST_NAME=".mms-install-manifest"
 
 dir_hash() {
@@ -485,11 +473,9 @@ copy_bundle_dirs() {
         [[ -e "$dest_dir/$bundle" ]] && action "$label/$bundle/ (remove stale)"
         continue
       fi
-      # Remove stale bundles left by older versions of this skill. A bundle
-      # present here and absent from source is not necessarily stale — it may
-      # be unmanaged content that lives only here, which is how the evidence
-      # skill's hooks/ survived having no source of record. Deleting it is the
-      # same unrecoverable move as overwriting, so it needs the same consent.
+      # Remove stale bundles left by older versions of this skill. A bundle present
+      # here and absent from source may be unmanaged content that lives only here, so
+      # deleting it needs the same consent as overwriting.
       if [[ -e "$dest_dir/$bundle" ]] && ! $FORCE_OVERWRITE && ! $PRUNE_STALE; then
         DRIFTED+=("$label/$bundle/ (installed-only)")
         echo "  REFUSED $label/$bundle/ — exists here, absent from source" >&2
@@ -502,13 +488,9 @@ copy_bundle_dirs() {
 
 # Resolve a knowledge filename that the skill's own domain does not provide.
 #
-# Knowledge is delivered per domain, so a skill could only ever cite its own domain's
-# files. Several legitimately cite another domain's — four skills across `coding`,
-# `perps`, and `pr-workflow` reference `testing-layers.md`, which lives in `testing` —
-# and those references could not resolve for any consumer on any operator.
-#
-# Filenames are unique across domains today. If that stops being true the reference is
-# genuinely ambiguous, so this fails loudly rather than picking one.
+# A skill may cite another domain's knowledge file, so delivery resolves across domains.
+# Filenames are unique across domains. If that stops being true the reference is genuinely
+# ambiguous, so this fails loudly rather than picking one.
 resolve_foreign_knowledge() {
   local domains_root="$1" want="$2" self_domain="$3"
   local found=() candidate
@@ -540,8 +522,6 @@ copy_domain_knowledge() {
     action "$label/knowledge/"
     $DRY_RUN && return
     # Same `rm -rf` then `cp -R` as the bundle directories, so the same guard applies.
-    # Without it an edit to an installed `knowledge/` file dies on the next sync, which
-    # is the failure this installer refuses everywhere else.
     refuse_if_drifted "$knowledge_dir" "$dest_dir/knowledge" "$label/knowledge/" \
       "$dest_dir" knowledge || return 0
     mkdir -p "$dest_dir"
@@ -553,9 +533,7 @@ copy_domain_knowledge() {
       return 0
     fi
     # Delivered from another domain, so source has nothing to compare against and the
-    # manifest is the only thing that separates a redelivery from a local edit. Guarded
-    # like every bundle in copy_bundle_dirs: without this, editing a knowledge file in an
-    # installed skill whose own domain ships none loses the edit on the next run.
+    # manifest is the only thing that separates a redelivery from a local edit.
     refuse_if_drifted "$knowledge_dir" "$dest_dir/knowledge" "$label/knowledge/" \
       "$dest_dir" knowledge || return 0
     rm -rf "$dest_dir/knowledge"
@@ -572,9 +550,7 @@ copy_domain_knowledge() {
   for candidate_src in "${sources[@]}"; do
     [[ -f "$candidate_src" ]] && existing+=("$candidate_src")
   done
-  # An `if` rather than the `|| return 0` this was written as: the record below has to run on
-  # every path that leaves this function having written `knowledge/`, and a return here would
-  # skip it, leaving the directory with no record of itself.
+  # Not an early return: record_install below must run on every path that writes `knowledge/`.
   if (( ${#existing[@]} > 0 )); then
     local cited source_path
     while IFS= read -r cited; do
@@ -591,11 +567,9 @@ copy_domain_knowledge() {
     done < <(grep -ohE 'knowledge/[A-Za-z0-9._-]+\.md' "${existing[@]}" 2>/dev/null | sed 's|^knowledge/||' | sort -u)
   fi
 
-  # Last statement in the function, deliberately, and after the cross-domain deliveries
-  # above: the hash has to cover `knowledge/` as it finally stands. Recorded mid-write it
-  # would describe a state no later run ever sees, and every install after that would read
-  # the difference as a local edit and refuse one it should have performed — the guard
-  # failing in the direction that looks like the guard working.
+  # Recorded last, after the cross-domain deliveries above: the hash must cover `knowledge/`
+  # as it finally stands. Recorded mid-write, every later install would read the difference
+  # as a local edit and refuse.
   if [[ -d "$dest_dir/knowledge" ]]; then
     record_install "$dest_dir" knowledge
   fi

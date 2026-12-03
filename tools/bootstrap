@@ -49,10 +49,9 @@ TARGET="$(pwd)"
 
 # Resolve the ref to install content from.
 #
-# This previously defaulted to `main`, so a cloud agent running the documented
-# `curl … | bash` one-liner installed whatever had merged since — an unreviewed
-# revision by default. It now defaults to the newest release tag, and refuses to
-# proceed if none can be resolved rather than falling back to a branch.
+# Installs from the newest release tag. A branch default would ship whatever has merged
+# since that tag, unreviewed, to any cloud agent running the documented `curl … | bash`
+# one-liner. Refuses rather than falling back to a branch when no tag resolves.
 #
 # Pass SKILLS_REF explicitly for a reproducible install: SKILLS_REF=v0.2.0.
 latest_release_tag() {
