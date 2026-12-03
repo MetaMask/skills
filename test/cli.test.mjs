@@ -927,3 +927,61 @@ describe('a refusal is not cleared by re-running', () => {
     assert.equal(readFileSync(installed(target), 'utf8'), 'source v2\n');
   });
 });
+
+describe('a local edit to delivered foreign knowledge is protected', () => {
+  let root;
+  let source;
+  let target;
+  const delivered = () =>
+    path.join(target, '.claude/skills', 'mms-guidelines', 'knowledge', 'testing-layers.md');
+  const run = (...extra) =>
+    spawnSync('/bin/bash', [INSTALL, '--target', target, '--repo', 'core', '--source', source, ...extra], {
+      encoding: 'utf8',
+    });
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-foreign-edit-'));
+    source = path.join(root, 'source');
+    target = path.join(root, 'target');
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(source, 'tools', 'install'));
+    mkdirSync(target, { recursive: true });
+    const seed = (domain, skill, body) => {
+      const dir = path.join(source, 'domains', domain, 'skills', skill);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        path.join(dir, 'skill.md'),
+        ['---', `name: ${skill}`, `description: ${skill}`, 'maturity: stable', '---', body].join('\n'),
+      );
+    };
+    // `coding` ships no knowledge/ of its own, so the delivered file reaches the `else`
+    // branch on every later run — the path that used to delete it unguarded.
+    const kdir = path.join(source, 'domains', 'testing', 'knowledge');
+    mkdirSync(kdir, { recursive: true });
+    writeFileSync(path.join(kdir, 'testing-layers.md'), '# Layers\n');
+    seed('testing', 'unit-testing', 'Body.');
+    seed('coding', 'guidelines', 'Read [layers](knowledge/testing-layers.md) first.');
+    assert.equal(run().status, 0, 'seed install should succeed');
+    assert.ok(existsSync(delivered()), 'cross-domain delivery did not happen, so this proves nothing');
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('an unedited re-install still succeeds', () => {
+    assert.equal(run().status, 0);
+    assert.ok(existsSync(delivered()));
+  });
+
+  test('an edit to the delivered file is refused, not deleted', () => {
+    writeFileSync(delivered(), 'edited by hand\n');
+    const result = run();
+    assert.equal(result.status, 1, 'the installer overwrote a local edit to delivered knowledge');
+    assert.match(result.stderr, /REFUSED/u);
+    assert.equal(readFileSync(delivered(), 'utf8'), 'edited by hand\n');
+  });
+
+  test('--force discards it', () => {
+    assert.equal(run('--force').status, 0);
+    assert.equal(readFileSync(delivered(), 'utf8'), '# Layers\n');
+  });
+});

@@ -552,9 +552,12 @@ copy_domain_knowledge() {
       [[ -e "$dest_dir/knowledge" ]] && action "$label/knowledge/ (remove stale)"
       return 0
     fi
-    # Deliberately unguarded, unlike the matching branch in copy_bundle_dirs: a
-    # `knowledge/` directory present here and absent from source is the normal
-    # resting state once knowledge is delivered across domains, not a stale leftover.
+    # Delivered from another domain, so source has nothing to compare against and the
+    # manifest is the only thing that separates a redelivery from a local edit. Guarded
+    # like every bundle in copy_bundle_dirs: without this, editing a knowledge file in an
+    # installed skill whose own domain ships none loses the edit on the next run.
+    refuse_if_drifted "$knowledge_dir" "$dest_dir/knowledge" "$label/knowledge/" \
+      "$dest_dir" knowledge || return 0
     rm -rf "$dest_dir/knowledge"
   fi
 
