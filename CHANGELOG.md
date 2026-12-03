@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Add `auto-instrumentation` knowledge to the `observability` domain: which Sentry spans the browser SDK creates without a `trace()` call, and why an `http.client` count is a floor on requests. `sentry-quota` now reviews requests a diff adds or re-triggers, and `sentry-mcp-queries` checks the active-span condition before using an endpoint as a volume anchor. ([#173](https://github.com/MetaMask/skills/pull/173))
+- Add `error-reporting-paths` knowledge to the `observability` domain: `Sentry.init` never sets `defaultIntegrations: false`, so an uncaught throw or unhandled rejection already reports, and a `catch` that only logs removes that report rather than softening a crash. `instrumentation`'s `metamask-extension` overlay and `tsc-blindspots` point at it. ([#178](https://github.com/MetaMask/skills/pull/178))
 
 ### Changed
 
