@@ -2,31 +2,28 @@
 name: data-egress-diligence
 maturity: experimental
 description: >-
-  Triage a change to what user data leaves the device — the Sentry state masks in
-  `app/scripts/constants/sentry-state.ts`, new MetaMetrics/Segment event properties, and
-  error or breadcrumb strings that interpolate user values. Detection is mechanical (the
-  mask diff), so the deliverable is not "is each field listed" but what each newly
-  unmasked field actually holds at runtime: a bounded enum is not an account address, and
+  Triage a change to what user data leaves the device — the telemetry state mask, new
+  MetaMetrics/Segment event properties, and error or breadcrumb strings that interpolate
+  user values. Detection is mechanical (the mask diff), so the deliverable is not "is each
+  field listed" but what each newly unmasked field actually holds at runtime: a bounded enum is not an account address, and
   the mask cannot tell them apart. Sorts findings into bounded / needs-narrowing /
   must-not-egress with the evidence for each, and hands the accept decision to the people
-  who own it. Use when a PR touches sentry-state, adds a tracked event or property, or
-  widens what an error message includes.
+  who own it. Use when a PR touches the mask, adds a tracked event or property, or widens
+  what an error message includes.
 ---
 
 # Privacy egress diligence
 
-`app/scripts/constants/sentry-state.ts` decides what leaves the user's machine. At
-[`85cd60abdd`](https://github.com/MetaMask/metamask-extension/blob/85cd60abddfd60c2b26e5ddd6884862f5648e315/app/scripts/constants/sentry-state.ts)
-it is ~11KB of per-controller masks with **115 fields set to `true`**, and it is edited
-inside ordinary feature PRs — onboarding, swaps, rewards, the analytics controller — with
-**no CODEOWNERS entry**, so no privacy reviewer is automatically tagged.
+A client's telemetry state mask decides what leaves the user's machine, and it is edited
+inside ordinary feature PRs rather than in a review anyone owns. The repo overlay names the
+mask file, how it is walked, and the commands for steps 1 and 2 below.
 
 This skill reviews that egress surface the way `lavamoat-policy` reviews
 capability grants: the diff is mechanical, the judgement is what each grant *means*.
 
 ## When to use
 
-- A PR touches `app/scripts/constants/sentry-state.ts` (either mask).
+- A PR touches the telemetry state mask.
 - A PR adds or widens a MetaMetrics / Segment event property.
 - A PR adds an error message, breadcrumb, or log line that interpolates runtime values.
 - A new controller lands and its state gets a mask entry.
@@ -36,19 +33,12 @@ capability grants: the diff is mechanical, the judgement is what each grant *mea
 - The change only *removes* fields or narrows a mask — that shrinks egress; note it and move on.
 - The PR is a pure rename with no change to which values are copied.
 
-## The mechanic, and the trap
+## The trap
 
-`maskObject` (`shared/lib/object.utils.ts`) walks the mask:
-
-| Mask value | Effect on the field |
-|---|---|
-| `true` | **the real value is copied and sent** |
-| `false`, `[]`, absent | leaf replaced with its `typeof` string |
-| nested object | recurse |
-| `[AllProperties]` | applies to dynamic keys — **the field names are not known at review time** |
-
-Unlisted is masked by default, so the risk direction is one-way: **a field promoted to
-`true`.** That is the whole review surface, and `git diff` finds it exactly.
+The overlay says how the mask is walked. What every walk shares: a field set to `true` is
+copied and sent as-is, anything else is replaced with its type, and unlisted is masked by
+default. So the risk direction is one-way — **a field promoted to `true`** — and that is the
+whole review surface, which `git diff` finds exactly.
 
 **The trap:** "the field is in the mask, so someone decided it was fine." The mask *is* the
 decision — appearing in it is not evidence that anyone weighed it. Every `true` was typed by
@@ -58,24 +48,14 @@ someone, usually while shipping an unrelated feature. Presence proves authorship
 
 `scripts/egress-delta.py <patch-file>` reads the whole diff for added sends and for removed
 consent gates, sanitizers and redactions, so run it on the PR's patch and work from its output
-rather than from recall. It does not read the Sentry mask, which steps 1 to 3 cover.
+rather than from recall. It does not read the telemetry mask, which steps 1 to 3 cover.
 
-1. **Extract the newly-`true` set.**
-
-   ```bash
-   git diff origin/main...HEAD -- app/scripts/constants/sentry-state.ts | grep -E '^\+.*:\s*true'
-   ```
-
-   Also flag any new `[AllProperties]`, which admits keys nobody has seen.
+1. **Extract the newly-`true` set** from the mask diff, with the command the overlay gives.
+   Also flag any new dynamic-key marker, which admits keys nobody has seen.
 
 2. **Resolve each field to its runtime type.** The mask names a path, not a type. Find the
-   controller field and read what it actually holds — the declaration, and a real value if
-   the state fixtures have one:
-
-   ```bash
-   grep -rn "<fieldName>" app/scripts/controllers/ shared/ --include=*.ts
-   grep -rn "<fieldName>" test/e2e/default-fixture.js app/scripts/../test/**/mock-state.json 2>/dev/null
-   ```
+   controller field and read what it actually holds — the declaration, and a real value if the
+   state fixtures have one. The overlay names where both live.
 
 3. **Sort into three buckets.** This is the deliverable.
 
@@ -113,11 +93,11 @@ leaves half the question open.
 | Mistake | Correct approach |
 |---|---|
 | Treating mask membership as review | Presence proves someone typed it, not that anyone weighed it |
-| Reading the mask path as a type | Resolve the field to its declaration; `selectedAddress` and `selectedTab` look alike in a mask |
-| Ignoring `[AllProperties]` | Dynamic keys are unreviewable by construction — say so, and ask what generates them |
+| Reading the mask path as a type | Resolve the field to its declaration; a selected address and a selected tab look alike in a mask |
+| Ignoring the dynamic-key marker | Dynamic keys are unreviewable by construction — say so, and ask what generates them |
 | Approving because a value is "usually" small | Report the worst case the type admits, not the common case |
 | Rendering a verdict | Sort and evidence; the accept decision belongs to privacy/legal |
-| Reviewing only `sentry-state.ts` | Event properties and interpolated error strings egress on other pipes |
+| Reviewing only the mask | Event properties and interpolated error strings egress on other pipes |
 
 ## Related
 
