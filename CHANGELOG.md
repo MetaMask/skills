@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Add a Resolving Review Threads section to `pr-workflow/pr-guidelines` stating when an agent may resolve a review thread, when to leave one open, and when not to re-post on an unresolved one. Add a `core` overlay to `pr-workflow/pr-guidelines` carrying the Resolving Review Threads section. A skill with a `repos/` directory and no overlay for the target repo is skipped, so before this change `core` installed no part of this skill. The remaining sections stay Extension- and Mobile-specific. ([#322](https://github.com/MetaMask/skills/pull/322))
-
 ### Changed
 
 - Add a when-to-use clause to the descriptions of `selector-antipattern-scan`, `performance-attribution`, `sentry-mcp-queries`, `data-analysis`, `effect-antipattern-scan`, `extension-profiling`, `extension-errors-debugging`, `extension-lifecycle-decoupling` and `avoid-widening`, lifted from each skill's own When To Use section. The skill is selected by matching its description, and those when-to-use cues sat in the body, which loads only after a match. ([#322](https://github.com/MetaMask/skills/pull/322))
