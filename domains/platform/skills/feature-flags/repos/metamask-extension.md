@@ -48,13 +48,13 @@ name compiles against either module, so read the import path before trusting the
 
 | | `shared/lib/remote-feature-flag-utils.ts` | `shared/lib/feature-flags/version-gating.ts` |
 |---|---|---|
-| Non-test importers | 14 | 4 |
+| Non-test importers | 19 | 6 |
 | `minimumVersion` type | `string` | `string \| null` |
 | Wrapper unwrapping | Yes | No |
 | Also exports | `getBooleanFeatureFlag`, `isVersionGatedFeatureFlag` | `getBaseSemVerVersion` |
 
 Prefer `shared/lib/remote-feature-flag-utils.ts` for new code. The other module is live and its
-four importers are not defects, but it does not unwrap rollout wrappers.
+six importers are not defects, but it does not unwrap rollout wrappers.
 
 Two further local reimplementations of the same version compare exist and take no new callers:
 `isMultichainFeatureEnabled` in `shared/lib/multichain-feature-flags.ts`, and
