@@ -1,7 +1,11 @@
 ---
 maturity: experimental
 name: instrumentation
-description: Create and update Sentry performance spans, and estimate span or event volume from Sentry span data — methodology, policies, common pitfalls
+description: >-
+  Create and update Sentry performance spans, and estimate span or event volume from
+  Sentry span data — methodology, policies, common pitfalls. Use when adding or modifying
+  a Sentry performance span, estimating event or span volume from production data, or
+  auditing existing span instrumentation.
 ---
 
 # Sentry Span Instrumentation
