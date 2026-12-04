@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the experimental, Mobile-only `platform/open-link` skill. Opt in with `--include platform/open-link` to install `mms-open-link` for choosing an external link mode and fallback, handling native sheet dismissal and results, and tracking attempts in the caller.
+- Add the experimental, Mobile-only `platform/open-link` skill. Opt in with `--include platform/open-link` to install `mms-open-link` for choosing an external link mode and fallback, handling native sheet dismissal and results, and tracking attempts in the caller. ([#342](https://github.com/MetaMask/skills/pull/342))
 
 ### Changed
 
