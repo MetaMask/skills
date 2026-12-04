@@ -17,7 +17,7 @@ description: How MetaMask Extension events are registered in the `Consensys/segm
 
 ## No CI Check Enforces the Tracking Plan
 
-At `e81ed46` nothing in the extension repository checks an event against the tracking plan, so adding a `MetaMetricsEventName` entry, calling `trackEvent` with it and shipping it to production all pass without a `Consensys/segment-schema` registration or a Data Council review.
+At `0cabad0` nothing in the extension repository checks an event against the tracking plan, so adding a `MetaMetricsEventName` entry, calling `trackEvent` with it and shipping it to production all pass without a `Consensys/segment-schema` registration or a Data Council review.
 
 Two things follow for anyone reading event data:
 

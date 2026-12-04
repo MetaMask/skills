@@ -5,7 +5,7 @@ parent: analytics
 
 # Analytics — MetaMask Extension
 
-Read at `metamask-extension` [`e81ed46`](https://github.com/MetaMask/metamask-extension/commit/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f). A/B enrichment: `docs/ab-testing.md`. How an event loses the user's analytics ID: `knowledge/metametrics-identity.md`. Tracking-plan governance and Data Council contacts: `knowledge/segment-governance.md`.
+Read at `metamask-extension` [`0cabad0`](https://github.com/MetaMask/metamask-extension/commit/0cabad0f7be967cd92c534e53340fdd733353637). A/B enrichment: `docs/ab-testing.md`. How an event loses the user's `analyticsId`: `knowledge/analytics-identity.md`. Tracking-plan governance and Data Council contacts: `knowledge/segment-governance.md`.
 
 ## Canonical API
 
@@ -21,11 +21,11 @@ Read at `metamask-extension` [`e81ed46`](https://github.com/MetaMask/metamask-ex
 | A/B registry | `shared/lib/ab-testing/ab-test-analytics.ts` → `AB_TEST_ANALYTICS_MAPPINGS` |
 | Tracking plan | `Consensys/segment-schema` → `tracking-plans/metamask-extension.yaml`, which lists event libraries. Event definitions live in `libraries/events/<library>/` |
 
-`useAnalytics()` returns `trackEvent` and `createEventBuilder` ([`useAnalytics.ts:28-31`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/ui/hooks/useAnalytics.ts#L28-L31)). Its `trackEvent` sends the built event to the background through `trackAnalyticsEvent`, which the background maps to `trackEvent` ([`metamask-controller.js:3528`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/app/scripts/metamask-controller.js#L3528)).
+`useAnalytics()` returns `createEventBuilder`, `trackEvent` and `trackErrorAsAnalytics` ([`useAnalytics.ts:100-107`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/ui/hooks/useAnalytics.ts#L100-L107)). Its `trackEvent` sends the built event to the background through `trackAnalyticsEvent`, which the background maps to `trackEvent` ([`metamask-controller.js:2427`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/app/scripts/metamask-controller.js#L2427)).
 
-Every path ends in the background `trackEvent` ([`analytics.ts:344-394`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/app/scripts/controllers/analytics/analytics.ts#L344-L394)). It merges the options given to `.build()` with any passed beside the event, applies the anonymous marker, and sends through `AnalyticsController:trackEvent` (`MetricsOptOut` takes a separate path). It catches every error and reports it to Sentry, and the UI hook discards a failed send ([`useAnalytics.ts:56`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/ui/hooks/useAnalytics.ts#L56)), so a dropped event raises nothing at the call site.
+Every path ends in the background `trackEvent` ([`analytics.ts:354-406`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/app/scripts/controllers/analytics/analytics.ts#L354-L406)). It merges the options given to `.build()` with any passed beside the event, applies the anonymous marker, and sends through `AnalyticsController:trackEvent` (`MetricsOptOut` takes a separate path). It catches every error and reports it to Sentry, and the UI hook discards a failed send ([`useAnalytics.ts:72`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/ui/hooks/useAnalytics.ts#L72)), so a dropped event raises nothing at the call site.
 
-`MetaMetricsContext` in `ui/contexts/metametrics.tsx` also exposes a `trackEvent`, which takes the older `{ event, category, properties }` payload and builds the same event ([`metametrics.tsx:177-222`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/ui/contexts/metametrics.tsx#L177-L222)). Event call sites use `useAnalytics`, and the context serves buffered traces ([metamask-extension#44380 (remove MetaMetricsController shims and finish background migration)](https://github.com/MetaMask/metamask-extension/pull/44380)).
+`MetaMetricsContext` in `ui/contexts/metametrics.tsx` also exposes a `trackEvent`, which takes the older `{ event, category, properties }` payload and builds the same event ([`metametrics.tsx:175-220`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/ui/contexts/metametrics.tsx#L175-L220)). Event call sites use `useAnalytics`, and the context serves buffered traces by calling `SentryTracingService:bufferedTrace` and `SentryTracingService:bufferedEndTrace` in the background ([`metametrics.tsx:222-237`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/ui/contexts/metametrics.tsx#L222-L237)).
 
 ## Requirements
 
@@ -33,10 +33,10 @@ Every path ends in the background `trackEvent` ([`analytics.ts:344-394`](https:/
 - Background: `trackEvent` and `createEventBuilder` from `app/scripts/controllers/analytics`
 - Redux thunks in `ui/store/actions.ts`: `trackAnalyticsEvent`
 - Event names from `MetaMetricsEventName`, categories from `MetaMetricsEventCategory`
-- Properties via `.addProperties(...)`, category via `.addCategory(...)`, options via `.build(options)`. `.build()` accepts `excludeMetaMetricsId`, `matomoEvent`, `environmentType`, `page` and `referrer` ([`create-event-builder.ts:15-22`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/shared/lib/analytics/create-event-builder.ts#L15-L22))
-- Page title: `useAnalytics` has no `contextPropsIntoEventProperties` option. Add `[MetaMetricsContextProp.PageTitle]: segmentContext.page?.title` to the properties, with `segmentContext` from `useSegmentContext()` ([`about-info.tsx:40-50`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/ui/pages/settings/about-tab/about-info.tsx#L40-L50))
+- Properties via `.addProperties(...)`, category via `.addCategory(...)`, options via `.build(options)`. `.build()` accepts `excludeMetaMetricsId`, `matomoEvent`, `environmentType`, `page` and `referrer` ([`create-event-builder.ts:15-22`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/shared/lib/analytics/create-event-builder.ts#L15-L22))
+- Page title: `useAnalytics` has no `contextPropsIntoEventProperties` option. Add `[MetaMetricsContextProp.PageTitle]: segmentContext.page?.title` to the properties, with `segmentContext` from `useSegmentContext()` ([`use-support-consent.ts:75-91`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/ui/components/app/modals/visit-support-data-consent-modal/use-support-consent.ts#L75-L91))
 
-An event with `addSensitiveProperties` is sent twice, and cannot also set `excludeMetaMetricsId: true` (`knowledge/metametrics-identity.md`, Sensitive Properties).
+An event with `addSensitiveProperties` is sent twice, and cannot also set `excludeMetaMetricsId: true` (`knowledge/analytics-identity.md`, Sensitive Properties).
 
 UI (`ui/components/app/balance-empty-state/balance-empty-state.tsx`):
 
@@ -104,16 +104,16 @@ trackAnalyticsEvent(
 );
 ```
 
-`trackAnalyticsEvent` takes the options as its second argument, and `useAnalytics` fills in `environmentType` there. `ui/store/actions.ts` is `@ts-nocheck`, so a thunk call without that argument compiles, and the background then records `environment_type` as `background` ([`analytics.ts:256-265`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/app/scripts/controllers/analytics/analytics.ts#L256-L265)).
+`trackAnalyticsEvent` takes the options as its second argument, and `useAnalytics` fills in `environmentType` there. `ui/store/actions.ts` is `@ts-nocheck`, so a thunk call without that argument compiles, and the background then records `environment_type` as `background` ([`analytics.ts:266-275`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/app/scripts/controllers/analytics/analytics.ts#L266-L275)).
 
 ## Adding an event
 
-1. **Search `MetaMetricsEventName`** ([`metametrics.ts:798-1212`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/shared/constants/metametrics.ts#L798-L1212)). The event may already exist under a different phrasing.
+1. **Search `MetaMetricsEventName`** ([`metametrics.ts:799-1243`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/shared/constants/metametrics.ts#L799-L1243)). The event may already exist under a different phrasing.
 2. **Search the tracking plan.** It names an event by the enum's string value, not its key: `AccountAdded = 'Account Added'` is `name: Account Added` in `libraries/events/metamask-account-mgmt/account-added.yaml`.
 3. **Add the enum entry**, then the `trackEvent` call. The `Consensys/segment-schema` `CONTRIBUTING.md` asks for an object plus past-tense verb in Title Case (`Wallet Created`) and `snake_case` properties.
-4. **Pass `excludeMetaMetricsId: true` to `.build()` only for an event that must not carry the user's identity.** It sends the event under the shared anonymous ID and drops the profile IDs, for every user, not only those who have not opted in. An event whose name matches `/^send|^confirm/iu` gets it by default unless `.build()` receives `excludeMetaMetricsId: false` (`knowledge/metametrics-identity.md`).
-5. **Open the `Consensys/segment-schema` pull request before merging, and get it merged before the event ships.** Its `CONTRIBUTING.md` requires two approvals, one from a Data Council delegate, and its workflow attaches an Impact Report to review. At `e81ed46` no workflow in metamask-extension checks an event against the tracking plan, so skipping this step fails nothing (`knowledge/segment-governance.md`).
-6. **Register A/B enrichment** if the event belongs to an experiment: add its name to an `ABTestAnalyticsMapping` in `AB_TEST_ANALYTICS_MAPPINGS` ([`ab-test-analytics.ts:19-22`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/shared/lib/ab-testing/ab-test-analytics.ts#L19-L22)), as `docs/ab-testing.md` describes.
+4. **Pass `excludeMetaMetricsId: true` to `.build()` only for an event that must not carry the user's identity.** It sends the event under the shared anonymous ID and drops the profile IDs, for every user, not only those who have not opted in. An event whose name matches `/^send|^confirm/iu` gets it by default unless `.build()` receives `excludeMetaMetricsId: false` (`knowledge/analytics-identity.md`).
+5. **Open the `Consensys/segment-schema` pull request before merging, and get it merged before the event ships.** Its `CONTRIBUTING.md` requires two approvals, one from a Data Council delegate, and its workflow attaches an Impact Report to review. At `0cabad0` no workflow in metamask-extension checks an event against the tracking plan, so skipping this step fails nothing (`knowledge/segment-governance.md`).
+6. **Register A/B enrichment** if the event belongs to an experiment: add its name to an `ABTestAnalyticsMapping` in `AB_TEST_ANALYTICS_MAPPINGS` ([`ab-test-analytics.ts:18-20`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/shared/lib/ab-testing/ab-test-analytics.ts#L18-L20)), as `docs/ab-testing.md` describes.
 
 ## Updating an event
 
@@ -153,9 +153,9 @@ expect(mockTrackEvent).toHaveBeenCalledWith({
 });
 ```
 
-`addCategory` stores the category inside `properties` ([`create-event-builder.ts:72-78`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/shared/lib/analytics/create-event-builder.ts#L72-L78)). `build()` drops `undefined` property values and adds an `options` key only when it receives options ([`create-event-builder.ts:106-111`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/shared/lib/analytics/create-event-builder.ts#L106-L111)).
+`addCategory` stores the category inside `properties` ([`create-event-builder.ts:72-78`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/shared/lib/analytics/create-event-builder.ts#L72-L78)). `build()` drops `undefined` property values and adds an `options` key only when it receives options ([`create-event-builder.ts:106-111`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/shared/lib/analytics/create-event-builder.ts#L106-L111)).
 
-`ui/__mocks__/useAnalytics.ts` is a Storybook alias ([`.storybook/main.js:41-49`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/.storybook/main.js#L41-L49)), not a Jest manual mock, so a Jest test still mocks the hook itself.
+`ui/__mocks__/useAnalytics.ts` is a Storybook alias ([`.storybook/main.js:37-42`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/.storybook/main.js#L37-L42)), not a Jest manual mock, so a Jest test still mocks the hook itself.
 
 Background tests mock the module the same way (`app/scripts/lib/ramps/trackRampsCheckoutAnalytics.test.ts`):
 
@@ -183,6 +183,6 @@ Each hit sends its event under the shared anonymous ID. Confirm the event must n
 - New `MetaMetricsContext.trackEvent` call sites. Use `useAnalytics`
 - `excludeMetaMetricsId: true` on an event that needs user identity. It sends the event under the shared anonymous ID for every user
 - `excludeMetaMetricsId: true` on an event with sensitive properties. The background throws, reports the error to Sentry, and does not send the event
-- `matomoEvent: true` on a new event. The option is for Matomo holdovers that do not conform to the schema ([`metametrics.ts:153-158`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/shared/constants/metametrics.ts#L153-L158)), and the background adds `legacy_event: true` to the event ([`analytics.ts:335-342`](https://github.com/MetaMask/metamask-extension/blob/e81ed463b0b0af60a1ef01f9b95b2ed5792a7c2f/app/scripts/controllers/analytics/analytics.ts#L335-L342))
+- `matomoEvent: true` on a new event. The option is for Matomo holdovers that do not conform to the schema ([`metametrics.ts:153-158`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/shared/constants/metametrics.ts#L153-L158)), and the background adds `legacy_event: true` to the event ([`analytics.ts:345-352`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/app/scripts/controllers/analytics/analytics.ts#L345-L352))
 - Shipping an event before its `Consensys/segment-schema` pull request merges. No CI check catches it, so put the tracking-plan PR on the PR checklist
 - An event name string at a call site that has no `MetaMetricsEventName` entry

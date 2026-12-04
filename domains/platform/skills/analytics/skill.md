@@ -1,9 +1,9 @@
 ---
 name: analytics
 description: >-
-  Product analytics and event tracking (MetaMetrics / Segment events). Use when
-  adding or modifying a MetaMetrics (Segment) event, migrating or reviewing
-  tracked events, or writing tests for analytics call sites.
+  Product analytics and event tracking (Segment events). Use when adding or
+  modifying a Segment event, migrating or reviewing tracked events, or writing
+  tests for analytics call sites.
 maturity: stable
 base: true
 ---
