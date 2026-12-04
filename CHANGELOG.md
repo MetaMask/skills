@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the `security` domain with the `supply-chain-audit` and `lavamoat-policy` skills. Neither renders an accept or reject verdict. ([#330](https://github.com/MetaMask/skills/pull/330))
+- `supply-chain-audit` covers the fronts no upstream scanner sees, because Socket and `yarn npm audit` examine a dependency as published and never what the repository taking it does to it afterwards: yarn patches, `resolutions`, suppressed advisories, CI actions riding mutable tags, and yarn plugins that execute at install. ([#330](https://github.com/MetaMask/skills/pull/330))
+- `lavamoat-policy` reads where each grant is actually executed and how much of the API it hands over, at the installed version, and proposes the removal test for the policy owners to run. ([#330](https://github.com/MetaMask/skills/pull/330))
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
