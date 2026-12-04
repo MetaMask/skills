@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add `error-reporting-paths` knowledge to the `observability` domain: `Sentry.init` never sets `defaultIntegrations: false`, so an uncaught throw or unhandled rejection already reports on its own, and a `catch` that only logs deletes that report rather than softening a crash. The shape that keeps both is a `catch` calling `captureException`. ([#338](https://github.com/MetaMask/skills/pull/338))
+- Add `error-reporting-paths` knowledge to the `observability` domain: `Sentry.init` never sets `defaultIntegrations: false`, so an uncaught throw or unhandled rejection already reports on its own, and a `catch` that only logs deletes that report rather than softening a crash. The shape that keeps both is a `catch` calling `captureException`. A `beforeSend` drop also skips the session update in `@sentry/core` 10.38.0, so a session whose only crash was dropped stays `ok`. ([#338](https://github.com/MetaMask/skills/pull/338))
 
 ### Changed
 

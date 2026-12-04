@@ -38,6 +38,14 @@ Reporting is not the same as being noticed. A change inside `try { … } catch {
 
 Weight findings by observability rather than by likelihood alone. **An unlikely failure in a swallowed path can outrank a likely one in a loud path.**
 
+## A `beforeSend` drop also removes the crash from release health
+
+A `beforeSend` that returns `null` drops the event and skips the session update, so a session whose only crash was dropped stays `ok` with `errors: 0`. A filter that drops errors client-side should say so.
+
+In `@sentry/core` 10.38.0, the version `metamask-extension` pins at `a5fc11920` ([`package.json`](https://github.com/MetaMask/metamask-extension/blob/a5fc11920/package.json#L521)), `_processEvent` throws on a `null` `beforeSend` result ([`client.ts#L1325-L1328`](https://github.com/getsentry/sentry-javascript/blob/ed7956a01f3f6962d3e76ebf91dc3683027e71d8/packages/core/src/client.ts#L1325-L1328)) before [the only call to `_updateSessionFromEvent`](https://github.com/getsentry/sentry-javascript/blob/ed7956a01f3f6962d3e76ebf91dc3683027e71d8/packages/core/src/client.ts#L1330-L1333). On a browser client that method alone sets a session to `crashed` or counts its error ([`client.ts#L1106-L1138`](https://github.com/getsentry/sentry-javascript/blob/ed7956a01f3f6962d3e76ebf91dc3683027e71d8/packages/core/src/client.ts#L1106-L1138)). A `sampleRate` drop ([`client.ts#L1291-L1298`](https://github.com/getsentry/sentry-javascript/blob/ed7956a01f3f6962d3e76ebf91dc3683027e71d8/packages/core/src/client.ts#L1291-L1298)) and an event processor returning `null` ([`client.ts#L1305-L1307`](https://github.com/getsentry/sentry-javascript/blob/ed7956a01f3f6962d3e76ebf91dc3683027e71d8/packages/core/src/client.ts#L1305-L1307)) exit earlier and skip it too.
+
+The default `browserSessionIntegration` starts sessions only where `document` exists ([`browsersession.ts#L16`](https://github.com/getsentry/sentry-javascript/blob/ed7956a01f3f6962d3e76ebf91dc3683027e71d8/packages/browser/src/integrations/browsersession.ts#L16)), so this covers page contexts.
+
 ## Not established: the MV3 service worker scope
 
 Whether the MV3 service worker's global scope hooks these handlers the way the window scope does. Settling it needs a runtime check in the worker context rather than a reading of the SDK source.
