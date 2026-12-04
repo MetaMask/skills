@@ -37,6 +37,11 @@ Report: <link to Jira comment or “see ticket comment”>
 ### App code
 - None | Pure extract only: \`path\` — why
 
+### Reuse / duplicated code
+- Reused: <helpers, presets, renderers, page objects, flows, mocks — with paths>
+- Removed duplication: <old-layer tests deleted, copies folded into helpers> | None
+- New shared helper: <path — why no existing one fit> | None
+
 ### Residual / follow-ups
 - [ ] …
 
@@ -53,3 +58,4 @@ Report: <link to Jira comment or “see ticket comment”>
 - IMPLEMENT: check completed items; leave residuals unchecked.
 - Prefer editing the existing PR linked from the ticket; create a draft PR if the user expects one and none exists.
 - Do not commit spike-only markdown dumps into the mobile repo.
+- Always fill **Reuse / duplicated code**, even with `None`. Reviewers use it to see the reuse check in [`../reuse.md`](../reuse.md) ran.
