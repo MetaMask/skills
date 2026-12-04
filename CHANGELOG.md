@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Point the `testing/ab-testing` Extension overlay at `manifestFlags.remoteFeatureFlags` or `withRemoteFeatureFlagController({ remoteFeatureFlags: { ... } })` on `FixtureBuilderV2`. The overlay named `FixtureBuilder.withRemoteFeatureFlags(...)`, which has no definition in `metamask-extension`, so a flag-gated test written from the overlay fails before it runs.
+- Point the `testing/ab-testing` Extension overlay at `manifestFlags.remoteFeatureFlags` or `withRemoteFeatureFlagController({ remoteFeatureFlags: { ... } })` on `FixtureBuilderV2`. The overlay named `FixtureBuilder.withRemoteFeatureFlags(...)`, which has no definition in `metamask-extension`, so a flag-gated test written from the overlay fails before it runs. ([#339](https://github.com/MetaMask/skills/pull/339))
 
 ## [0.5.0]
 
