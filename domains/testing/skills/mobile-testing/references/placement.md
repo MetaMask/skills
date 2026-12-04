@@ -115,6 +115,7 @@ Present a concise plan:
 - Disposition table (scenario → decision → target layer/file). For any **ADD E2E** row, include columns or notes for: why CV insufficient / why integration insufficient / required device boundary
 - Estimated volume deltas (unit/CV/integration/e2e `it`s)
 - Residual risks / open questions
+- Reuse: existing helpers / presets / page objects the plan will use, and any duplication it removes ([`reuse.md`](reuse.md))
 - Proposed PR task checklist (unchecked)
 
 Then: post **analysis** Jira comment + **always** write/update the PR description with that checklist (see templates). **Stop** unless IMPLEMENT was requested.
@@ -122,7 +123,10 @@ Then: post **analysis** Jira comment + **always** write/update the PR descriptio
 ### 6. IMPLEMENT (only when asked)
 
 1. Apply ADD / MIGRATE / DELETE / EXTRACT+UNIT per plan.
-2. For MIGRATE: add CV (or other target) **before** deleting source assertions.
+2. For MIGRATE: add CV (or other target) **before** deleting source assertions,
+   then delete the source `it` **and any helper only it used** in the same PR.
+   A migration that leaves the source test is a duplicate, not a migration
+   ([`reuse.md`](reuse.md), "Moving a test to another layer").
 3. Pure extracts only when otherwise a toast/wiring matrix would be uncovered and CV cannot own it (MMQA-2100 CancelAll pattern).
 4. Re-run affected unit / CV / integration commands for touched files.
 5. Refresh metrics (before/after `it` counts).
