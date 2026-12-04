@@ -51,4 +51,4 @@ gh workflow run main-detector.yml --repo MetaMask/metamask-extension \
 | Standard home startup, unthrottled | 0 of 100, upper bound 2.95%, in-sample (the floors were set from these runs) | All four series pinged in every usable run at 193 ms (2 × δ_block on Chrome `load`). Chrome `load` 7 of 7, lower bound 65.2% | Actions runs 44809611737 onward (A/A, 2026-11-20), 45390915533 to 45390952603 and 45395532027 (recall) |
 | No-op pairs, unthrottled | 0 of 30 separately built pairs whose builds hold identical files | not applicable | `mode=noop` runs of 2026-11-30, on a later tree and a later scorer than the row above, so the two are not one basis |
 | Power-user home startup, unthrottled | 0 of 68 | 7 of 7 at 147 ms, shift 131 to 154 ms | Recall runs 45955787686 to 45955833599 |
-| Both startup presets, 2× CPU throttle | 0 of 7 | 7 of 7 at 147 ms, shift 143 to 159 ms | MetaMask/metamask-extension#48156 (daily throttled runs), recall runs 46405689461 to 46587837577 |
+| Both startup presets, 2× CPU throttle | 0 of 7 | 7 of 7 at 147 ms, shift 120 to 159 ms | MetaMask/metamask-extension#48156 (daily throttled runs), recall runs 46405689461 to 46587837577 |

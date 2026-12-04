@@ -68,7 +68,7 @@ A daily run of the startup presets at 2× CPU throttling (MetaMask/metamask-exte
 
 - **Statistics:** throttling scales CPU-bound work and leaves network and fixed waits alone, so it raises the share of the interval a code change can move.
 - **Engineering:** a blocking task that a fast runner finishes in under 50 ms is invisible to blocking-time metrics, and at 2× it can cross. Throttled medians are about twice the unthrottled ones, so a floor taken as a percentage of the median would double. Floors for a throttled series come from throttled A/A runs, in ms, never from scaling the unthrottled floor.
-- **Measured:** 7 throttled A/A runs, 0 pings on both presets. 7 injected runs at 147 ms, all pinged on both presets, pooled shifts 143 to 159 ms. Seven A/A runs cannot set a floor: the 95% interval on a standard deviation from n = 7 spans 0.64 to 2.2 times the estimate. The throttled floors are provisional.
+- **Measured:** 7 throttled A/A runs, 0 pings on both presets. 7 injected runs at 147 ms, all pinged on both presets, pooled shifts 120 to 159 ms. Seven A/A runs cannot set a floor: the 95% interval on a standard deviation from n = 7 spans 0.64 to 2.2 times the estimate. The throttled floors are provisional.
 
 ## Scheduled batches beside per-commit runs
 
