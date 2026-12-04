@@ -11,6 +11,7 @@ import {
   DESCRIPTION_MAX,
   KNOWN_FRONTMATTER,
   KNOWN_KNOWLEDGE_FRONTMATTER,
+  KNOWN_REPOS,
 } from '../tools/skill-schema.mjs';
 
 const LINTER = path.resolve(
@@ -347,5 +348,77 @@ describe('changed-files mode', () => {
     const { code, output } = lint(overLimit, 'domains/testing/skills/unit-testing/skill.md');
     assert.equal(code, 1, output);
     assert.match(output, /over the \d+-char budget/u);
+  });
+
+  // README.md documents a repos/ that omits a repo as the way to skip the skill there, so
+  // that shape is a declared choice and only the absence of repos/ altogether warns.
+  describe('repo overlay coverage', () => {
+    test('no repos/ warns that the skill installs into every repo', () => {
+      const root = makeRoot();
+      writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.match(output, /no repos\/ overlay; installs into every repo/u);
+    });
+
+    test('a repos/ missing one repo is documented targeting and does not warn', () => {
+      const root = makeRoot();
+      const dir = writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
+      mkdirSync(path.join(dir, 'repos'), { recursive: true });
+      for (const repo of ['metamask-extension', 'metamask-mobile']) {
+        writeFileSync(path.join(dir, 'repos', `${repo}.md`), '- repo note\n');
+      }
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /the installer SKIPS this skill entirely/u);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
+    });
+
+    test('a repos/ covering every known repo does not warn', () => {
+      const root = makeRoot();
+      const dir = writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
+      mkdirSync(path.join(dir, 'repos'), { recursive: true });
+      for (const repo of KNOWN_REPOS) {
+        writeFileSync(path.join(dir, 'repos', `${repo}.md`), '- repo note\n');
+      }
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
+      assert.doesNotMatch(output, /the installer SKIPS this skill entirely/u);
+    });
+
+    // `scope: user` installs into the engineer's home operator dirs. tools/install skips
+    // overlays there and returns before the branch that reads repos/, so reach is not a
+    // thing the skill can declare and neither warning should fire.
+    test('a user-scope skill with no repos/ is not warned about reach', () => {
+      const root = makeRoot();
+      writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests\nscope: user');
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
+    });
+  });
+});
+
+describe('description names the installed command', () => {
+  test('a bare /<name> trigger fails', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'demo', 'name: demo\ndescription: Triggers on /demo when asked.');
+    const { code, output } = lint(root);
+    assert.equal(code, 1, output);
+    assert.match(output, /advertises `\/demo` but the installer emits `mms-demo`/u);
+  });
+
+  test('the prefixed form passes', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'demo', 'name: demo\ndescription: Triggers on /mms-demo when asked.');
+    assert.equal(lint(root).code, 0);
+  });
+
+  test('a scoped package name is not a slash command', () => {
+    // `@metamask/gator-cli` tripped the first version of this rule.
+    const root = makeRoot();
+    writeSkill(root, 'web3-tools', 'gator-cli', 'name: gator-cli\ndescription: Operate the @metamask/gator-cli package.');
+    assert.equal(lint(root).code, 0);
   });
 });
