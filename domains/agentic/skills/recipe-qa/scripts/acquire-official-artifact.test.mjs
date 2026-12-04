@@ -19,7 +19,7 @@ function fixture(t, { repository, workflow, artifact, member }) {
   writeFileSync(path.join(staging, member), `build ${member}`);
   const zip = path.join(root, 'artifact.zip');
   execFileSync('zip', ['-q', '-r', zip, '.'], { cwd: staging });
-  const run = { id: 7, event: 'push', html_url: 'https://github.com/run/7', conclusion: 'success', head_sha: HEAD, head_branch: 'release/8.16.0', head_repository: { full_name: repository }, path: `.github/workflows/${workflow}` };
+  const run = { id: 7, event: 'push', html_url: 'https://github.com/owner/7', conclusion: 'success', head_sha: HEAD, head_branch: 'release/8.16.0', head_repository: { full_name: repository }, path: `.github/workflows/${workflow}` };
   const routes = [];
   const github = {
     api(route) {

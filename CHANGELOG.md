@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader. ([#327](https://github.com/MetaMask/skills/pull/327))
+
 ### Changed
 
+- **BREAKING:** Refuse to overwrite an installed skill whose files no longer match what the installer last wrote. Each install records a content hash to `.mms-install-manifest` and a later run compares against that record, so a routine update still applies however far source has moved and only a local edit refuses. `--force` restores the previous behavior. An install predating the manifest compares against source instead, refusing one legitimate update until a manifest exists. ([#327](https://github.com/MetaMask/skills/pull/327))
+- **BREAKING:** Install skill content from the release tag matching the CLI's own package version, and resolve `tools/bootstrap` to the newest release tag, rather than tracking `main`. Both fail closed when no tag resolves instead of widening back to a branch, and `SKILLS_REF` still overrides. A skill merged today ships on the next tagged release rather than immediately; checkouts through `METAMASK_SKILLS_DIR` are unaffected. ([#327](https://github.com/MetaMask/skills/pull/327))
+- Ask a new skill's contributor for its **Domain** rather than a **Provider Name** in the pull request template, matching the `domains/<domain>/skills/<name>/` layout that `tools/install` addresses. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
 - Record Recipe Cook's final PR proof from the clean commit proposed for publication. Preserve the selected attempt's screenshot paths when Pretty PR packages evidence. ([#311](https://github.com/MetaMask/skills/pull/311))
@@ -19,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.15.0 and `@metamask/device-mcp` 0.9.0. Android taps on a covered target now fail with `MM_TARGET_OBSCURED`, `visible: false` now marks off-screen elements on Android too, `mm type <field> ""` clears a field, and `mm cdp` reuses the launch Metro port over one persistent connection. The "Android `visible` is always `true`", "pass `--metro-port` on every `cdp` call" and `press-button back` keyboard workarounds are removed. The skill adds the slow-first-screen recipe (`wait-for` the new screen, do not tap again), the `run-steps` `ref` shorthand, the shared timeout budget with `MM_QUEUE_TIMEOUT`, the iOS tab bar that is not in the tree, and a warning that a mobile ref is resolved again at tap time and can tap another element with the same test ID or label ([#298](https://github.com/MetaMask/skills/pull/298)).
 - Run the `mm` CLI in `testing/mobile-visual-testing` as `node_modules/.bin/mm <command>` from the repository root: the Mobile overlay states the invocation rule once in its prerequisites, writes commands as `mm <command>`, and uses the full form in the first Launch block. `yarn mm <command>` is noted as also working but slower, and `yarn mm:doctor` is unchanged. ([#309](https://github.com/MetaMask/skills/pull/309))
 - Run `mm` as `node_modules/.bin/mm` from the repository root in `testing/visual-testing`: the Extension overlay states the rule in its prerequisites and uses the full path in its launch and cleanup commands. `yarn mm` also works but is slower, because Yarn starts on every call. ([#308](https://github.com/MetaMask/skills/pull/308))
+
+### Fixed
+
+- Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 ## [0.5.0]
 
