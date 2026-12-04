@@ -27,7 +27,8 @@ Use the existing `ClipboardManager` for clipboard code, new and existing.
   user's paste handler. Handle empty text and validate it for the destination.
   Never read clipboard contents just to decide whether to show a paste control.
 - **Ordinary copy:** Use `await ClipboardManager.setString(text)` in the copy
-  handler. Show success feedback only after the write resolves.
+  handler. Handle write failures in the copy action; show success feedback only
+  after the write resolves.
 - **Existing approved sensitive copy:** Prefer
   `await ClipboardManager.setStringExpire(text)`. Expiry is best effort. Keep
   the existing approval and access checks; do not add credential-copy flows.
