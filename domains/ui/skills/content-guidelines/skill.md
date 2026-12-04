@@ -10,6 +10,9 @@ description: >-
   the same standards in stories, constants, and README examples.
   Also use when changing an existing user-facing string, including a
   one-word typo or spelling fix in `en.json` or `messages.json`.
+  Before writing, suggesting, or reviewing any MetaMask user-facing
+  copy, however small, read this skill and the matching repos/<repo>.md
+  overlay. Do not recommend copy from memory.
 maturity: stable
 base: true
 ---
@@ -17,6 +20,8 @@ base: true
 # Content guidelines
 
 This file is the agent-readable implementation of approved MetaMask content guidance. Agents use it day to day. Mobile and extension overlays add file paths and client examples. They do not replace these rules.
+
+Before you write, suggest, or review any MetaMask user-facing copy, however small (locale strings, UI and Figma text, copy suggestions in chat or Slack, PR reviews), read this skill and the matching repo overlay (`repos/metamask-mobile.md` or `repos/metamask-extension.md`) first. Do not recommend copy from memory. If you cannot read these files, say that your recommendations are unchecked.
 
 Approved sources: the [MetaMask Content Design Style Guide](https://app.notion.com/p/43cbae51680544b28d5287683089cc9b) and Design Brain. If those sources disagree with this file, flag it to the content owner. Do not invent a rule.
 
@@ -685,6 +690,7 @@ Write "Gwei", not "GWEI". It still belongs only in the advanced editor, per [Fee
 | Add funds | Add funds | Deposit, except an activity-list type | |
 | Smart account | smart account | smart contract account, Smart Account | |
 | MetaMask Money | MetaMask Money | Money account, Money Account | The product name. For access to the balance, use "No lockups", "Direct access", and "No notice periods or penalties". Never "Withdraw anytime" or "withdraw at any time" |
+| MetaMask Money earnings | earn and APY language. "Earn up to 7% APY on MetaMask Money", "Earned with the member rate" | interest, "interest earned", "extra interest" | MetaMask Money copy only. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement |
 | Lockup | lockup, lockups | lock-up, lock-ups | One word. Example: "No lockups" |
 | Snaps | MetaMask Snaps, then Snaps | snap for the platform | First mention in a page or flow is "MetaMask Snaps". "A Snap" is one instance |
 | Perps, Predictions, Rewards | Product form, or lower for the generic noun | Predict as a noun. Yield, ROI, or securities analogies for network rewards | Rewards (the product), points, and redeemed rewards are three meanings |
@@ -752,6 +758,7 @@ Before you finish a user-facing string:
 - Button and link come from the tables. No Sign, Proceed, Submit, Accept, Retry, OK, or "Learn more." Social buttons may say "Sign in with Apple" or "Sign in with Google".
 - "Reject" is not a new button. Do not replace an existing "Reject" on a signature or permission request until someone confirms Cancel ("nothing changes") fits that decline. That check is not done.
 - Wallet, account, network fee, and spending cap match the glossary. No "fiat". No "allowance", including on Tron. "coin" only on a Perps market screen. The editor title is "Advanced network fee".
+- MetaMask Money copy never says "interest". Describe earnings with earn and APY language. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement.
 - "Paid by MetaMask" only when MetaMask covers a fee the user would otherwise pay. Never for a $0 or waived MetaMask fee.
 - An error is a state plus an action. "Try again" only when a retry can work. "Something went wrong" is only a title with a specific body.
 - No "please", "sorry", or "unfortunately" in a routine error. No "successfully". An exclamation point only for a really exciting moment, never in an error or an alert.
