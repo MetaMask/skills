@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the `performance/benchmark-design` skill, which decides how one E2E benchmark comparison is designed and read: one changed code path per flow, reference runs first in a session, per-round statistics before pooling, artifacts grouped by timestamp rather than filename order, and the primary analysis fixed before the runs so a favorable round cannot be chosen afterwards. Its knowledge files are `benchmark-statistical-hygiene`, `metrics-pipeline-design`, `web-vitals-production-vs-benchmarks` and `web-vitals-runtime-metrics`. ([#321](https://github.com/MetaMask/skills/pull/321))
+- Add the `performance/benchmark-admission` skill, which decides whether a benchmark series (one metric of one flow on one browser) may raise CI regression alerts: the timer must measure the app rather than the test driver, the rule and batch sizes are committed before the counted runs, and recall is shown at an injected regression of known size. Overlays cover `metamask-extension`, whose post-merge detector compares paired builds of two commits, and `metamask-mobile`, where no check does. Its knowledge files are `benchmark-detection-tradeoffs` and `benchmark-admission-failures`. ([#321](https://github.com/MetaMask/skills/pull/321))
+
 ### Changed
 
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
