@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the `stability` domain with the `memory-leak` and `race-condition-repro` skills. `memory-leak` pairs each listener, timer or subscription a change adds against the code that releases it, and escalates to heap snapshots beside a positive control only where a pair cannot be found. `race-condition-repro` forces the interleaving and makes the proof obligation that the interleaving happened. ([#323](https://github.com/MetaMask/skills/pull/323))
+
 ### Changed
 
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
