@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Name the analytics events doc in `perps/perps-breakdown-tickets`: the hidden-Core-dependency check and the Core-first example point to `docs/contracts/events.md` in `@metamask/perps-controller` as the doc to read for a new analytics event or property, and the Core ticket says to update it, where they named "the metametrics doc".
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
 - Use the task-bound Harness for compact tool discovery in Recipe Cook. Verify the adapter and checkout at setup, then look up only the recipe or action needed. For a dev or fix-bug debrief requested directly in chat, identify the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
 - Record Recipe Cook's final PR proof from the clean commit proposed for publication. Preserve the selected attempt's screenshot paths when Pretty PR packages evidence. ([#311](https://github.com/MetaMask/skills/pull/311))

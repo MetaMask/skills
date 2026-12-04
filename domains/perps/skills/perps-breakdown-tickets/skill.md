@@ -89,8 +89,8 @@ real, not cosmetic:
    - **Watch for hidden Core dependencies.** A task can look client-only but
      need a shared capability that lives in Core — most commonly a **new
      analytics event/property** (source of truth: `@metamask/perps-controller`,
-     `packages/perps-controller/src/constants/eventNames.ts` + the metametrics
-     reference doc), but also new controller state, selectors, or shared
+     `packages/perps-controller/src/constants/eventNames.ts` + the analytics events
+     doc, `docs/contracts/events.md`), but also new controller state, selectors, or shared
      types/constants. If the client must emit a value/type the published package
      doesn't expose yet, it's Core-first. Grep the package before calling it
      client-only.
@@ -109,8 +109,8 @@ real, not cosmetic:
 
 The classic trap: a single client task that secretly needs a Core change first —
 most often **new analytics events**. Perps event constants are owned by
-`@metamask/perps-controller` (`.../constants/eventNames.ts`) + the metametrics
-doc; a client can't use a typed value the published package doesn't expose.
+`@metamask/perps-controller` (`.../constants/eventNames.ts`) + the analytics events
+doc (`docs/contracts/events.md`); a client can't use a typed value the published package doesn't expose.
 
 Two ways to sequence it — pick by urgency, and **state which you chose**:
 
@@ -127,7 +127,7 @@ Real example — the shape to emit (TAT-3398 / TAT-3429 / TAT-3430):
 - `[mobile] Enable RoE sign toggle on Auto Close TP/SL` — feature; ships an
   interim local `tpsl_roe_sign_toggled` constant with a TODO.
 - `[core] Add tpsl_roe_sign_toggled + roe_sign to @metamask/perps-controller` —
-  add to `eventNames.ts`, update the metametrics doc, **cut & publish**.
+  add to `eventNames.ts`, update the analytics events doc (`docs/contracts/events.md`), **cut & publish**.
   *(folds the Core-release step in, or split it out as its own ticket.)*
 - `[mobile][extension] Replace local tpsl_roe_sign_toggled constant with the
   typed value` — bump the dep, drop the local constant + TODO. **Blocked by** the
