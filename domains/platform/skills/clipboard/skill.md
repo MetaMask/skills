@@ -1,10 +1,9 @@
 ---
 name: clipboard
 description: >-
-  Use ClipboardManager for clipboard work in MetaMask Mobile. Use when adding
-  or reviewing copy/paste, checking clipboard text presence, replacing a direct
-  @react-native-clipboard/clipboard call, or reviewing an existing clipboard
-  caller.
+  Use when adding, updating, or reviewing clipboard presence, paste, copy, or
+  expiry in MetaMask Mobile, including ClipboardManager callers and direct
+  @react-native-clipboard/clipboard imports.
 maturity: stable
 base: true
 ---
@@ -16,13 +15,14 @@ Use the existing `ClipboardManager` for clipboard code, new and existing.
 ## When To Use
 
 - Adding, updating, or reviewing Mobile clipboard presence, paste, or copy.
-- Editing a file that directly imports `@react-native-clipboard/clipboard`.
+- Updating a clipboard caller that imports `@react-native-clipboard/clipboard` directly.
 
 ## Workflow
 
-- **Text presence:** Use `await ClipboardManager.hasString()`. For UI that stays
-  in sync, refresh presence when the view gains focus and when the clipboard
-  listener fires. Remove the subscription during cleanup.
+- **Text presence:** Use `await ClipboardManager.hasString()`. If the check
+  fails, treat paste as unavailable. For UI that stays in sync, check on focus
+  and register `const subscription = ClipboardManager.addListener(refreshPresence)`.
+  On cleanup, call `subscription?.remove?.()`.
 - **Explicit paste:** Call `await ClipboardManager.getString()` inside the
   user's paste handler. Handle empty text and validate it for the destination.
   Never read clipboard contents just to decide whether to show a paste control.
@@ -34,8 +34,8 @@ Use the existing `ClipboardManager` for clipboard code, new and existing.
 
 ## Existing Direct Callers
 
-When editing a caller that imports the native library directly, move `hasString`,
-`getString`, `addListener`, and `setString` to the same methods on
+Migrate direct imports only for clipboard callers already in scope. Move
+`hasString`, `getString`, `addListener`, and `setString` to the same methods on
 `ClipboardManager`. `setString` also increments the manager revision.
 Preserve listener cleanup, write handling, and clipboard lifetime.
 Leave untouched callers, the manager's native import, and shared native mocks in place.
