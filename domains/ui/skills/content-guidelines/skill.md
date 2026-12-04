@@ -354,7 +354,7 @@ Sentence case. No punctuation. Default length is 1 to 3 words. Up to 5 words whe
 | --- | --- |
 | Remove | Take something out of view that can be added again (a token, a network, an account) |
 | Clear | Empty a list or a filter (search, history, filters) |
-| Delete | Permanent destruction of data, such as MetaMetrics data |
+| Delete | Permanent destruction of data, such as analytics data |
 | Reset | The wallet. Never "delete wallet" |
 
 Retire "Erase". `login.reset_wallet_desc` says the wallet data "will be erased". Say what reset removes, and use "removed" or "reset", not "erased".
