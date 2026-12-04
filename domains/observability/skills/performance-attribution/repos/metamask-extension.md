@@ -95,3 +95,18 @@ Example findings:
 | /notification.html | 1.36s → 1.05s (-23%) | 4.30s → 4.71s (+9%, **high variance — inconclusive**) |
 
 Most UI Startup gains and the /home.html p95 gain landed in 13.12 (p95 UI Startup -40% in one release). /home.html p75 moved 1.69s → 1.56s in 13.12, 0.13s of its 0.50s drop, and its larger drops came in 13.14–13.15. Asset Details improved across 13.14 → 13.15. Treat the per-release header deltas as measured totals and attribute individual code changes as likely contributors only.
+
+## Cross-Platform Trace Names
+
+Trace names and ops are plain strings carrying no platform token, so a name the extension shares with `metamask-mobile` is a single series as far as a query is concerned. At `metamask-extension` `0cabad0` and `metamask-mobile` `945c2ad`, 96 of the extension's 150 `TraceName` values and 15 of its 18 `TraceOperation` values also appear in mobile's trace module. Two of the four Key Transactions above are in that shared set: `UI Startup` and `Asset Details`.
+
+Any query whose scope spans both platforms' Sentry projects therefore returns one series, and a dashboard will place the two side by side whatever the code does. The numbers are comparable only when the start point, the end condition and every tag derivation match. **A matching name is not evidence of a matching definition.**
+
+Regenerate the shared set rather than trusting the counts above, since both enums move:
+
+```bash
+names() { awk '/^export enum TraceName/,/^}/' "$1" | grep -oE "= '[^']+'" | sed "s/^= '//; s/'$//" | sort -u; }
+git show 0cabad0f7be967cd92c534e53340fdd733353637:shared/lib/trace.ts > /tmp/ext-trace.ts
+curl -sS https://raw.githubusercontent.com/MetaMask/metamask-mobile/945c2ade9ec8c2989de8769de26978a0ea68c164/app/util/trace.ts > /tmp/mobile-trace.ts
+comm -12 <(names /tmp/ext-trace.ts) <(names /tmp/mobile-trace.ts)   # swap TraceName for TraceOperation to diff ops
+```
