@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
+- Copy a skill's `hooks/` directory at install. It was the one bundle directory the installer did not ship, so a skill that shipped a hook delivered everything except the hook. The installer now also prints the registration for every hook it delivered, because copying a hook does not activate it, and names any hook file the printed `python3` command cannot run. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 ## [0.5.0]
 
