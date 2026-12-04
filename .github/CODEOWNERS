@@ -52,6 +52,8 @@
 /domains/planning/       @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/platform/       @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 /domains/pr-workflow/    @MetaMask/extension-platform @MetaMask/mobile-platform
+/domains/security/       @MetaMask/extension-platform
+/domains/stability/      @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/testing/        @MetaMask/qa
 /domains/typescript/     @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/ui/             @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
