@@ -282,7 +282,7 @@ mm cdp Runtime.evaluate '{"expression":"(function(){var r=document.getElementByI
 
 The walk goes down through `.child` and `.sibling`. Starting from the `HostRoot` also reaches context providers rendered above the first DOM element. If you fell back to `firstElementChild`, or still need an ancestor of the start fiber, walk up `.return` and check `memoizedProps.value`, as in the UI messenger snippet in operation 4.
 
-If the target is not in `s.queue.lastRenderedState` or `memoizedProps`, check hook dependency arrays. For `useMemo`, `useCallback` and `useEffect`, React stores `[value, deps]` on the hook's `memoizedState`: when `Array.isArray(s.memoizedState)`, inspect both `s.memoizedState[0]` and the elements of `s.memoizedState[1]`.
+If the target is not in `s.queue.lastRenderedState` or `memoizedProps`, check other hook `memoizedState` shapes. `useMemo` and `useCallback` store `[value, deps]`: when `Array.isArray(s.memoizedState)`, inspect `s.memoizedState[0]` and any elements of `s.memoizedState[1]`. `useEffect` and `useLayoutEffect` store an effect object: when `s.memoizedState && Array.isArray(s.memoizedState.deps)`, inspect its elements.
 
 The walk stops after `max` fibers (5000 by default). Complex screens routinely have thousands of fibers before reaching deeply nested components; raise `max` if a large screen still returns `"not found"`.
 
