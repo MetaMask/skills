@@ -92,7 +92,7 @@
 /domains/platform/skills/analytics/                             @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 /domains/platform/skills/analytics/repos/metamask-extension.md  @MetaMask/data-council @MetaMask/extension-platform
 /domains/platform/skills/analytics/repos/metamask-mobile.md     @MetaMask/data-council @MetaMask/mobile-platform
-/domains/platform/knowledge/metametrics-identity.md             @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
+/domains/platform/knowledge/analytics-identity.md               @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 /domains/platform/knowledge/segment-governance.md               @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 
 # The CODEOWNERS file constitutes an agreement amongst organization
