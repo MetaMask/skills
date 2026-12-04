@@ -28,10 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Run the `mm` CLI in `testing/mobile-visual-testing` as `node_modules/.bin/mm <command>` from the repository root: the Mobile overlay states the invocation rule once in its prerequisites, writes commands as `mm <command>`, and uses the full form in the first Launch block. `yarn mm <command>` is noted as also working but slower, and `yarn mm:doctor` is unchanged. ([#309](https://github.com/MetaMask/skills/pull/309))
 - Run `mm` as `node_modules/.bin/mm` from the repository root in `testing/visual-testing`: the Extension overlay states the rule in its prerequisites and uses the full path in its launch and cleanup commands. `yarn mm` also works but is slower, because Yarn starts on every call. ([#308](https://github.com/MetaMask/skills/pull/308))
 
-### Fixed
-
-- Copy a skill's `hooks/` directory at install. It was the one bundle directory the installer did not ship, so a skill that shipped a hook delivered everything except the hook. The installer now also prints the registration for every hook it delivered, because copying a hook does not activate it, and names any hook file the printed `python3` command cannot run. ([#326](https://github.com/MetaMask/skills/pull/326))
-
 ## [0.5.0]
 
 ### Added

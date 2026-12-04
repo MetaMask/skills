@@ -22,7 +22,6 @@ Usage:
   metamask-skills describe <skill|domain/skill> [options]
   metamask-skills sync [options]
   metamask-skills postinstall [options]
-  metamask-skills hooks [options]
   metamask-skills install [options]
 
 Options:
@@ -930,64 +929,6 @@ function invokedDirectly() {
   }
 }
 
-
-/**
- * Print the Claude Code registration for every hook an installed skill ships. The path is
- * absolute and differs per machine and per repo, so it must be resolved here, never fixed.
- */
-function printHookRegistration(args) {
-  const { target } = parseGlobalArgs(args);
-  const skillsDir = path.join(target, '.claude', 'skills');
-
-  let entries = [];
-  // `hooks/` is copied whole, but the command below is `python3 <file>`, so only a Python
-  // hook can be registered from a path alone. Anything else needs its own interpreter, which
-  // the skill does not declare, so collect those separately and name them.
-  const unregisterable = [];
-  try {
-    for (const skill of readdirSync(skillsDir, { withFileTypes: true })) {
-      if (!skill.isDirectory()) continue;
-      const hooks = path.join(skillsDir, skill.name, 'hooks');
-      if (!dirExists(hooks)) continue;
-      for (const file of readdirSync(hooks)) {
-        if (file.endsWith('.py')) entries.push(path.join(hooks, file));
-        else unregisterable.push(path.join(hooks, file));
-      }
-    }
-  } catch {
-    warn(`no installed skills found under ${skillsDir}`);
-    return 1;
-  }
-
-  if (unregisterable.length > 0) {
-    warn(
-      `${unregisterable.length} hook file(s) are not \`.py\` and cannot be registered as ` +
-        `\`python3 <file>\`. Register each by hand with its own interpreter:\n` +
-        unregisterable.map((f) => `  ${f}`).join('\n'),
-    );
-  }
-
-  if (entries.length === 0) {
-    process.stdout.write('No installed skill ships a hook.\n');
-    return 0;
-  }
-
-  const commands = entries
-    .map((f) => `            { "type": "command", "command": "python3 ${f}" }`)
-    .join(',\n');
-
-  process.stdout.write(
-    `${entries.length} hook(s) installed. Copying a hook does not activate it. Claude Code\n` +
-      `runs one only once it is registered. Add this to ~/.claude/settings.json, or to\n` +
-      `${path.join(target, '.claude', 'settings.json')} to scope it to this repo:\n\n` +
-      '  {\n    "hooks": {\n      "PreToolUse": [\n        {\n          "matcher": "Bash",\n          "hooks": [\n' +
-      `${commands}\n` +
-      '          ]\n        }\n      ]\n    }\n  }\n',
-  );
-  return 0;
-}
-
-
 if (invokedDirectly()) {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '-h' || command === '--help') {
@@ -1006,8 +947,6 @@ if (invokedDirectly()) {
       exitCode = sync(args);
     } else if (command === 'postinstall') {
       exitCode = postinstall(args);
-    } else if (command === 'hooks') {
-      exitCode = printHookRegistration(args);
     } else if (command === 'install') {
       exitCode = install(args);
     } else {
