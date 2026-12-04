@@ -88,4 +88,4 @@ App-repo diffs miss work shipped as `@metamask/*` version bumps — it surfaces 
 - **p95 cohort is assumed, not verified** — no power-user segmentation
 - **Window choice changes the baseline** — always state which window a number came from
 
-For more precise attribution: per-optimization feature flags / A-B tests, CI synthetic benchmarks, and verified user-cohort segmentation. Threshold remote feature flags assign each user to a fixed group by hashing a per-user id (the canonical profile ID, or the MetaMetrics ID before a profile exists), so a threshold flag gives a stable A/B split.
+For more precise attribution: per-optimization feature flags / A-B tests, CI synthetic benchmarks, and verified user-cohort segmentation. Threshold remote feature flags assign each user to a fixed group by hashing a per-user id (the canonical profile ID; before a profile exists, Extension hashes the AnalyticsController `analyticsId` instead and Mobile assigns no group), so a threshold flag gives a stable A/B split.
