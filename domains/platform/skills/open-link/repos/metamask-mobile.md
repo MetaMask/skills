@@ -5,17 +5,18 @@ parent: open-link
 
 # Open link — MetaMask Mobile
 
-The contract source of truth is `app/platform/links/README.md`. Read it before relying on an option or result detail; this overlay does not restate it.
+Use `app/platform/links/README.md` in the target checkout as the contract reference (see the [initial Mobile API README](https://github.com/MetaMask/metamask-mobile/blob/922ea40ce013491919cd56d6bb2f54cd74eb2d6c/app/platform/links/README.md)). For details, read `types.ts` and `openLink.test.ts` in the same directory.
 
-- `app/platform/links` exports `openLink(url, options)`, `useOpenLink()` and the `OpenLinkMode`, `OpenLinkOptions`, `OpenLinkResult` and `OpenLinkSurface` types. Import from that entry point only.
-- `mode` is `'system'` (`Linking.openURL`; `https:`, `mailto:`, `tel:`, `itms-apps:`, `market:`) or `'sheet'` (`react-native-inappbrowser-reborn`; `https:` only). A sheet's `fallback` is `'webview'` (default, accepts `title`), `'system'` or `'none'`.
-- `useOpenLink()` returns `{ openLink, isOpening }`. Its `openLink` also accepts `closeSheet`, called once after native dismissal while the hook is mounted.
-- `OpenLinkResult` is `opened` (with the `mode`), `rejected` (`invalid-url`, `blocked-scheme`, `metamask-link`, `in-flight`) or `failed` (with a sanitized `error`). The promise always resolves.
+- Import from `#app/platform/links`. The public exports are `openLink(url, options, onSheetDismissed?)`, `useOpenLink()` and the `OpenLinkMode`, `OpenLinkOptions`, `OpenLinkResult` and `OpenLinkSurface` types.
+- `mode` is `'system'` (`Linking.openURL` without a preflight; `https:`, `mailto:`, `tel:`, `itms-apps:`, `market:`) or `'sheet'` (Safari View Controller on iOS, Custom Tabs on Android; `https:` only). Sheet fallback is `'webview'` (default; accepts `title` and requires ready navigation), `'system'` or `'none'`. Use complete URLs; the API validates without rewriting them.
+- The imperative third argument `onSheetDismissed` is optional and runs once on native cancel or dismiss, before the promise resolves. It has no React mount guard. `useOpenLink()` returns `{ openLink, isOpening }`; its two-argument `openLink` takes `closeSheet` in the options and calls it only if the hook is still mounted. Neither runs for system dispatch or fallback.
+- Both entry points resolve to `opened` (with the actual `mode`: `'system'`, `'sheet'` or `'webview'`), `rejected` (with `reason`: `'invalid-url'`, `'blocked-scheme'`, `'metamask-link'` or `'in-flight'`) or `failed` (with a sanitized `error`). Sheet opens share an in-flight guard across both entry points.
+- `onOpen({ mode, urlDomain })` runs at most once, before the first dispatch. `mode` describes that attempt; a fallback after a failed native dispatch does not emit a second callback. `urlDomain` is the normalized hostname (empty for hostless URLs). Track attempts or outcomes in the feature; pass a static `logContext`.
 - Ownership is `@MetaMask/mobile-platform`. There is no lint rule, so existing direct `Linking.openURL` and `InAppBrowser` callers stay as they are until their feature team migrates them.
 
 ## React: open from a bottom sheet
 
-Keep the sheet mounted while the native sheet is open. `closeSheet` runs once after dismissal.
+Keep the caller sheet mounted and use `isOpening` to disable the trigger. `closeSheet` runs after native dismissal; an OS fallback leaves the caller sheet mounted.
 
 ```tsx
 import { useOpenLink } from '#app/platform/links';
@@ -34,6 +35,9 @@ function useOpenHelpCenter(
       closeSheet,
     });
 
+    if (result.status === 'rejected' && result.reason === 'in-flight') {
+      return;
+    }
     if (result.status !== 'opened') {
       showLinkFailure();
     }
@@ -48,9 +52,28 @@ function useOpenHelpCenter(
 ```ts
 import { openLink } from '#app/platform/links';
 
-async function contactSupport(email: string) {
-  const result = await openLink(`mailto:${email}`, { mode: 'system' });
+async function contactSupport() {
+  const result = await openLink('mailto:support@example.com', {
+    mode: 'system',
+    logContext: 'contact-support',
+  });
   return result.status === 'opened';
+}
+```
+
+## Non-React presenter: observe native dismissal
+
+Pass the optional callback as the third argument. The presenter owns its lifetime; use the hook when dismissal needs to update a mounted React caller.
+
+```ts
+import { openLink } from '#app/platform/links';
+
+function openProviderHelp(onSheetDismissed: () => void) {
+  return openLink(
+    'https://provider.example.com/help',
+    { mode: 'sheet', fallback: 'none', logContext: 'provider-help' },
+    onSheetDismissed,
+  );
 }
 ```
 

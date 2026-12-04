@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the experimental, opt-in `platform/open-link` skill for opening external links in MetaMask Mobile through the `app/platform/links` API: choosing the system or sheet mode, hook versus imperative use, bottom sheet lifetime, handling the result, and caller-owned analytics. It has a Mobile overlay only and installs with `--include platform/open-link`. ([#TBD](https://github.com/MetaMask/skills/pull/TBD))
+- Add the experimental, Mobile-only `platform/open-link` skill. Opt in with `--include platform/open-link` to install `mms-open-link` for choosing an external link mode and fallback, handling native sheet dismissal and results, and tracking attempts in the caller.
 
 ### Changed
 
