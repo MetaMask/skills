@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add the experimental, Mobile-only `platform/open-link` skill. Opt in with `--include platform/open-link` to install `mms-open-link` for choosing an external link mode and fallback, handling native sheet dismissal and results, and tracking attempts in the caller. ([#342](https://github.com/MetaMask/skills/pull/342))
+
 ### Changed
 
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
