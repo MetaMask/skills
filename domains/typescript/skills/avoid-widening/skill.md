@@ -1,6 +1,6 @@
 ---
 name: avoid-widening
-description: >
+description: >-
   Keep a type as narrow as the value it describes. An annotation wider than what inference already
   knows throws information away, so annotate only to add information. Keep immutable lookup tables
   literal with `as const satisfies`, type built keys with template literal types and build them
