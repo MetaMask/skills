@@ -693,7 +693,7 @@ Write "Gwei", not "GWEI". It still belongs only in the advanced editor, per [Fee
 | Add funds | Add funds | Deposit, except an activity-list type | |
 | Smart account | smart account | smart contract account, Smart Account | |
 | MetaMask Money | MetaMask Money | Money account, Money Account | The product name. For access to the balance, use "No lockups", "Direct access", and "No notice periods or penalties". Never promise withdrawals or access to funds with "Withdraw anytime", "withdraw at any time", or similar. "Anytime" is fine for other actions |
-| MetaMask Money earnings | earn and APY language. "Earn up to 7% APY on MetaMask Money", "Earned with the member rate" | interest, "interest earned", "extra interest" | MetaMask Money copy only. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement |
+| MetaMask Money earnings | earn and APY language. "Earn up to X% APY on MetaMask Money", "Earned with the member rate" | interest, "interest earned", "extra interest" | MetaMask Money copy only. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement |
 | Lockup | lockup, lockups | lock-up, lock-ups | One word. Example: "No lockups" |
 | Snaps | MetaMask Snaps, then Snaps | snap for the platform | First mention in a page or flow is "MetaMask Snaps". "A Snap" is one instance |
 | Perps, Predictions, Rewards | Product form, or lower for the generic noun | Predict as a noun. Yield, ROI, or securities analogies for network rewards | Rewards (the product), points, and redeemed rewards are three meanings |
