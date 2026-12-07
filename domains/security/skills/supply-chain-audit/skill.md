@@ -74,8 +74,9 @@ The figures below are examples, measured on `metamask-extension` at
   check it**: in the patched source, or in its entry's `description` in
   `.vscode/package.json-schema.json`, which is where `metamask-extension` documents
   `resolutions` and patches. The trigger names the upstream release, version or PR that retires
-  the patch. The three tar 8 patches from #48464 carry `TAR8-WORKAROUND (n/3)` comments that
-  retire them when `@metamask/foundryup` and `node-gyp` release tar 8 support and say how to
+  the patch. The three tar 8 patches from
+  [metamask-extension#48464 (fix all audit advisories except `react-router`)](https://github.com/MetaMask/metamask-extension/pull/48464)
+  carry `TAR8-WORKAROUND (n/3)` comments that retire them when `@metamask/foundryup` and `node-gyp` release tar 8 support and say how to
   remove them. An unattributed patch is technical debt with a security surface.
 
   **A patch or narrow bump that takes a newer upstream fix is diffed against the upstream
@@ -93,13 +94,12 @@ The figures below are examples, measured on `metamask-extension` at
 - **`resolutions` — 181 entries.** Forcing a version across the tree. **Judge a pin against the
   advisory's affected range, not only its fixed version.** A pin below the first patched version
   is correct when it sits outside the range: `depcheck@npm:1.4.7/minimatch: ^5.1.6`, added by
-  [metamask-extension#48464 (fix all audit advisories except `react-router`)](https://github.com/MetaMask/metamask-extension/pull/48464)
-  because minimatch 11 broke `depcheck`, is below 11.0.1 and outside
+  the same audit-fix PR because minimatch 11 broke `depcheck`, is below 11.0.1 and outside
   [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) (`>= 7.0.0, < 11.0.1`).
   A pin inside the range is the finding. Read the range with
   `gh api /advisories/<GHSA-id> --jq '.vulnerabilities[] | [.package.name, .vulnerable_version_range, .first_patched_version] | @tsv'`.
   A resolution added to clear an advisory is tested by removing it: re-run `yarn npm audit`
-  and the advisory returns, as #48464 records for each of its seven. The other failure mode is
+  and the advisory returns, as that PR records for each of its seven. The other failure mode is
   outright substitution, which `metamask-extension` uses on three packages mapped to
   `npm:npm-empty-package@1.0.0` to neutralize them. Substitution is legitimate and deliberate,
   but it means **"same version range" does not imply "same code"**, so treat a resolution change
