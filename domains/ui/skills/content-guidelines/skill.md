@@ -389,7 +389,7 @@ An empty state is a moment, not a dead end. When someone hasn't started yet, giv
 1. **First-time empty (nothing yet).** Write it with warmth and a bit of optimism, tied to the feature. Add a button with a verb.
 2. **Search or filter with no results.** Keep it plain and helpful. Say what didn't match and what to try next.
 3. **Couldn't load.** That's an error, not an empty state, so follow the error rules.
-4. **Keep it true.** Encouragement is good, but don't promise returns, profit, or that funds are safe. For MetaMask Money, never promise "Withdraw anytime" or similar. Use the access wording in the [glossary](#glossary).
+4. **Keep it true.** Encouragement is good, but don't promise returns, profit, or that funds are safe. For MetaMask Money, never promise access to funds, such as "Withdraw anytime" or "withdraw at any time". "Anytime" is fine when it isn't about withdrawing or accessing funds ("Reconnect MetaMask Money anytime", "You can move it to MetaMask Money anytime"). Use the access wording in the [glossary](#glossary).
 5. **Don't** sound sad or apologetic ("Nothing to see yet"), blame the person ("You don't have any…"), use emoji, or copy the same line across features.
 
 ```
@@ -692,7 +692,7 @@ Write "Gwei", not "GWEI". It still belongs only in the advanced editor, per [Fee
 | Reset wallet | Reset wallet | delete wallet, erase | |
 | Add funds | Add funds | Deposit, except an activity-list type | |
 | Smart account | smart account | smart contract account, Smart Account | |
-| MetaMask Money | MetaMask Money | Money account, Money Account | The product name. For access to the balance, use "No lockups", "Direct access", and "No notice periods or penalties". Never "Withdraw anytime" or "withdraw at any time" |
+| MetaMask Money | MetaMask Money | Money account, Money Account | The product name. For access to the balance, use "No lockups", "Direct access", and "No notice periods or penalties". Never promise withdrawals or access to funds with "Withdraw anytime", "withdraw at any time", or similar. "Anytime" is fine for other actions |
 | MetaMask Money earnings | earn and APY language. "Earn up to 7% APY on MetaMask Money", "Earned with the member rate" | interest, "interest earned", "extra interest" | MetaMask Money copy only. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement |
 | Lockup | lockup, lockups | lock-up, lock-ups | One word. Example: "No lockups" |
 | Snaps | MetaMask Snaps, then Snaps | snap for the platform | First mention in a page or flow is "MetaMask Snaps". "A Snap" is one instance |
