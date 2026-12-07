@@ -67,11 +67,11 @@ Use when you have a backend trace and want its client context.
 
 ## Procedure — Sentry to Tempo
 
-Use when a Sentry trace looks truncated at the network boundary.
+Use whenever a question depends on the backend half, including when the Sentry trace view already shows backend spans.
 
 1. Take the trace id from the Sentry trace view.
-2. Look for backend spans of that trace in Sentry itself first. If the collector forwards backend spans for that environment, both halves may already be in one place and no cross-store hop is needed. Check presence with an attribute that marks backend spans (a tenant id, for example), not `span.op:http.server`: server spans were 2.9% of backend spans in one measurement, so keying on them can read as none present. Keep `http.server` for the nesting check below.
-3. Otherwise fetch the trace from Tempo by id, with a time window that brackets the client span's timestamp.
+2. Look for backend spans of that trace in Sentry, to learn whether the collector forwarded it. Finding some does not make Sentry's view complete: Sentry can hold a subset of the backend spans Tempo holds for the same trace (1 of 6 for one request), and its trace view does not mark the missing ones. Check presence with an attribute that marks backend spans (a tenant id, for example), not `span.op:http.server`: server spans were 2.9% of backend spans in one measurement, so keying on them can read as none present. Keep `http.server` for the nesting check below.
+3. Fetch the trace from Tempo by id, with a time window that brackets the client span's timestamp.
 4. If Tempo has nothing, the backend either never recorded it (a `-00` flag), or its trace fell outside the tail-sampling policy.
 
 ## Classification
@@ -102,7 +102,6 @@ Node services truncate span starts to whole milliseconds, because the OpenTeleme
 - **Client-observed duration includes time no span records.** An `http.client` span also holds time in any tier that emits no spans, such as a CDN in front of the backend, and time queued for a connection once Chrome's six-connections-per-origin limit is full.
 - **For slowness, compare against the load balancer before reaching for a trace.** A load balancer's target response time (for an AWS ALB, `TargetResponseTime` per target group) measures the backend from the load balancer onward. Its percentiles beside the client `http.client` percentiles place the time before or after the load balancer for all traffic; a joined trace places it for one request.
 - **Failed requests are the likeliest to have a backend half.** A tail-sampling policy that keeps every trace with an error span, plus a baseline share of the rest, keeps failures at a far higher rate than successes. Read the collector's policy before reading a missing backend half as unrecorded.
-- **Sentry can hold fewer backend spans than Tempo for the same trace.** In one measurement Sentry held 1 of the 6 backend spans Tempo held for a request. Check Tempo before calling a backend span missing.
 - **Verify credentials on both sides first.** A Grafana token without datasource scope and an out-of-scope Sentry token both present as empty results, which read as "no data" rather than as "not allowed". Confirm each side returns something before concluding a half is missing.
 - **A relative time window on a shared link expires.** Pin absolute ranges when the link needs to outlive the incident.
 - **One sampling decision can be shared across a long-lived trace id.** If a client reuses a trace id across many operations, the proportion of spans marked sampled will not match the nominal client rate; do not read that ratio as an effective sample rate.
