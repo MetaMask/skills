@@ -103,6 +103,6 @@ The figures below are the rows for `POST https://notification.api.cx.metamask.io
 
 The UI thunk hands the work across the RPC boundary ([`actions.ts` L7170-L7172](https://github.com/MetaMask/metamask-extension/blob/7d02d2d041b0d7817c577b2dd893dc7db42060a3/ui/store/actions.ts#L7170-L7172)), so the request is issued in the background, where it is recorded only if some span happens to be active at that moment (the parent condition, `knowledge/auto-instrumentation.md`). The transaction named for the operation holds 26,113 of the 1,020,538, about 2.6%, and the three largest parents have nothing to do with the notification list.
 
-For what a dedicated span could add beyond these, the other half of the answer is `instrumentation` → Debounced Background State Update, which records the lag between a background response and the store update.
+For what a dedicated span could add beyond these, the other half of the answer is `sentry-spans` → Debounced Background State Update, which records the lag between a background response and the store update.
 
 So the spans exist and no query reads a list latency off them, because the grouping tracks whatever else the background was doing. That is a real argument for a dedicated name here, and it is the argument the banner case does not have. Review the two on their own merits rather than on the count they share.

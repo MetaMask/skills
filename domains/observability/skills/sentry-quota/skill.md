@@ -19,7 +19,7 @@ Find and fix custom Sentry span instrumentation that blows the project span budg
 ## Do Not Use When
 
 - Reading the live span counts themselves — that's `sentry-mcp-queries` (Volume Estimation).
-- Product-analytics events (Segment / `trackEvent`) — that's `instrumentation`, with data domain `knowledge/segment-governance.md` for Segment governance.
+- Product-analytics events (Segment / `trackEvent`) — that's the `analytics` skill (`platform/analytics`), with platform domain `knowledge/segment-governance.md` for Segment governance.
 - The span is already named in the sampler's rate table and, where it is a span family on a hot path, gated at the call site — already mitigated.
 - Error volume. Errors are metered separately from spans and transactions, so no change here moves the error quota.
 
@@ -105,7 +105,7 @@ Warranted for a span family on a hot path. Not warranted for a single named tran
 | **0 — Immediate** | a span fans out and is actively breaching on the live release | publish the name at rate `0` in the remote per-name rate map — no release, effective at the next Sentry init on every build that reads the flag. Falls back to disabling the `trace()` call at source and **cherry-picking to the release branch** for a child span the sampler never sees, or for builds predating the sampler. Either way, file a sev-1 release blocker on the in-flight release milestone |
 | **1 — Release containment** | spike concentrated in an old, already-patched release with lingering users. A sampler fix in a newer build does not change that release's rates unless it reads its rate remotely | Sentry **inbound filter** dropping `release:<bad>` spans + force-update. The only dashboard action. Filters target a whole release, not one span — don't filter a release you still want data from. There is no inbound filter by transaction name, only a fixed health-check one. Filtered events do not consume quota, so confirm the drop in the filtered outcomes (`stats_v2` grouped by `reason`), not in Explore. It is not instant: one recorded release filter took 3.8 days from filing to taking effect |
 | **2 — Durable** | the span is justified long-term but ungated | deterministic `traceId`-hash sub-sample gate before the span (`span-sub-sampling`) |
-| **3 — Wrong tool** | the metric needs full fidelity; sampling loses the signal | move the metric off trace spans — they are the wrong substrate for always-on high-cardinality metrics. Segment is the usual target, but its events can ship unregistered, with no CI check and no billing review (data domain `knowledge/segment-governance.md`), so it is not a free lunch |
+| **3 — Wrong tool** | the metric needs full fidelity; sampling loses the signal | move the metric off trace spans — they are the wrong substrate for always-on high-cardinality metrics. Segment is the usual target, but its events can ship unregistered, with no CI check and no billing review (platform domain `knowledge/segment-governance.md`), so it is not a free lunch |
 
 Tier 0 + 1 stop the bleed; Tier 2 is the follow-up so the metric returns.
 
@@ -120,7 +120,7 @@ Tier 0 + 1 stop the bleed; Tier 2 is the follow-up so the metric returns.
 | Inbound-filter a release you still need data from | Filters drop the whole release — fix in code (Tier 0/2) instead |
 | "No grep hits, so it's safe" | The culprit may be on a release ref not checked out — verify the version/ref |
 | Disable the span on `main` only | Cherry-pick to the active release branch — `main` alone leaves the live release breaching |
-| Treat "move to Segment" as free | Segment events ship without CI governance or billing review (data domain `knowledge/segment-governance.md`) |
+| Treat "move to Segment" as free | Segment events ship without CI governance or billing review (platform domain `knowledge/segment-governance.md`) |
 | Ship a new transaction whose name is not in the sampler's rate table | A later cut is a flag value either way: the remote map holds any name. What the table sets is the rate the name ships at, and with no entry the name inherits — the global rate for a root transaction, and 1 for a span started under a sampled parent |
 | Ask the author for a bespoke env kill-switch | The per-name rate is the kill switch. Ask for a call-site gate only where per-trace coherence, or not building the span at all, is the point |
 | An optional `trace?` param passes review because it emits nothing | It is a dormant fan-out — it detonates when any caller supplies the argument. Remove the *param*, not just the argument, so one line can't re-arm it. |
