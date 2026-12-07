@@ -1,15 +1,4 @@
----
-name: memory-leak-repro
-description: >
-  Prove or refute a memory leak at runtime in JavaScript/TypeScript, with a falsifying lifecycle
-  test, heap snapshots over N cycles beside a positive control, and the retainer graph. Use for a
-  suspected or reported leak, a claim that retained heap grows, a no-leak verdict to demonstrate
-  rather than assert, or a retention primitive `memory-leak` could not pair with its release.
-  Also on /mms-memory-leak-repro, or when asked to read a heap snapshot.
-maturity: experimental
----
-
-# /memory-leak-repro
+# Runtime proof
 
 ## Phase 2 — Investigation (runtime)
 
