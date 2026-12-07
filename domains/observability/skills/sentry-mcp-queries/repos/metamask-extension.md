@@ -25,12 +25,12 @@ Production `tracesSampleRate` = `0.005` (0.5%), the fallback in `getTracesSample
 
 ```bash
 # Verify current value before using
-grep "tracesSampleRate" app/scripts/lib/setupSentry.js
+grep -n "tracesSampleRate" app/scripts/lib/setupSentry.ts
 ```
 
 ## Volume Estimation — Worked Example
 
-`AssetsFirstInitFetchCompleted` correlates 1:1 with `accounts.api.cx.metamask.io/v1/supportedNetworks` (fires once per init) — **not** `/v4/multiaccount/balances` (fires per account):
+`AssetsFirstInitFetchCompleted` correlates 1:1 with the Accounts API `/v2/supportedNetworks` fetch (fires once per init). On builds with [#48065](https://github.com/MetaMask/metamask-extension/pull/48065) (give boot-time backend requests trace headers) that request records no `http.client` span, because its own `Accounts API Supported Networks Fetch` root (sampled at 0.001) claims it, so count that root: `is_transaction:true transaction:"Accounts API Supported Networks Fetch"`. It is **not** `/v4/multiaccount/balances` (fires per account):
 
 ```
 /v1/supportedNetworks:     2.6M sampled (30d)   once per init: tracks the event rate
