@@ -14,7 +14,7 @@ description: >
 
 Each section states a choice, the alternative it rejected, and why, first as the statistical quantity and then as the engineering consequence. Every number has its source beside it. What was tried and failed is in `knowledge/benchmark-admission-failures.md`. The procedure that applies all of this is the `benchmark-admission` skill.
 
-Terms follow the Benchmark Admission Gate ADR ([`MetaMask/decisions#314`](https://github.com/MetaMask/decisions/pull/314)). Its stage bars are a proposal until the ADR states a decision outcome.
+Terms follow the Benchmark Admission Gate ADR ([`MetaMask/decisions#314`](https://github.com/MetaMask/decisions/pull/314)).
 
 | Term | Meaning |
 |---|---|
