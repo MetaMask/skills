@@ -15,7 +15,7 @@ effective rate = sample rate of the trace context the span joins × span sub-rat
 ```
 
 - A span that joins its own realm's head-sampled trace inherits the global `tracesSampleRate` (extension prod: 0.5%), so the sub-rate cuts on top: `0.5% × 1% = 0.005%`.
-- A span that joins a context propagated as sampled inherits a rate of 1, not the global rate. The extension background continues every UI context it receives as sampled, so its `rpc.handler` spans are kept at the sub-rate alone unless a per-name override or the remote `sentry.tracesSampleRate` ceiling applies.
+- A span that joins a context propagated as sampled inherits a rate of 1, not the global rate. The extension background reads the sampled flag from the propagated `traceparent`: a context propagated as sampled gives its `rpc.handler` spans a rate of 1, so they are kept at the sub-rate alone, and one propagated as unsampled gives 0, unless a per-name override or the remote `sentry.tracesSampleRate` ceiling applies.
 - PR #39891 ships a sub-rate of 0.5% (`WRAPPER_SAMPLE_RATE = 0.005`) — a conservative pilot — and names 5% as the step-up once the denylist is confirmed effective in production.
 
 Pick the sub-rate from how many sampled traces the metric needs to stay useful — not from the quota alone. Too low and the metric goes dark.
