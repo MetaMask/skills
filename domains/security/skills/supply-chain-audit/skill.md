@@ -42,18 +42,38 @@ different question and is blind to the others, so a single green check is never 
 
 Socket, `audit`, and LavaMoat all examine the dependency **as published**. The last five lanes
 in the table above are things *your own repo, or your CI,* does around dependencies afterwards,
-so no upstream scanner sees them. Measured on `metamask-extension` at
-[`b1bca38`](https://github.com/MetaMask/metamask-extension/tree/b1bca3855bab7a078bd1ba7f3268db76fedce759)
-(2026-12-03):
+so no upstream scanner sees them. Their sizes move with every dependency PR, so measure them on
+the commit under review, from the repo root:
 
-- **Yarn patches — 53 of them.** A patch is arbitrary modification of a dependency's source,
+```sh
+ls .yarn/patches | wc -l                    # patch files
+for f in .yarn/patches/*.patch; do          # patch files package.json no longer references
+  grep -qF "$(basename "$f")" package.json || echo "$f"
+done
+jq '.resolutions | length' package.json     # resolutions
+grep -cE '^ +- [0-9]+$' .yarnrc.yml         # npmAuditIgnoreAdvisories advisory IDs
+grep -c '(deprecation)' .yarnrc.yml         # ignored deprecations
+grep -rhE '^ *-? *uses:' .github \
+  | grep -vE "uses: *[\"']?(\./|actions/|github/|MetaMask/)" \
+  | grep -vE '@[0-9a-f]{40}'                # third-party actions not pinned to a SHA
+```
+
+The figures below are examples, measured on `metamask-extension` at
+[`a08f9fa`](https://github.com/MetaMask/metamask-extension/tree/a08f9fa407250a966c4e1346ad72a4108ab682b5)
+(2026-12-04):
+
+- **Yarn patches — 55 files, 46 applied.** The other 9 are files no `package.json` entry
+  references, so they never apply; one is the `dompurify` 3.4.17 patch, left behind when
+  [metamask-extension#48506 (dompurify to 3.5.0)](https://github.com/MetaMask/metamask-extension/pull/48506)
+  made the same change again for 3.5.0. A bump that re-makes a patch for the new version deletes
+  the old file. A patch is arbitrary modification of a dependency's source,
   applied at install, living in your repo. The package can be clean at every scanner and still
   execute your patch. **Read every patch diff on change**, the same way you'd read a diff to
   `app/`. A patch that grows beyond its stated purpose, or touches a file unrelated to the bug it
   works around, is the finding. Record why each patch exists and what removes it (upstream fix,
   version bump). An unattributed patch is technical debt with a security surface.
 
-- **`resolutions` — 183 entries.** Forcing a version across the tree. Two failure modes: a pin
+- **`resolutions` — 181 entries.** Forcing a version across the tree. Two failure modes: a pin
   that holds a transitive *below* the version that fixed an advisory (audit may not flag it,
   because the range resolves), and outright substitution, which `metamask-extension` uses on
   three packages mapped to `npm:npm-empty-package@1.0.0` to neutralize them. Substitution is
