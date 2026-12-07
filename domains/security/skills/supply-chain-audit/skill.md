@@ -33,7 +33,7 @@ different question and is blind to the others, so a single green check is never 
 | new capability reached? | **LavaMoat** policy diff | **delegate to `lavamoat-policy`** |
 | install-time code execution? | `allowScripts` in `package.json` (`@lavamoat/allow-scripts`) | a newly-`true` entry is a finding in its own right |
 | **is dependency source modified in-repo?** | **`.yarn/patches/*.patch`** | read the diff — see below |
-| **is a version being forced?** | **`resolutions`** in `package.json` | pinned below a fix? stubbed out? |
+| **is a version being forced?** | **`resolutions`** in `package.json` | inside the advisory's affected range? stubbed out? |
 | **are findings being suppressed?** | **`npmAuditIgnoreAdvisories`** in `.yarnrc.yml` | every entry needs a reason and a re-check date |
 | **does untrusted code run in CI?** | **`uses:` pinning** in `.github/workflows` | third-party actions pinned to a full SHA, not a mutable tag |
 | **does untrusted code run at install?** | **`.yarn/plugins/*.cjs`** + their `spec:` URLs | committed bundle reviewed; spec pinned, not `main` |
@@ -73,12 +73,20 @@ The figures below are examples, measured on `metamask-extension` at
   works around, is the finding. Record why each patch exists and what removes it (upstream fix,
   version bump). An unattributed patch is technical debt with a security surface.
 
-- **`resolutions` — 181 entries.** Forcing a version across the tree. Two failure modes: a pin
-  that holds a transitive *below* the version that fixed an advisory (audit may not flag it,
-  because the range resolves), and outright substitution, which `metamask-extension` uses on
-  three packages mapped to `npm:npm-empty-package@1.0.0` to neutralize them. Substitution is
-  legitimate and deliberate, but it means **"same version range" does not imply "same code"**,
-  so treat a resolution change as a dependency change and re-run the lanes on it.
+- **`resolutions` — 181 entries.** Forcing a version across the tree. **Judge a pin against the
+  advisory's affected range, not only its fixed version.** A pin below the first patched version
+  is correct when it sits outside the range: `depcheck@npm:1.4.7/minimatch: ^5.1.6`, added by
+  [metamask-extension#48464 (fix all audit advisories except `react-router`)](https://github.com/MetaMask/metamask-extension/pull/48464)
+  because minimatch 11 broke `depcheck`, is below 11.0.1 and outside
+  [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) (`>= 7.0.0, < 11.0.1`).
+  A pin inside the range is the finding. Read the range with
+  `gh api /advisories/<GHSA-id> --jq '.vulnerabilities[] | [.package.name, .vulnerable_version_range, .first_patched_version] | @tsv'`.
+  A resolution added to clear an advisory is tested by removing it: re-run `yarn npm audit`
+  and the advisory returns, as #48464 records for each of its seven. The other failure mode is
+  outright substitution, which `metamask-extension` uses on three packages mapped to
+  `npm:npm-empty-package@1.0.0` to neutralize them. Substitution is legitimate and deliberate,
+  but it means **"same version range" does not imply "same code"**, so treat a resolution change
+  as a dependency change and re-run the lanes on it.
 
 - **`npmAuditIgnoreAdvisories` — a suppression list.** Entries here are accepted risks by
   definition: 11 advisory IDs and 6 deprecation entries, each carrying a comment that names the
