@@ -9,14 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0]
 
-### Uncategorized
-
-- docs: prefer className over Box utility props in the mobile overlay ([#348](https://github.com/MetaMask/skills/pull/348))
-- docs: improve fiber walk guidance and note matchMedia scuttling ([#343](https://github.com/MetaMask/skills/pull/343))
-- docs(testing): stop teaching expect(await findBy\*) and the sibling-read race in mms-mobile-testing ([#317](https://github.com/MetaMask/skills/pull/317))
-- docs: use className instead of deprecated twClassName in skills ([#314](https://github.com/MetaMask/skills/pull/314))
-- chore(recipe-setup): recommend mm-harness 0.96.48; Terminal overlays for recipe-harness and recipe-pretty-pr ([#296](https://github.com/MetaMask/skills/pull/296))
-
 ### Added
 
 - feat(mobile-testing): add reuse and duplicated-code check ([#341](https://github.com/MetaMask/skills/pull/341))
@@ -37,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.15.0 and `@metamask/device-mcp` 0.9.0. Android taps on a covered target now fail with `MM_TARGET_OBSCURED`, `visible: false` now marks off-screen elements on Android too, `mm type <field> ""` clears a field, and `mm cdp` reuses the launch Metro port over one persistent connection. The "Android `visible` is always `true`", "pass `--metro-port` on every `cdp` call" and `press-button back` keyboard workarounds are removed. The skill adds the slow-first-screen recipe (`wait-for` the new screen, do not tap again), the `run-steps` `ref` shorthand, the shared timeout budget with `MM_QUEUE_TIMEOUT`, the iOS tab bar that is not in the tree, and a warning that a mobile ref is resolved again at tap time and can tap another element with the same test ID or label. ([#298](https://github.com/MetaMask/skills/pull/298))
 - Run the `mm` CLI in `testing/mobile-visual-testing` as `node_modules/.bin/mm <command>` from the repository root: the Mobile overlay states the invocation rule once in its prerequisites, writes commands as `mm <command>`, and uses the full form in the first Launch block. `yarn mm <command>` is noted as also working but slower, and `yarn mm:doctor` is unchanged. ([#309](https://github.com/MetaMask/skills/pull/309))
 - Run `mm` as `node_modules/.bin/mm` from the repository root in `testing/visual-testing`: the Extension overlay states the rule in its prerequisites and uses the full path in its launch and cleanup commands. `yarn mm` also works but is slower, because Yarn starts on every call. ([#308](https://github.com/MetaMask/skills/pull/308))
+- Prefer `className` over `Box` utility props in the mobile overlay. ([#348](https://github.com/MetaMask/skills/pull/348))
+- Improve fiber walk guidance and note matchMedia scuttling. ([#343](https://github.com/MetaMask/skills/pull/343))
+- Stop teaching `expect(await findBy*)` and fix the sibling-read race in `mms-mobile-testing`. ([#317](https://github.com/MetaMask/skills/pull/317))
+- Use `className` instead of the deprecated `twClassName` in skills. ([#314](https://github.com/MetaMask/skills/pull/314))
+- Recommend mm-harness 0.96.48 in recipe setup, and add Terminal overlays for `recipe-harness` and `recipe-pretty-pr`. ([#296](https://github.com/MetaMask/skills/pull/296))
 
 ### Fixed
 
