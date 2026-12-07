@@ -11,8 +11,8 @@ description: >-
   Also use when changing an existing user-facing string, including a
   one-word typo or spelling fix in `en.json` or `messages.json`.
   Before writing, suggesting, or reviewing any MetaMask user-facing
-  copy, however small, read this skill and the matching repos/<repo>.md
-  overlay. Do not recommend copy from memory.
+  copy, however small, read this skill and the matching repo overlay
+  (Workflow step 4). Do not recommend copy from memory.
 maturity: stable
 base: true
 ---
@@ -21,7 +21,7 @@ base: true
 
 This file is the agent-readable implementation of approved MetaMask content guidance. Agents use it day to day. Mobile and extension overlays add file paths and client examples. They do not replace these rules.
 
-Before you write, suggest, or review any MetaMask user-facing copy, however small (locale strings, UI and Figma text, copy suggestions in chat or Slack, PR reviews), read this skill and the matching repo overlay (`repos/metamask-mobile.md` or `repos/metamask-extension.md`) first. Do not recommend copy from memory. If you cannot read these files, say that your recommendations are unchecked.
+Before you write, suggest, or review any MetaMask user-facing copy, however small (locale strings, UI and Figma text, copy suggestions in chat or Slack, PR reviews), read this skill and the matching repo overlay first (Workflow step 4). Do not recommend copy from memory. If you cannot read them, say that your recommendations are unchecked.
 
 Approved sources: the [MetaMask Content Design Style Guide](https://app.notion.com/p/43cbae51680544b28d5287683089cc9b) and Design Brain. If those sources disagree with this file, flag it to the content owner. Do not invent a rule.
 
