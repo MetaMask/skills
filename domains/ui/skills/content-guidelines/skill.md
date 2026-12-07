@@ -693,7 +693,7 @@ Write "Gwei", not "GWEI". It still belongs only in the advanced editor, per [Fee
 | Add funds | Add funds | Deposit, except an activity-list type | |
 | Smart account | smart account | smart contract account, Smart Account | |
 | MetaMask Money | MetaMask Money | Money account, Money Account | The product name. For access to the balance, use "No lockups", "Direct access", and "No notice periods or penalties". Never promise withdrawals or access to funds with "Withdraw anytime", "withdraw at any time", or similar. "Anytime" is fine for other actions |
-| MetaMask Money earnings | earn and APY language. "Earn up to X% APY on MetaMask Money", "Earned with the member rate" | interest, "interest earned", "extra interest" | MetaMask Money copy only. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement |
+| MetaMask Money earnings | earn and APY language. "Earn up to X% APY on MetaMask Money", "Earned with the member rate" | interest, "interest earned", "extra interest" | MetaMask Money copy only. "Open interest" on Perps is a market metric and stays. Legal requirement |
 | Lockup | lockup, lockups | lock-up, lock-ups | One word. Example: "No lockups" |
 | Snaps | MetaMask Snaps, then Snaps | snap for the platform | First mention in a page or flow is "MetaMask Snaps". "A Snap" is one instance |
 | Perps, Predictions, Rewards | Product form, or lower for the generic noun | Predict as a noun. Yield, ROI, or securities analogies for network rewards | Rewards (the product), points, and redeemed rewards are three meanings |
@@ -762,7 +762,7 @@ Before you finish a user-facing string:
 - Button and link come from the tables. No Sign, Proceed, Submit, Accept, Retry, OK, or "Learn more." Social buttons may say "Sign in with Apple" or "Sign in with Google".
 - "Reject" is not a new button. Do not replace an existing "Reject" on a signature or permission request until someone confirms Cancel ("nothing changes") fits that decline. That check is not done.
 - Wallet, account, network fee, and spending cap match the glossary. No "fiat". No "allowance", including on Tron. "coin" only on a Perps market screen. The editor title is "Advanced network fee".
-- MetaMask Money copy never says "interest". Describe earnings with earn and APY language. "Open interest" on Perps is a market metric and stays. Legal and regulatory requirement.
+- MetaMask Money copy never says "interest". Describe earnings with earn and APY language. "Open interest" on Perps is a market metric and stays. Legal requirement.
 - MetaMask Card cash back paid in mUSD says "mUSD back". Never "cashback" or "cash back" for that payout. "Cash back" is correct when the payout is in local currency.
 - "Paid by MetaMask" only when MetaMask covers a fee the user would otherwise pay. Never for a $0 or waived MetaMask fee.
 - An error is a state plus an action. "Try again" only when a retry can work. "Something went wrong" is only a title with a specific body.
