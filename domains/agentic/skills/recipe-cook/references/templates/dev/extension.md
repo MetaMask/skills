@@ -44,7 +44,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 
 ## Implement
 - [ ] 11. Implement the gated, AC-mapped change
-  Keep it AC-mapped and reuse domain helpers; new interactive elements get `data-testid` (rules: proof-rules.md, Implementation and checks).
+  Do not edit product source until step 10 is marked. Keep it AC-mapped and reuse domain helpers; new interactive elements get `data-testid` (rules: proof-rules.md, Implementation and checks).
 - [ ] 12. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 12`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 
@@ -67,7 +67,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 17. Run the domain review
   Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 17 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
-  Work it with `<task>/mark sub <D>-review <criterion-number>`; close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`.
+  Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 18. Rerun proof or record no-rerun
   Rerun the recipe when proven behavior changed; otherwise record an explicit no-rerun decision (rules: proof-rules.md, Runtime proof).
 

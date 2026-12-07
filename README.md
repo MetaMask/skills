@@ -147,6 +147,7 @@ tools/
 | `agentic`      | MM product eng    | Experimental recipe workflows and runtime proof tools |
 | `assets`       | MM product eng    | Assets domain skills |
 | `general`      | All agents        | `codex`, `gemini` CLI usage guides           |
+| `observability` | MM product eng   | Sentry/Grafana telemetry: instrumentation, queries, quota, local Spotlight |
 | `performance`  | MM product eng    | React rendering, hooks, state perf          |
 | `perps`        | MM product eng    | Perps feature dev + review                  |
 | `pr-workflow`  | MM product eng    | PR title, description, changelog            |
@@ -324,7 +325,8 @@ Happy path for this lower-level rollout: clear task + acceptance criteria → `/
 Per consuming repo, the CLI writes:
 
 - `.claude/skills/mms-<name>/SKILL.md` — Claude Code, OpenCode
-- `.cursor/rules/mms-<name>/RULE.md` — Cursor
+- `.cursor/rules/mms-<name>/RULE.mdc` — Cursor, or `mms-<name>.mdc` for an
+  explicit-only skill. Cursor reads only `.mdc` under `.cursor/rules`.
 - `.agents/skills/mms-<name>/SKILL.md` + `agents/openai.yaml` — Codex, OpenCode
 
 When a source skill includes bundled resources, `references/`, `scripts/`,
