@@ -127,7 +127,7 @@ print(f"Files read: {n-len(unread)} of {n}")
 print(f"NEW acquire-shaped lines examined: {acq_total-skipped_total} of {acq_total}   NEW primitives: {new_ok} paired, {new_open} open")
 print("No pass: module singleton / cache (no syntactic form). Timers, arrays and Sets are counted above but never paired.")
 if new_open:
-    verdict=f"{new_open} NEW un-paired primitive(s) → escalate to a heap snapshot (Phase 2, memory-leak-repro)"
+    verdict=f"{new_open} NEW un-paired primitive(s) → escalate to a heap snapshot (Phase 2, references/runtime-repro.md)"
 elif unread or skipped_total:
     verdict=(f"no NEW un-paired primitive among those examined, but {skipped_total} NEW acquire-shaped line(s) "
              f"and {len(unread)} file(s) were not examined. Not a clean result.")

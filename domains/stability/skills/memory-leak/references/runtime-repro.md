@@ -2,9 +2,9 @@
 
 ## Phase 2 — Investigation (runtime)
 
-Run it when Phase 1, `memory-leak`'s static pairing, finds an introduced primitive it cannot pair, when the claim is about
+Run it when Phase 1, the static pairing in [static-review.md](static-review.md), finds an introduced primitive it cannot pair, when the claim is about
 *magnitude* ("retained heap grows across N cycles"), or when a no-leak verdict is to be
-demonstrated rather than asserted. **Read [references/heap-investigation.md](references/heap-investigation.md)
+demonstrated rather than asserted. **Read [heap-investigation.md](heap-investigation.md)
 before running any of it.** It carries the escalation order, the capture steps and the trust
 gate. In brief:
 
@@ -71,5 +71,5 @@ it, go straight to Phase 2, and let the intervention test carry the causal claim
 the operation under test, the assignment, and not a proxy for it such as the read: an arm that
 only reads would have cleared the hook. extension#44352 (the Firefox
 detached-window leak) is the Phase-2 counterpart to extension#40684 (the patch-store substream
-extraction, worked in `memory-leak`): the read settles the absence of a leak there, and runtime measurement has to carry
+extraction, worked in [static-review.md](static-review.md)): the read settles the absence of a leak there, and runtime measurement has to carry
 the presence of one here.
