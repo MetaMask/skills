@@ -1,6 +1,6 @@
 # Phase 2 — runtime investigation
 
-Reach for this when Phase 1 (static pairing) leaves an introduced primitive it cannot pair,
+Reach for this when Phase 1 (`memory-leak`'s static pairing) leaves an introduced primitive it cannot pair,
 when the claim is explicitly about magnitude ("retained heap grows across N cycles",
 "detached nodes accumulate"), or when a no-leak verdict is to be demonstrated. A snapshot confirms a *suspected* leak and shows its size and retainer chain — but a
 non-leak is also worth demonstrating: a flat retained-heap curve across N cycles is positive

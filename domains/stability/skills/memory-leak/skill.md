@@ -1,13 +1,12 @@
 ---
 name: memory-leak
 description: >
-  Find and investigate memory leaks and retention in JavaScript/TypeScript: statically from a
-  diff, by pairing every retention primitive the change introduces with its release site, then at
-  runtime, with heap snapshots over N cycles, the retainer graph and a falsifying lifecycle test,
-  where a primitive cannot be paired statically. Use on any change that adds an event listener,
-  timer, subscription, pending-request registry, module singleton or growing collection, whatever
-  the task is about, and not only when a leak is suspected. Also on /mms-memory-leak, or when
-  asked to check cleanup or read a heap snapshot.
+  Find memory leaks and retention in JavaScript/TypeScript statically from a diff, by pairing
+  every retention primitive the change introduces with its release site. Use on any change that
+  adds an event listener, timer, subscription, pending-request registry, module singleton or
+  growing collection, whatever the task is about, and not only when a leak is suspected. A
+  primitive it cannot pair goes to `memory-leak-repro`. Also on /mms-memory-leak, or when asked
+  to check cleanup.
 maturity: experimental
 ---
 
@@ -81,6 +80,12 @@ extension#40684 the two new stream listeners each had a `removeListener` on
 three pre-existing un-torn-down listeners were surfaced and left uncharged, matching how the
 reviewers treated them.)
 
+## Phase 2 — Investigation (runtime)
+
+Run it when Phase 1 finds an introduced primitive it cannot pair, when the claim is about
+*magnitude* ("retained heap grows across N cycles"), or when a no-leak verdict is to be
+demonstrated rather than asserted: load `memory-leak-repro`.
+
 ## Output
 
 Report the verdict scoped to the change, with each primitive shown paired or not:
@@ -94,7 +99,7 @@ NEW (introduced here):
 PRE-EXISTING (surfaced, not charged):
   --   <acquire L..>  → no release (pre-existing)
 Examined: <N> of <M> NEW acquires
-Verdict: no retention path introduced   |   OPEN candidate warrants a snapshot (Phase 2)   |   <k> NEW acquires not examined, not clean
+Verdict: no retention path introduced   |   OPEN candidate warrants a snapshot (Phase 2, `memory-leak-repro`)   |   <k> NEW acquires not examined, not clean
 ```
 
 Every site cites a permalink pinned to a commit sha, so a reader can open the line. Present
@@ -118,7 +123,7 @@ inside `onStreamClosed`, and `.delete` at
 against the `.set` at
 [`#L107`](https://github.com/MetaMask/metamask-extension/blob/e03c9e93b2bcc3b292ded81cc8953747759ce189/ui/store/patch-store-substream-connection.ts#L107).
 **Verdict: no leak introduced.** The read settled it without a snapshot.
-[`scripts/heap-over-cycles.example.ts`](scripts/heap-over-cycles.example.ts) is the two-arm driver
+`memory-leak-repro`'s `scripts/heap-over-cycles.example.ts` is the two-arm driver
 for demonstrating the non-leak at runtime, the head code beside a control that withholds
 responses. The teardown at
 [`#L6886`](https://github.com/MetaMask/metamask-extension/blob/e03c9e93b2bcc3b292ded81cc8953747759ce189/app/scripts/metamask-controller.js#L6886)

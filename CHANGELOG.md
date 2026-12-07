@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Add the `stability` domain with the `memory-leak` and `race-condition-repro` skills. `memory-leak` pairs each listener, timer or subscription a change adds against the code that releases it, and escalates to heap snapshots beside a positive control only where a pair cannot be found. `race-condition-repro` forces the interleaving and makes the proof obligation that the interleaving happened. ([#323](https://github.com/MetaMask/skills/pull/323))
+- Add the `memory-leak-repro` skill to the `stability` domain. It proves or refutes a suspected leak at runtime with a falsifying lifecycle test, heap snapshots over N cycles beside a positive control and the retainer graph, and takes the primitives `memory-leak` cannot pair. ([#323](https://github.com/MetaMask/skills/pull/323))
+- Add the `stability` domain with the `memory-leak` and `race-condition-repro` skills. `memory-leak` pairs each listener, timer or subscription a change adds against the code that releases it, and hands any primitive it cannot pair to `memory-leak-repro`. `race-condition-repro` forces the interleaving and makes the proof obligation that the interleaving happened. ([#323](https://github.com/MetaMask/skills/pull/323))
 
 ### Changed
 

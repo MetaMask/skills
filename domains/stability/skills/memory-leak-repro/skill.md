@@ -1,13 +1,11 @@
 ---
 name: memory-leak-repro
 description: >
-  Find and investigate memory leaks and retention in JavaScript/TypeScript: statically from a
-  diff, by pairing every retention primitive the change introduces with its release site, then at
-  runtime, with heap snapshots over N cycles, the retainer graph and a falsifying lifecycle test,
-  where a primitive cannot be paired statically. Use on any change that adds an event listener,
-  timer, subscription, pending-request registry, module singleton or growing collection, whatever
-  the task is about, and not only when a leak is suspected. Also on /mms-memory-leak, or when
-  asked to check cleanup or read a heap snapshot.
+  Prove or refute a memory leak at runtime in JavaScript/TypeScript, with a falsifying lifecycle
+  test, heap snapshots over N cycles beside a positive control, and the retainer graph. Use for a
+  suspected or reported leak, a claim that retained heap grows, a no-leak verdict to demonstrate
+  rather than assert, or a retention primitive `memory-leak` could not pair with its release.
+  Also on /mms-memory-leak-repro, or when asked to read a heap snapshot.
 maturity: experimental
 ---
 
@@ -15,7 +13,7 @@ maturity: experimental
 
 ## Phase 2 — Investigation (runtime)
 
-Run it when Phase 1 finds an introduced primitive it cannot pair, when the claim is about
+Run it when Phase 1, `memory-leak`'s static pairing, finds an introduced primitive it cannot pair, when the claim is about
 *magnitude* ("retained heap grows across N cycles"), or when a no-leak verdict is to be
 demonstrated rather than asserted. **Read [references/heap-investigation.md](references/heap-investigation.md)
 before running any of it.** It carries the escalation order, the capture steps and the trust
@@ -84,5 +82,5 @@ it, go straight to Phase 2, and let the intervention test carry the causal claim
 the operation under test, the assignment, and not a proxy for it such as the read: an arm that
 only reads would have cleared the hook. extension#44352 (the Firefox
 detached-window leak) is the Phase-2 counterpart to extension#40684 (the patch-store substream
-extraction): the read settles the absence of a leak there, and runtime measurement has to carry
+extraction, worked in `memory-leak`): the read settles the absence of a leak there, and runtime measurement has to carry
 the presence of one here.
