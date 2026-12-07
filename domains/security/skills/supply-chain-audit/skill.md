@@ -34,7 +34,7 @@ different question and is blind to the others, so a single green check is never 
 | install-time code execution? | `allowScripts` in `package.json` (`@lavamoat/allow-scripts`) | a newly-`true` entry is a finding in its own right |
 | **is dependency source modified in-repo?** | **`.yarn/patches/*.patch`** | read the diff — see below |
 | **is a version being forced?** | **`resolutions`** in `package.json` | inside the advisory's affected range? stubbed out? |
-| **are findings being suppressed?** | **`npmAuditIgnoreAdvisories`** in `.yarnrc.yml` | every entry needs a reason and a re-check date |
+| **are findings being suppressed?** | **`npmAuditIgnoreAdvisories`** in `.yarnrc.yml` | every entry needs a reason and the condition that retires it |
 | **does untrusted code run in CI?** | **`uses:` pinning** in `.github/workflows` | third-party actions pinned to a full SHA, not a mutable tag |
 | **does untrusted code run at install?** | **`.yarn/plugins/*.cjs`** + their `spec:` URLs | committed bundle reviewed; spec pinned, not `main` |
 
@@ -110,7 +110,17 @@ The figures below are examples, measured on `metamask-extension` at
   advisory and the reason. Three of the 11 also name the condition that retires them (two on a
   React Router upgrade, one on a patched `picomatch`, with a tracking issue); the other eight
   name no condition, and none of the 17 names an owner. An ignore list nobody revisits converts
-  a finding into silence.
+  a finding into silence. **For an advisory no release in the repo's major line fixes, check two
+  things together**: either a code mitigation that keeps the vulnerable path unreachable, with
+  tests that fail when it is reverted, or a stated reason the path is already unreachable; and
+  one ignore entry per advisory whose comment names a checkable retiring condition, a version or
+  a release rather than a promise to follow up.
+  [metamask-extension#48455 (block React Router ReDoS from repeated slashes in links)](https://github.com/MetaMask/metamask-extension/pull/48455)
+  is the shape. React Router 6 has no fix for the slash-run ReDoS or the tab-character open
+  redirect. For the ReDoS, the UI collapses slash runs before the router reads the hash path and
+  refuses content links whose path contains `//`; the redirect is reachable only from route
+  loaders and actions, which the extension does not define. Both entries end `Remove this entry
+  when React Router is upgraded to 7.18.3 or later` with a tracking issue.
 
 - **CI action pinning — all 8 third-party actions are SHA-pinned.** The MetaMask org's Actions
   policy blocks unpinned or non-allowlisted third-party actions at workflow dispatch, and allows
