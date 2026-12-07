@@ -36,7 +36,7 @@ Each entry is an approach that looked right, what it did, and what replaced it. 
 **Levers that do not land in the timed interval.** A known-answer check is only as good as where the delay lands.
 - The detector's `inject_head_ms` busy-waits once when the UI entry script loads. It moves startup metrics and leaves every click-to-screen step untouched.
 - A network delay on a response the step does not wait on moves nothing: a 73 ms delay on historical prices moved the asset chart step by +2.0 ms, because the step no longer waits on that request.
-- A response the UI renders in steps does not scale: a 72 ms search delay moved the token search step by +2.0 ms, and 150 ms moved it by +203.5 ms. No delay planted the target size.
+- A response the UI renders in steps does not scale: a 72 ms search delay moved the token search step by +2.0 ms, and 150 ms moved it by +203.5 ms. No delay injected the target size.
 
 Confirm the metric moves by the injected amount on one smoke run before counting any recall run.
 
