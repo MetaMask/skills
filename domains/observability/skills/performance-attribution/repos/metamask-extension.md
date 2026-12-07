@@ -15,7 +15,7 @@ Primary source is Sentry **Trace Explorer** (not Dashboard 219877): <https://met
 
 | Transaction | What it measures |
 |---|---|
-| `UI Startup` | Extension click → interactive UI. Service-worker boot is a separate trace, rooted under `/service-worker.js`, so background startup work is not in it |
+| `UI Startup` | Extension click → interactive UI. Background startup work is not in it: the service worker's pageload is its own trace, and boot operations and other background work with no caller start traces of their own |
 | `/home.html` | Home page render |
 | `Asset Details` | Token/NFT detail view render |
 | `/notification.html` | dApp confirmation popup (approvals/signatures) — high-frequency for power users, compounds with usage |
