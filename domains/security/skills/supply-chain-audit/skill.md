@@ -70,8 +70,25 @@ The figures below are examples, measured on `metamask-extension` at
   applied at install, living in your repo. The package can be clean at every scanner and still
   execute your patch. **Read every patch diff on change**, the same way you'd read a diff to
   `app/`. A patch that grows beyond its stated purpose, or touches a file unrelated to the bug it
-  works around, is the finding. Record why each patch exists and what removes it (upstream fix,
-  version bump). An unattributed patch is technical debt with a security surface.
+  works around, is the finding. **Each patch names its removal trigger where a reviewer can
+  check it**: in the patched source, or in its entry's `description` in
+  `.vscode/package.json-schema.json`, which is where `metamask-extension` documents
+  `resolutions` and patches. The trigger names the upstream release, version or PR that retires
+  the patch. The three tar 8 patches from #48464 carry `TAR8-WORKAROUND (n/3)` comments that
+  retire them when `@metamask/foundryup` and `node-gyp` release tar 8 support and say how to
+  remove them. An unattributed patch is technical debt with a security surface.
+
+  **A patch or narrow bump that takes a newer upstream fix is diffed against the upstream
+  change it claims to carry**: the patch against the upstream commit or PR, a bump against the
+  diff between the two release tags, since a release carries every commit since the last one.
+  The `@lavamoat/webpack` 3.0.2 patch from
+  [metamask-extension#48501 (stabilize generated LavaMoat Webpack policy notes)](https://github.com/MetaMask/metamask-extension/pull/48501)
+  adds the one `policyGenerator.js` line that
+  [LavaMoat/LavaMoat#2172 (make generated policy notes deterministic)](https://github.com/LavaMoat/LavaMoat/pull/2172)
+  adds, and that PR was still unmerged on 2026-12-07. The 3.0.1 to 3.0.2 bump in
+  [metamask-extension#48438 (bump `@lavamoat/webpack` for indexed module resource lookups)](https://github.com/MetaMask/metamask-extension/pull/48438),
+  taken for one lookup fix, also carried `fix(webpack): handle moduleID/path duplication
+  scenarios at build time`, the new build failure that PR lists under Breaking changes.
 
 - **`resolutions` — 181 entries.** Forcing a version across the tree. **Judge a pin against the
   advisory's affected range, not only its fixed version.** A pin below the first patched version
@@ -177,7 +194,8 @@ Supply-chain assessment — <package> <old> -> <new>   (<direct|transitive|resol
   advisories         <id> → fixed in <v> | accepted: <reason> | none
   Socket             <alert> → <disposition + reason>        | no alerts
   install scripts    <allowScripts change> | unchanged
-  patches            <.yarn/patches touched> → diff read: <purpose, scope ok?> | unchanged
+  patches            <.yarn/patches touched> → diff read: <purpose, scope ok?>, removal trigger: <release> | unchanged
+  upstream fix       <patch or bump> → diffed against <upstream commit, PR or tag range>: <matches | also carries …> | none
   resolutions        <forced/stubbed entries touched> | unchanged
   audit ignores      <npmAuditIgnoreAdvisories added> → reason + retire-when | unchanged
   ci actions         <third-party uses: added> → SHA-pinned? | unchanged
