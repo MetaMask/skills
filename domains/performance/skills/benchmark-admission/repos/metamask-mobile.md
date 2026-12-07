@@ -18,11 +18,11 @@ Four checks raise performance alerts on mobile, and none compares paired builds 
 
 On a PR run, the app-profiling diff also comments on the PR, highlighting anything more than 15% over the last green `main` baseline (`RELATIVE_WARN_THRESHOLD` in `diff-app-profiling.mjs`). Reassure render tests (`*.perf-test.tsx`, `docs/readme/reassure.md`) compare against a local baseline and do not run in CI.
 
-## Dispatching admission runs
+## Dispatching performance runs
 
 - `run-performance-e2e-manual.yml` is the only workflow that dispatches the performance E2E suite. It runs against the ref it is dispatched from, with `build_variant` (`e2e`, `exp`, `rc`, `dev`) and `performance_tags` to narrow the suite. The same workflow runs the `e2e` build of `main` every 6 hours, Monday to Saturday (`cron: '0 */6 * * 1-6'`).
 - On a PR the suite runs only with the `run-performance-tests` label or an area label such as `run-performance-perps-tests`. It never runs on push.
-- CI runs Android only, on one Google Pixel 8 Pro (Android 14) on TestMu HyperExecute (`tests/performance/device-matrix.json`, the `testmu-android*` projects in `tests/playwright.testmu.config.ts`). iOS series have no CI runs to admit.
+- CI runs Android only, on one Google Pixel 8 Pro (Android 14) on TestMu HyperExecute (`tests/performance/device-matrix.json`, the `testmu-android*` projects in `tests/playwright.testmu.config.ts`). iOS has no CI runs.
 - The inputs `testmu_app_url_android_onboarding` and `testmu_app_url_android_imported_wallet` take the uploaded app's `lt://` URL and skip the build. Without them, each dispatch can measure a different build.
 - No workflow input injects a delay.
 
