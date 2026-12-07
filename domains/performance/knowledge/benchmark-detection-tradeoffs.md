@@ -14,7 +14,7 @@ description: >
 
 Each section states a choice, the alternative it rejected, and why, first as the statistical quantity and then as the engineering consequence. Every number has its source beside it. What was tried and failed is in `knowledge/benchmark-admission-failures.md`. The procedure that applies all of this is the `benchmark-admission` skill.
 
-Terms follow the Benchmark Admission Gate ADR ([`MetaMask/decisions#314`](https://github.com/MetaMask/decisions/pull/314), open, status **Proposed** and decision outcome undecided as of 2026-12-01). Treat its stage bars as a proposal, not a ratified standard.
+Terms follow the Benchmark Admission Gate ADR ([`MetaMask/decisions#314`](https://github.com/MetaMask/decisions/pull/314)). Its stage bars are a proposal until the ADR states a decision outcome.
 
 | Term | Meaning |
 |---|---|
@@ -27,7 +27,7 @@ Terms follow the Benchmark Admission Gate ADR ([`MetaMask/decisions#314`](https:
 
 ## Recall before precision, because detection is post-merge
 
-The decision of the extension's performance quality-gate effort, recorded 2026-11-25 when it dropped per-PR blocking. It is that effort's policy, not the admission gate ADR's, whose deciders have not ruled:
+The decision of the extension's performance quality-gate effort to drop per-PR blocking. It is that effort's policy, not the admission gate ADR's:
 
 > Run benchmarks per-commit on main. Prioritize recall (better sensitivity, less false negatives) over precision (better stability, less false positives) and CI time. Very different tradeoff compared to blocking per-PR, which means stricter requirements for precision (→ admission gate) and CI time. Noisiness/flakiness is under control for gateable flows. Verified over thousands of runs. Complement with batched, scheduled runs for even more sensitive detection at higher CI time budget.
 
@@ -57,14 +57,14 @@ The detector's floors are absolute, in ms: Chrome `load` 13.5, Chrome `uiStartup
 
 ## A floor from A/A noise, with a bound and a confirmation batch
 
-- **Statistics:** a shift pings only when it reaches the floor, its one-sided 95% bound excludes zero, and a second independent batch agrees in direction. The live floors are fixed ms constants that equal 1.5% (Chrome) and 2% (Firefox) of the calibration medians 902, 1073, 1744 and 2075 ms. Against the standard deviation of one batch's mean shift on 100 A/A runs (4.8, 5.2, 15.6 and 22.6 ms, 2026-11-20) they are 2.8, 3.1, 2.2 and 1.8 SD. For a new series the README sets its own floor at about 2 to 3 SD from its own A/A runs, so a new series and the incumbents are not set by the same rule. A loud tier sits at 5% of the base median.
+- **Statistics:** a shift pings only when it reaches the floor, its one-sided 95% bound excludes zero, and a second independent batch agrees in direction. The live floors are fixed ms constants that equal 1.5% (Chrome) and 2% (Firefox) of the calibration medians 902, 1073, 1744 and 2075 ms. Against the standard deviation of one batch's mean shift on 100 A/A runs (4.8, 5.2, 15.6 and 22.6 ms) they are 2.8, 3.1, 2.2 and 1.8 SD. For a new series the README sets its own floor at about 2 to 3 SD from its own A/A runs, so a new series and the incumbents are not set by the same rule. A loud tier sits at 5% of the base median.
 - **In-sample:** the floors were set from the same 100 A/A runs that then showed 0 pings. The out-of-sample checks are 30 separately built no-op pairs (0 pings) and the 1-in-10 canaries since.
 - **Engineering:** a commit has up to eight first-stage tests (2 browsers, 2 metrics, 2 directions), so the per-test 95% bound alone would ping often. Without the confirmation batch, 5 of those 100 A/A runs would have pinged, all on Firefox. With it, none did (upper bound 2.95%). The second batch runs on about 9% of real commits and roughly doubles their cost: 82.9 job-minutes for one batch, 166.7 for both.
 - **The detector's rule is not the ADR's blocking rule.** The admission gate ADR blocks when the lower bound exceeds δ_block. The detector pings when the shift reaches the floor and the bound excludes zero. Passing one rule's bar says nothing about the other's.
 
 ## Throttled CPU runs, with their own floors
 
-A daily run of the startup presets at 2× CPU throttling (MetaMask/metamask-extension#48156, open as of 2026-12-01).
+A daily run of the startup presets at 2× CPU throttling.
 
 - **Statistics:** throttling scales CPU-bound work and leaves network and fixed waits alone, so it raises the share of the interval a code change can move.
 - **Engineering:** a blocking task that a fast runner finishes in under 50 ms is invisible to blocking-time metrics, and at 2× it can cross. Throttled medians are about twice the unthrottled ones, so a floor taken as a percentage of the median would double. Floors for a throttled series come from throttled A/A runs, in ms, never from scaling the unthrottled floor.
@@ -74,7 +74,7 @@ A daily run of the startup presets at 2× CPU throttling (MetaMask/metamask-exte
 
 - **Statistics:** more iterations per comparison lower the minimum detectable effect (MDE), and a comparison across many commits accumulates shifts each too small to see alone.
 - **Engineering:** per-commit runs cannot see a drift made of many commits each under the floor. A scheduled comparison against a pinned reference build can, at the cost of attribution: a ping names a range, and finding the commit takes about five bisection steps of paired runs over 17 to 32 commits.
-- **Drift is reported, not blocked.** No single change carries it. The first drift run (Actions run 46011127053) found `main` faster than its reference: Chrome `uiStartup` −170 ms.
+- **Drift is reported, not blocked.** No single change carries it. The first drift run ([Actions run 46011127053](https://github.com/MetaMask/metamask-extension/actions/runs/46011127053)) found `main` faster than its reference: Chrome `uiStartup` −170 ms.
 - **Calibration costs no new runs.** One in ten identical-build commits already runs as an A/A canary (README on `main`), so a weekly summary of canary pings measures the live false positive rate. Pairing cancels a runner's level shift. It does not cancel a change in its variance, which absolute floors are sensitive to, so the summary is kept.
 
 ## Source-built pairs when the change is in the build

@@ -7,7 +7,7 @@ parent: benchmark-admission
 
 ## The detectors
 
-As of 2026-12-02, four checks raise performance alerts on mobile, and none compares paired builds of two commits:
+Four checks raise performance alerts on mobile, and none compares paired builds of two commits:
 
 | Check | What it compares | Where |
 |---|---|---|
@@ -45,7 +45,7 @@ For the `e2e` variant, a branch whose `git diff origin/main` touches only `tests
 
 - The harness timers (`TimerHelper`, `TimerStore`) take `Date.now()` in the Playwright process, so each interval includes Appium round trips to the cloud device. They fail step 2's check that the clock runs in the app, not the test runner, as the extension's `<step>Legacy` keys do.
 - For the in-app time-to-content (TTC) timers, the clock runs in the app, not the test runner: start and end both come from the app, which exposes the duration to Appium as an accessibility label `ttc:<screen_id>:<durationMs>:<generation>`, read by `tests/performance/utils/readScreenTtc.ts` (MetaMask/metamask-mobile#36111, expose in-app onboarding TTC to Appium). Their start is screen mount, not the user action, so a recall delay must land between mount and content ready.
-- As of 2026-12-02 the TTC timers cover onboarding screens only and are left out of scenario totals. They default to a 15,000 ms placeholder threshold on both platforms (`ONBOARDING_APP_TTC_THRESHOLD`, "Generous until TestMu TTC baselines exist"). `onboarding_landing` overrides Android to 1,200 ms in `cold-start-to-onboarding.spec.ts`, against a recorded Pixel 8 Pro maximum of 384 ms, so with the 15% margin that gate fires only once the step slows by about 1 s.
+- The TTC timers cover onboarding screens only and are left out of scenario totals. They default to a 15,000 ms placeholder threshold on both platforms (`ONBOARDING_APP_TTC_THRESHOLD`, "Generous until TestMu TTC baselines exist"). `onboarding_landing` overrides Android to 1,200 ms in `cold-start-to-onboarding.spec.ts`, against a recorded Pixel 8 Pro maximum of 384 ms, so with the 15% margin that gate fires only once the step slows by about 1 s.
 
 ## Records
 
