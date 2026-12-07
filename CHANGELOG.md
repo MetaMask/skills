@@ -11,11 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- feat(mobile-testing): add reuse and duplicated-code check ([#341](https://github.com/MetaMask/skills/pull/341))
-- feat: Adds `agentic` domain - `/agent-run-cost` skill ([#91](https://github.com/MetaMask/skills/pull/91))
-- feat(recipe-cook): Terminal support (overlays, detection, dev template) ([#307](https://github.com/MetaMask/skills/pull/307))
-- feat(perps-review-pr): one generated checklist per review round ([#305](https://github.com/MetaMask/skills/pull/305))
-- feat(perps-review-pr): let any team generate its own review and clarify the checklist rows ([#299](https://github.com/MetaMask/skills/pull/299))
+- Add a reuse and duplicated-code check to `mobile-testing`. ([#341](https://github.com/MetaMask/skills/pull/341))
+- Add the `agentic` domain with the `/agent-run-cost` skill. ([#91](https://github.com/MetaMask/skills/pull/91))
+- Add Terminal support to `recipe-cook`: overlays, detection and a dev template. ([#307](https://github.com/MetaMask/skills/pull/307))
+- Generate one `perps-review-pr` checklist per review round. ([#305](https://github.com/MetaMask/skills/pull/305))
+- Let any team generate its own `perps-review-pr` review, and clarify the checklist rows. ([#299](https://github.com/MetaMask/skills/pull/299))
 
 ### Changed
 
@@ -35,11 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- fix(cli): write Cursor rules as .mdc, the only extension Cursor reads ([#133](https://github.com/MetaMask/skills/pull/133))
-- fix(recipe-cook): clarify proof claims, controlled-input readback, and domain review steps ([#313](https://github.com/MetaMask/skills/pull/313))
-- fix(recipe-cook): align fix-bug wording with what the gates enforce ([#312](https://github.com/MetaMask/skills/pull/312))
-- fix(perps-review-pr): drop the hosted child checklist wording ([#306](https://github.com/MetaMask/skills/pull/306))
-- fix(perps-review-pr): name installed testing skills and treat a missing checkout as NOT_CHECKED ([#304](https://github.com/MetaMask/skills/pull/304))
+- Write Cursor rules as `.mdc` files, the only extension Cursor reads. ([#133](https://github.com/MetaMask/skills/pull/133))
+- Clarify `recipe-cook` proof claims, controlled-input readback and domain review steps. ([#313](https://github.com/MetaMask/skills/pull/313))
+- Align `recipe-cook` fix-bug wording with what the gates enforce. ([#312](https://github.com/MetaMask/skills/pull/312))
+- Drop the hosted child checklist wording from `perps-review-pr`. ([#306](https://github.com/MetaMask/skills/pull/306))
+- Name installed testing skills in `perps-review-pr` and treat a missing checkout as `NOT_CHECKED`. ([#304](https://github.com/MetaMask/skills/pull/304))
 - Keep Recipe Cook's final PR proof on the clean commit proposed for publication, and preserve the selected attempt's screenshot paths when Pretty PR packages evidence. Recipe Cook now uses the task-bound Harness for compact tool discovery, verifying the adapter and checkout at setup and looking up only the recipe or action needed, and answers a dev or fix-bug debrief requested in chat with the instruction or tool output that would have saved the most time. ([#311](https://github.com/MetaMask/skills/pull/311))
 
 ## [0.5.0]
