@@ -14,6 +14,9 @@ parent: instrumentation
 | Event enum | `shared/constants/metametrics.ts` → `MetaMetricsEventName` |
 | Sentry setup + sample rate | `app/scripts/lib/setupSentry.js` → `getTracesSampleRate()` |
 | Sentry `user.id` (set to the MetaMetrics `analyticsId`) | `app/scripts/lib/sentry-metametrics.ts` → `metaMetricsIntegration()` |
+| Expected-error Segment tracking | `AnalyticsController.trackErrorAsAnalytics(errorName, { source })`, called from the background (see `setOnSetFailed` wiring in `app/scripts/background.ts`) |
+| Expected-error markers and classifiers | `shared/constants/errors.ts` (`FILE_ERROR_NO_SPACE`, `StorageWriteErrorType`, `isFileErrorNoSpaceError`, `getStorageWriteErrorType`) |
+| Sentry skip for expected errors (example) | `shared/lib/stores/persistence-manager.ts` skips `#captureWriteFailure` for no-space errors but still calls `onSetFailed` |
 | Segment tracking plan | `Consensys/segment-schema` → `tracking-plans/metamask-extension.yaml`, which lists event libraries. Event definitions live in `libraries/events/<library>/` |
 
 ## Cross-Process Context (UI → Background)
