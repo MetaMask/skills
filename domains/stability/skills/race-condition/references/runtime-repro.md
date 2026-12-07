@@ -104,7 +104,8 @@ Report the mutation pair (head green / reverted red) as the evidence that the ha
   When the claim is a value or a behavior and the base/head arms are the whole story, a plain
   falsifying test is enough.
 - **Not flake diagnosis.** A test that fails intermittently is a different problem from a
-  guarantee that needs proving. Determinism here is the *method*, not the goal.
+  guarantee that needs proving. Determinism here is the *method*, not the goal. A flaky test
+  that may be a race is diagnosed with [investigation.md](investigation.md).
 - **Not performance under load.** Throughput and contention are timing questions; this is about
   ordering correctness at a specific interleaving.
 
