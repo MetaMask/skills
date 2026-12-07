@@ -1,18 +1,4 @@
----
-name: race-condition-repro
-description: >
-  Prove an ordering guarantee under concurrency: when B arrives during A's pending window, A is
-  canceled, completes first, or the two commit in a defined order. Builds a deterministic
-  interleaving harness (fake timers advanced into the pending window, concurrent launch, microtask
-  stepping) and shows the interleaving occurred, since operations run in sequence produce a
-  vacuous green. Use on any change that adds or alters a retry, cancellation, supersession,
-  debounce or throttle, lock, queue or async state machine, whatever the task is about, and not
-  only when a race is reported. Also on /mms-race-condition-repro, or when asked whether a
-  concurrency test exercises the race.
-maturity: experimental
----
-
-# /race-condition-repro
+# Runtime proof
 
 A race is nondeterministic in the wild, so you cannot validate "the stale retry was canceled" by
 running the code and hoping the interleaving occurs. The evidence has to **make the race
