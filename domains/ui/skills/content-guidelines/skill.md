@@ -10,9 +10,9 @@ description: >-
   the same standards in stories, constants, and README examples.
   Also use when changing an existing user-facing string, including a
   one-word typo or spelling fix in `en.json` or `messages.json`.
-  Before writing, suggesting, or reviewing any MetaMask user-facing
-  copy, however small, read this skill and the matching repo overlay
-  (Workflow step 4). Do not recommend copy from memory.
+  Also use before writing, suggesting, or reviewing any MetaMask
+  user-facing copy, however small, including copy suggested in chat
+  or in a PR review.
 maturity: stable
 base: true
 ---
