@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Add a Resolving Review Threads section to `pr-workflow/pr-guidelines`, stating that an agent resolves a thread or minimizes a comment only when the human who raised it asks, which threads to leave open, and not to re-post on an unresolved thread that has not been updated. The section ships in a new core repo overlay as well as the Extension overlay. A skill with a `repos/` directory and no overlay for the target repo is skipped, so `MetaMask/core` installed no part of this skill. The remaining sections stay Extension- and Mobile-specific, and the skill description says so for `MetaMask/core`. ([#340](https://github.com/MetaMask/skills/pull/340))
-
 ## [0.6.0]
 
 ### Added
