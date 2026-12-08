@@ -42,8 +42,7 @@ conditions)](https://github.com/MetaMask/core/pull/7989) were three stacked race
 
 ## 5. Treat a flaky end-to-end test as a candidate race
 
-Of the 34 fixes these steps come from, three first surfaced as flaky end-to-end tests, and two of
-those started from a wrong hypothesis:
+Two flaky end-to-end tests started from a wrong hypothesis:
 
 - [Issue 28434](https://github.com/MetaMask/metamask-extension/issues/28434) (Blockaid malicious
   ERC20 transfer test): the first guess was that the test needed a USDC balance. The cause was a

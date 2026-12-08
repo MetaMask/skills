@@ -64,8 +64,7 @@ Every site is a permalink pinned to a commit sha.
 Hand [runtime-repro.md](runtime-repro.md) any assumption that depends on runtime semantics (a
 microtask against a timer, what an `AbortController` cancels), any overlap the code cannot rule
 out, and any ordering guarantee a fix must prove. A fix's own test is not
-that proof: of 34 merged race fixes read, 14 added or changed no race test, and 6 added one that
-passes without ordering the race.
+that proof: a fix can add no race test, or add one that passes without ordering the race.
 
 A sort-order finding, or a side effect called in the wrong order, needs no forced interleaving.
 Its test asserts the order of the two calls: the test in extension#41784 (metametrics setting
