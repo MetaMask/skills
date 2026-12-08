@@ -148,7 +148,7 @@ tools/
 | `assets`       | MM product eng    | Assets domain skills |
 | `general`      | All agents        | `codex`, `gemini` CLI usage guides           |
 | `observability` | MM product eng   | Sentry/Grafana telemetry: instrumentation, queries, quota, local Spotlight |
-| `performance`  | MM product eng    | React rendering, hooks, state perf          |
+| `performance`  | MM product eng    | React rendering, hooks, state perf, benchmark design and admission |
 | `perps`        | MM product eng    | Perps feature dev + review                  |
 | `pr-workflow`  | MM product eng    | PR title, description, changelog            |
 | `swaps`        | MM product eng    | EVM and non-EVM network integration         |
