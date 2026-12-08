@@ -14,7 +14,8 @@ Reference: [MetaMask Coding Guidelines](https://github.com/MetaMask/metamask-ext
 
 - **ALWAYS write new components and utilities in TypeScript**
 - Enforce proper typing (avoid `any` unless absolutely necessary)
-- Refactor existing JavaScript to TypeScript when time allows
+- Convert each JavaScript file a change touches to TypeScript in that change, test files first. Leave a file in JavaScript only where converting would change runtime behavior or an exported API, and say why in the PR
+  - Rename with `git mv` so history follows. Remove the old path from `development/ts-migration-dashboard/files-to-convert.json`, and rename the file's key in `test/jest/console-baseline-unit.json` or `console-baseline-integration.json` if it has one, since the baseline is keyed by test file path
 - If replacing a component, use TypeScript
 
 Reference: [MetaMask TypeScript Guidelines](https://github.com/MetaMask/contributor-docs/blob/main/docs/typescript.md)
@@ -739,6 +740,7 @@ Before submitting a PR, ensure:
 ### TypeScript
 
 - [ ] New code is written in TypeScript
+- [ ] JavaScript files the change touches, tests included, are converted to TypeScript, or the PR says why one is not
 - [ ] Types are explicitly defined (no implicit any)
 - [ ] Interfaces/types are properly documented
 
