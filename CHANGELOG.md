@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Add the `security` domain with the `supply-chain-audit` and `lavamoat-policy` skills. Neither renders an accept or reject verdict. ([#330](https://github.com/MetaMask/skills/pull/330))
-- `supply-chain-audit` covers the fronts no upstream scanner sees, because Socket and `yarn npm audit` examine a dependency as published and never what the repository taking it does to it afterwards: yarn patches, `resolutions`, suppressed advisories, CI actions riding mutable tags, and yarn plugins that execute at install. ([#330](https://github.com/MetaMask/skills/pull/330))
-- `lavamoat-policy` reads where each grant is actually executed and how much of the API it hands over, at the installed version, and proposes the removal test for the policy owners to run. ([#330](https://github.com/MetaMask/skills/pull/330))
-
 ### Changed
 
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
