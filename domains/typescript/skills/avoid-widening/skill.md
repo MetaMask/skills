@@ -84,7 +84,6 @@ const markEager = <Component, const Reason extends string = string>(
 
 - A `const` type parameter (TypeScript 5.0 and later) infers an argument as if it were written `as const`, so callers keep their literals without writing `as const` themselves.
 - The `= string` default keeps the type usable where no literal is known, such as a constraint like `Record<string, Branded>`.
-- Checked with TypeScript 5.9.3 under `--strict`: the result of the `const` version keeps `'Default route'`, including after it is placed in an `as const satisfies` table, and assigning the `string` version's result to `'Default route'` fails with TS2322.
 
 ## Widen on purpose only where inference is unsound, and only at a boundary
 
