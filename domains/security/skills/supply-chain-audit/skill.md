@@ -58,16 +58,12 @@ grep -rhE '^ *-? *uses:' .github \
   | grep -vE '@[0-9a-f]{40}'                # third-party actions not pinned to a SHA
 ```
 
-The figures below are examples, measured on `metamask-extension` at
-[`a08f9fa`](https://github.com/MetaMask/metamask-extension/tree/a08f9fa407250a966c4e1346ad72a4108ab682b5)
-(2026-12-04):
+The figures below are examples from `metamask-extension` at
+[`a08f9fa`](https://github.com/MetaMask/metamask-extension/tree/a08f9fa407250a966c4e1346ad72a4108ab682b5):
 
 - **Yarn patches — 55 files, 46 applied.** The other 9 are files no `package.json` entry
-  references, so they never apply; one is the `dompurify` 3.4.17 patch, left behind when
-  [metamask-extension#48506 (dompurify to 3.5.0)](https://github.com/MetaMask/metamask-extension/pull/48506)
-  made the same change again for 3.5.0. A bump that re-makes a patch for the new version deletes
-  the old file. A patch is arbitrary modification of a dependency's source,
-  applied at install, living in your repo. The package can be clean at every scanner and still
+  references, so they never apply. A bump that re-makes a patch for the new version deletes
+  the old file. The package can be clean at every scanner and still
   execute your patch. **Read every patch diff on change**, the same way you'd read a diff to
   `app/`. A patch that grows beyond its stated purpose, or touches a file unrelated to the bug it
   works around, is the finding. **Each patch names its removal trigger where a reviewer can
