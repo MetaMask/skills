@@ -54,4 +54,4 @@ Confirm the metric moves by the injected amount on one smoke run before counting
 
 **A negative control on byte-identical builds.** A comment-only change usually builds to identical files, so a no-op pair of separately built commits is an A/A comparison across two build runs. It tests the build-and-detect pipeline, not a different property of the rule. Report it as that.
 
-**Floors from a handful of runs.** Seven throttled A/A runs gave a 95% interval on the standard deviation of 0.64 to 2.2 times the estimate. Unthrottled floors came from 100 A/A runs. A floor set from a few runs is provisional, and labeled so.
+**Floors from a handful of runs.** A floor set from a few runs is provisional, and labeled so: seven throttled A/A runs leave a 95% interval on the standard deviation of 0.64 to 2.2 times the estimate.
