@@ -66,19 +66,28 @@ Sentry is for **unexpected** errors only. An **expected** error is a failure the
 
 ### Decision
 
-1. **Is the failure caused by the user's environment or a known external condition, and already handled gracefully (toast, retry, fallback)?** Yes means expected.
-2. **Would an engineer ever act on one occurrence of it?** No means expected.
-3. **Is it a large share of an existing Sentry issue group?** A single dominant cause hiding actionable ones is the usual trigger (for example, about 95% of Chrome persistence write errors were `FILE_ERROR_NO_SPACE`).
-4. Anything else is unexpected and stays in Sentry.
+```mermaid
+flowchart TD
+  start([Error caught]) --> env{"Caused by the user's environment (device, storage, connectivity)?"}
+  env -- Yes --> handled
+  env -- No --> ext{"Caused by a known external condition (third-party outage, rate limit)?"}
+  ext -- No --> sentry["Unexpected: keep it in Sentry"]
+  ext -- Yes --> handled{"Already handled gracefully (toast, retry, fallback)?"}
+  handled -- No --> sentry
+  handled -- Yes --> act{"Would an engineer act on a single occurrence?"}
+  act -- Yes --> sentry
+  act -- No --> expected["Expected: track it with trackErrorAsAnalytics, not Sentry"]
+  expected -.-> payoff["Pays off most when it is a large share of an existing Sentry issue group, with one dominant cause hiding actionable ones (for example, about 95% of Chrome persistence write errors were FILE_ERROR_NO_SPACE)"]
+```
 
 ### Moving an expected error from Sentry to Segment
 
 1. **Classify by a stable marker** (error message substring or error type) and keep the constant and the classifier helper in one shared module, so every call site and the UI use the same check.
 2. **Skip only the Sentry report.** Keep the user-facing behavior (toast, callback, state flag) unchanged.
 3. **Skip the follow-up telemetry too.** If a "recovered" or "retry succeeded" event is sent to Sentry after the failure, suppress it for the expected case as well.
-4. **Track it with `trackErrorAsAnalytics`** from the analytics controller, passing a stable error name and a `source` that identifies the code path. Call it where the controller is available (for example the background wiring), not inside low-level shared libs that have no controller access.
+4. **Track it with the repo's `trackErrorAsAnalytics`** (the repo overlay lists its entry points, payload and volume limits). Pass the caught error, or a stable marker constant, and a `source` unique to this failure case, not one shared by a whole file or package. Call it where analytics is reachable (a controller or a UI analytics hook), not inside low-level shared libs that have no access to it. For a very high-volume error, lower its sampling rate instead of letting it use up the shared per-session budget.
 5. **Keep other failures in Sentry.** Narrow the exclusion to the exact marker, and add tests for both sides: the expected error is not captured and still notifies the UI, and a different error is still captured.
-6. **Verify:** no Sentry event for the expected error, and an `Error Occurred` Segment event with the expected name and `source`.
+6. **Verify:** no Sentry event for the expected error, and the repo's error analytics event (named in the repo overlay, `Error Occurred` in the extension) with the expected `source` and error message.
 
 Reference implementation: metamask-extension#48523 (`FILE_ERROR_NO_SPACE` write failures in `PersistenceManager`).
 
