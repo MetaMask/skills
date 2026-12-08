@@ -66,11 +66,6 @@ those started from a wrong hypothesis:
 From the introducing line to the fix took from about a day, for extension#38405 (useMultiPolling
 effect cleanup) with no issue filed, to about 38 months.
 
-## Limits
+## Service worker races
 
-These steps come from 34 merged race fixes in MetaMask/metamask-extension and MetaMask/core,
-chosen by area and era. That is a purposive sample, not a measure of how often each route
-occurs. It holds no MV3 service-worker lifecycle case. Two fixes linked reports on trackers
-outside these repositories, extension#44483 (don't hold the KeyringController lock during
-hardware wallet reads) and extension#40331 (add `maxWait` to the `sendUpdate` debounce), and
-those reports were not read.
+These steps hold no MV3 service-worker lifecycle case. For a race that involves service worker eviction or restart, also load `extension-lifecycle-decoupling`.
