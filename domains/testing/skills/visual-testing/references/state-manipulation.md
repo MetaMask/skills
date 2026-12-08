@@ -14,12 +14,12 @@ Use `mm cdp` to read and write wallet state mid-session when fixtures and preset
 
 ## CDP Basics
 
-`mm cdp` sends a raw [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/) command against the active page. Use this **only when structured commands cannot express what you need**.
+`mm cdp` sends a raw [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol/) command to the active page, or with `--target sw` to the background service worker. Use this **only when structured commands cannot express what you need**. For console errors and network traffic use `mm logs` and `mm network` ([logs-and-network.md](logs-and-network.md)), not `Network.enable` or a `console.error` hook.
 
 ```bash
 mm cdp Runtime.evaluate '{"expression":"document.title"}'
-mm cdp Network.enable
-mm cdp DOM.getDocument '{"depth":2}' --timeout 60000
+mm cdp Runtime.evaluate '{"expression":"Object.keys(stateHooks)","returnByValue":true}' --target sw
+mm cdp DOM.getDocument '{"depth":2}' --timeout 5000
 ```
 
 | Argument        | Description                                                       |
@@ -27,8 +27,12 @@ mm cdp DOM.getDocument '{"depth":2}' --timeout 60000
 | `<method>`      | CDP method name (e.g., `Runtime.evaluate`, `DOM.getDocument`)     |
 | `[params-json]` | Optional JSON object with method-specific parameters              |
 | `--timeout`     | Per-command timeout in ms. Default: 30000. Min: 1000. Max: 30000  |
+| `--target`      | `page` (default, the active page) or `sw` (the background service worker) |
+| `--fresh`       | Use a one-shot CDP session, detached after the command            |
 
-**Blocked methods** (returns `MM_CDP_BLOCKED`): `Browser.close`, `Target.closeTarget`, `Target.disposeBrowserContext`, `Browser.crashGpuProcess`.
+Each target keeps one persistent CDP session, so a domain you enable stays enabled for later calls.
+
+**Blocked methods** (returns `MM_CDP_BLOCKED`, exit 2): `Browser.close`, `Target.closeTarget`, `Target.disposeBrowserContext`, `Browser.crashGpuProcess`, and, while the session records events, `Network.disable` or `Network.enable` with params (add `--fresh` to send those on their own session).
 
 An expression that throws does not make `mm cdp` fail. The command returns normally, and the error is in `result.exceptionDetails`. Check for it before you read `result.result.value`.
 
@@ -43,7 +47,7 @@ LavaMoat - property "chrome" of globalThis is inaccessible under scuttling mode.
 ```
 
 - LavaMoat scuttles every configurable `window` global that is not on the exception list. The list is `getScuttleGlobalThisExceptions` in `development/webpack/utils/plugins/LavamoatPlugin/index.ts`. Check it before you use a global.
-- Scuttled examples: `chrome`, `setInterval`, `clearInterval`, `requestAnimationFrame`, `MutationObserver`, `IntersectionObserver`, `localStorage`, `queueMicrotask`. `chrome.storage.local` calls fail (operation 4). `setInterval`, `MutationObserver`, `localStorage` and `requestAnimationFrame` errors were seen live on a production build.
+- Scuttled examples: `chrome`, `setInterval`, `clearInterval`, `requestAnimationFrame`, `MutationObserver`, `IntersectionObserver`, `localStorage`, `queueMicrotask`, `matchMedia`. `chrome.storage.local` calls fail (operation 4). `setInterval`, `MutationObserver`, `localStorage`, `requestAnimationFrame` and `matchMedia` errors were seen live on a production build.
 - `typeof` does not show whether a global is scuttled. On a production build, `typeof window.chrome` returned `"object"` on `home.html`, and `chrome.tabs.query` threw on `sidepanel.html` (both seen live). Both pages get the same exception list. A possible cause: `scuttle.js` replaces a global that is writable but not configurable with a `Proxy`. The proxy throws only when you read one of its properties, and `typeof` does not. (Inferred from `lavamoat-core/src/scuttle.js`.) To test a global, read one of its properties, as the check below does.
 - Test builds (`--test`) also allow `chrome`, `browser` and `indexedDB`. Everything else stays scuttled.
 - Builds without LavaMoat (`yarn start`, `yarn build:dev`, `yarn start:test`, `yarn build:test:dev`) scuttle nothing.
@@ -73,7 +77,7 @@ What works:
 
 What does not work:
 - `chrome.storage.local` writes (operation 4). Reading a property of `chrome` throws.
-- A direct line to the background service worker. `mm cdp` sends each command on a new CDP session for the active page. It has no service-worker target, and the background exposes only read hooks. Use the UI messenger instead.
+- Background writes from the service worker. `mm cdp --target sw` reaches it, but on a LavaMoat test build it exposes only read hooks (`getPersistedState`, `metamaskGetState`, `getSentryState`, …; seen live) and scuttles globals such as `registration`. Use the UI messenger instead.
 
 If you need the debug hooks, use a different build:
 - `yarn build:test:dev` (or `yarn start:test` to watch). No LavaMoat. `METAMASK_DEBUG` and `IN_TEST` are set, so `stateHooks.store` and `stateHooks.submitRequestToBackground` exist.
@@ -137,7 +141,7 @@ next.preferences = Object.assign({}, next.preferences, {showTestNetworks: true})
 
 Notes:
 - The `__reactFiber$` key suffix is a random hash per build. The traversal pattern is stable.
-- The store is a prop of the react-redux `<Provider>` (`ui/pages/index.js`), so read `memoizedProps.store`. The old `stateNode.store` check does not match it.
+- The store is a prop of the react-redux `<Provider>` (`ui/pages/index.js`), so read `memoizedProps.store` (`stateNode.store` does not hold it).
 - `UPDATE_METAMASK_STATE` does not persist. Change is lost on reload.
 - The next background state update can overwrite the change. See [Troubleshooting](#troubleshooting).
 - If the walk returns `"store not found"`, check that you started from `#app-content.firstElementChild` and that the UI has rendered.
@@ -259,10 +263,12 @@ Read the component source to find what hook it uses:
 
 #### Step 2 — Find the object via fiber walk
 
-Walk the React fiber tree looking for the target object by its **shape** (the methods and properties it exposes). Shape-matching is more robust than looking for named exports because it works regardless of bundling, minification, or scoping. Start from `#app-content.firstElementChild`, as in operation 3.
+Walk the React fiber tree looking for the target object by its **shape** (the methods and properties it exposes). Shape-matching is more robust than looking for named exports because it works regardless of bundling, minification, or scoping.
+
+Start from the `HostRoot` fiber. In React 18, `#app-content` carries a `__reactContainer$<hash>` key that points to the `HostRoot` fiber, and its `.stateNode.current` is always the currently committed fiber. `#app-content.firstElementChild`'s `__reactFiber$` can point into a stale alternate tree after re-renders, so the snippets use it only as a fallback.
 
 ```bash
-mm cdp Runtime.evaluate '{"expression":"(function(){var r=document.getElementById(\"app-content\");r=r&&r.firstElementChild;if(!r)return \"app root not rendered\";var k=Object.keys(r).find(function(k){return k.startsWith(\"__reactFiber$\")});var f=r[k];var visited=0;function walk(node){if(!node||visited>500)return null;visited++;var s=node.memoizedState;while(s){if(s.queue&&s.queue.lastRenderedState){var obj=s.queue.lastRenderedState;if(obj&&typeof obj.pushData===\"function\"&&typeof obj.getCachedData===\"function\"){return obj}}s=s.next}if(node.memoizedProps){for(var pk in node.memoizedProps){var pv=node.memoizedProps[pk];if(pv&&typeof pv===\"object\"&&typeof pv.pushData===\"function\"){return pv}}}return walk(node.child)||walk(node.sibling)}var result=walk(f);return result?\"found at fiber \"+visited:\"not found after \"+visited+\" fibers\"})()","returnByValue":true}'
+mm cdp Runtime.evaluate '{"expression":"(function(){var r=document.getElementById(\"app-content\");if(!r)return \"app root not rendered\";var ck=Object.keys(r).find(function(k){return k.startsWith(\"__reactContainer$\")});var f=ck&&r[ck]&&r[ck].stateNode&&r[ck].stateNode.current;if(!f){var e=r.firstElementChild;var fk=e&&Object.keys(e).find(function(k){return k.startsWith(\"__reactFiber$\")});f=fk?e[fk]:null}if(!f)return \"react root not found\";var visited=0;var max=5000;function walk(node){if(!node||visited>max)return null;visited++;var s=node.memoizedState;while(s){if(s.queue&&s.queue.lastRenderedState){var obj=s.queue.lastRenderedState;if(obj&&typeof obj.pushData===\"function\"&&typeof obj.getCachedData===\"function\"){return obj}}s=s.next}if(node.memoizedProps){for(var pk in node.memoizedProps){var pv=node.memoizedProps[pk];if(pv&&typeof pv===\"object\"&&typeof pv.pushData===\"function\"){return pv}}}return walk(node.child)||walk(node.sibling)}var result=walk(f);return result?\"found at fiber \"+visited:\"not found after \"+visited+\" fibers\"})()","returnByValue":true}'
 ```
 
 **Adapt the detection predicate** to match your target object's shape. Common predicates:
@@ -274,7 +280,11 @@ mm cdp Runtime.evaluate '{"expression":"(function(){var r=document.getElementByI
 | Stream manager | Check for named channel properties, e.g. `obj.account && typeof obj.account.pushData === "function"` |
 | React context value | Match on the unique combination of properties the context provides |
 
-The walk goes down through `.child` and `.sibling`. Context providers rendered above the first DOM element are ancestors of the start fiber, so the walk does not reach them. To find a provider value, walk up `.return` and check `memoizedProps.value`, as in the UI messenger snippet in operation 4.
+The walk goes down through `.child` and `.sibling`. Starting from the `HostRoot` also reaches context providers rendered above the first DOM element. If you fell back to `firstElementChild`, or still need an ancestor of the start fiber, walk up `.return` and check `memoizedProps.value`, as in the UI messenger snippet in operation 4.
+
+If the target is not in `s.queue.lastRenderedState` or `memoizedProps`, check other hook `memoizedState` shapes. `useMemo` and `useCallback` store `[value, deps]`: when `Array.isArray(s.memoizedState)`, inspect `s.memoizedState[0]` and any elements of `s.memoizedState[1]`. `useEffect` and `useLayoutEffect` store an effect object: when `s.memoizedState && Array.isArray(s.memoizedState.deps)`, inspect its elements.
+
+The walk stops after `max` fibers (5000 by default). Complex screens routinely have thousands of fibers before reaching deeply nested components; raise `max` if a large screen still returns `"not found"`.
 
 On builds with `METAMASK_DEBUG`, `stateHooks.getPerpsStreamManager()` returns the Perps stream manager directly.
 
@@ -308,7 +318,7 @@ channel.pushData({
 Find a data channel by shape, disconnect its live source, and inject test data:
 
 ```bash
-mm cdp Runtime.evaluate '{"expression":"(function(){var r=document.getElementById(\"app-content\");r=r&&r.firstElementChild;if(!r)return \"app root not rendered\";var k=Object.keys(r).find(function(k){return k.startsWith(\"__reactFiber$\")});var f=r[k];var visited=0;function walk(n){if(!n||visited>500)return null;visited++;var s=n.memoizedState;while(s){if(s.queue&&s.queue.lastRenderedState){var obj=s.queue.lastRenderedState;if(obj&&typeof obj.pushData===\"function\"&&typeof obj.getCachedData===\"function\"){return obj}}s=s.next}var p=n.memoizedProps;if(p){for(var pk in p){var pv=p[pk];if(pv&&typeof pv===\"object\"){if(typeof pv.pushData===\"function\")return pv;for(var ck in pv){if(pv[ck]&&typeof pv[ck].pushData===\"function\")return pv[ck]}}}}return walk(n.child)||walk(n.sibling)}var ch=walk(f);if(!ch)return\"channel not found after \"+visited+\" fibers\";if(ch.unsubscribeFromSource){ch.unsubscribeFromSource();ch.unsubscribeFromSource=null}ch.isConnected=false;ch.pushData({totalBalance:\"10000.00\",unrealizedPnl:\"500.00\",marginUsed:\"2000.00\",spendableBalance:\"8000.00\",withdrawableBalance:\"8000.00\",returnOnEquity:\"0.05\"});return\"data pushed at fiber \"+visited})()","returnByValue":true}'
+mm cdp Runtime.evaluate '{"expression":"(function(){var r=document.getElementById(\"app-content\");if(!r)return \"app root not rendered\";var ck=Object.keys(r).find(function(k){return k.startsWith(\"__reactContainer$\")});var f=ck&&r[ck]&&r[ck].stateNode&&r[ck].stateNode.current;if(!f){var e=r.firstElementChild;var fk=e&&Object.keys(e).find(function(k){return k.startsWith(\"__reactFiber$\")});f=fk?e[fk]:null}if(!f)return \"react root not found\";var visited=0;var max=5000;function walk(n){if(!n||visited>max)return null;visited++;var s=n.memoizedState;while(s){if(s.queue&&s.queue.lastRenderedState){var obj=s.queue.lastRenderedState;if(obj&&typeof obj.pushData===\"function\"&&typeof obj.getCachedData===\"function\"){return obj}}s=s.next}var p=n.memoizedProps;if(p){for(var pk in p){var pv=p[pk];if(pv&&typeof pv===\"object\"){if(typeof pv.pushData===\"function\")return pv;for(var ck in pv){if(pv[ck]&&typeof pv[ck].pushData===\"function\")return pv[ck]}}}}return walk(n.child)||walk(n.sibling)}var ch=walk(f);if(!ch)return\"channel not found after \"+visited+\" fibers\";if(ch.unsubscribeFromSource){ch.unsubscribeFromSource();ch.unsubscribeFromSource=null}ch.isConnected=false;ch.pushData({totalBalance:\"10000.00\",unrealizedPnl:\"500.00\",marginUsed:\"2000.00\",spendableBalance:\"8000.00\",withdrawableBalance:\"8000.00\",returnOnEquity:\"0.05\"});return\"data pushed at fiber \"+visited})()","returnByValue":true}'
 ```
 
 Then `mm describe-screen` and `mm screenshot` to verify the component updated.
@@ -336,7 +346,7 @@ mm cdp Runtime.evaluate '{"expression":"stateHooks.getPersistedState().then(func
 | Symptom | Cause | Fix |
 | ------- | ----- | --- |
 | Operation 3 returns `"store not found"` | The walk started at `#app-content`. With React 18 it has only `__reactContainer$`, no `__reactFiber$` | Start at `#app-content.firstElementChild` and read `memoizedProps.store` |
-| `LavaMoat - property "X" of globalThis is inaccessible under scuttling mode` | The expression reads a scuttled global (for example `chrome`, `setInterval`, `MutationObserver`, `requestAnimationFrame`) | Use the replacements in [LavaMoat Scuttling](#lavamoat-scuttling) |
+| `LavaMoat - property "X" of globalThis is inaccessible under scuttling mode` | The expression reads a scuttled global (for example `chrome`, `setInterval`, `MutationObserver`, `requestAnimationFrame`, `matchMedia`) | Use the replacements in [LavaMoat Scuttling](#lavamoat-scuttling) |
 | Operation 3 returns `"app root not rendered"` | The page has no `#app-content` child yet | Wait for the UI to render, then run it again |
 | Injected Redux data disappears after a few seconds or after an action | A background state update replaced the value you changed | Re-apply the data from a `store.subscribe` listener (below) |
 | Injected data and listeners are gone after `mm navigate-home` or `mm navigate-settings`, or on another extension page | Each extension page (home, sidepanel, popup) has its own Redux store. `mm navigate-*` calls `page.goto`, a full page load that drops injected data and listeners | Route inside the page with `window.location.hash = "#/..."` from `Runtime.evaluate`. Or inject again after the navigation, on the page you will screenshot |
@@ -415,7 +425,8 @@ Then read the state again to confirm that no injected items remain.
 | --------------------------------------------- | --------------------------------------------------------- |
 | Read a JS value / `window` property           | `Runtime.evaluate` with `{ "expression": "..." }`        |
 | Inspect / traverse DOM                        | `DOM.getDocument`, `DOM.querySelector`                    |
-| Capture network traffic                       | `Network.enable`                                          |
+| Capture network traffic or console errors     | `mm network` / `mm logs`, not CDP (see [logs-and-network.md](logs-and-network.md)) |
+| Read background state                         | `Runtime.evaluate` with `--target sw` and `stateHooks.getPersistedState()` |
 | Inject cookies or storage                     | `Network.setCookie`, `Storage.setLocalStorage*`           |
 | Key presses beyond `mm click` / `mm type`     | `Input.dispatchKeyEvent`                                  |
 | Hover, pointer or viewport                    | Use `mm hover` / `mm unhover` / `mm set-viewport` / `mm reset-viewport` instead of `Input.dispatchMouseEvent` or `Emulation.setDeviceMetricsOverride` |
