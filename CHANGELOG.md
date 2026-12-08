@@ -17,10 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Run the `mm` CLI in `testing/mobile-visual-testing` as `node_modules/.bin/mm <command>` from the repository root: the Mobile overlay states the invocation rule once in its prerequisites, writes commands as `mm <command>`, and uses the full form in the first Launch block. `yarn mm <command>` is noted as also working but slower, and `yarn mm:doctor` is unchanged. ([#309](https://github.com/MetaMask/skills/pull/309))
 - Run `mm` as `node_modules/.bin/mm` from the repository root in `testing/visual-testing`: the Extension overlay states the rule in its prerequisites and uses the full path in its launch and cleanup commands. `yarn mm` also works but is slower, because Yarn starts on every call. ([#308](https://github.com/MetaMask/skills/pull/308))
 
-### Fixed
-
-- Point the `testing/ab-testing` Extension overlay at `manifestFlags.remoteFeatureFlags` or `withRemoteFeatureFlagController({ remoteFeatureFlags: { ... } })` on `FixtureBuilderV2`. The overlay named `FixtureBuilder.withRemoteFeatureFlags(...)`, which has no definition in `metamask-extension`, so a flag-gated test written from the overlay fails before it runs. ([#339](https://github.com/MetaMask/skills/pull/339))
-
 ## [0.5.0]
 
 ### Added
