@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- Add the `stability` domain with the `memory-leak` and `race-condition` skills. `memory-leak` pairs each listener, timer or subscription a change adds against the code that releases it, and proves or refutes a suspected leak at runtime with a falsifying lifecycle test, heap snapshots over N cycles beside a positive control and the retainer graph. `race-condition` audits a diff for the ordering assumption each race-prone primitive makes, diagnoses a reported race starting from the second actor, and proves an ordering guarantee by forcing the interleaving and showing it happened. ([#323](https://github.com/MetaMask/skills/pull/323))
-
 ### Changed
 
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
