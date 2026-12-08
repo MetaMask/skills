@@ -32,6 +32,8 @@ somethingAsync().catch((error) => {
 
 `captureException` is exported at [`shared/lib/sentry.ts:18`](https://github.com/MetaMask/metamask-extension/blob/a5fc11920/shared/lib/sentry.ts#L18) and is already the house value-import at `background.js`, `metamask-controller.js`, `offscreen.ts` and the migrations.
 
+An expected error the app already handles, such as a full disk, goes to Segment rather than Sentry: `platform` domain `skills/analytics/skill.md`, "Error Reporting: Sentry vs Segment".
+
 ## A reported-but-swallowed path is still quiet
 
 Reporting is not the same as being noticed. A change inside `try { … } catch { captureException(e); return; }` degrades a feature without crashing: nothing goes red, no test fails, and the only signal is a Sentry issue nobody is watching. The same edit in a hot path is caught in minutes.

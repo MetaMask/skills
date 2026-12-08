@@ -19,6 +19,11 @@ Read at `metamask-extension` [`0cabad0`](https://github.com/MetaMask/metamask-ex
 | Categories | `shared/constants/metametrics.ts` → `MetaMetricsEventCategory` |
 | Anonymous-event marking | `app/scripts/controllers/analytics/analytics.ts` → `applyAnonymousEventOptions` |
 | A/B registry | `shared/lib/ab-testing/ab-test-analytics.ts` → `AB_TEST_ANALYTICS_MAPPINGS` |
+| Expected-error Segment tracking | `AnalyticsController.trackErrorAsAnalytics(error, { source, volumeControls? }, properties?)` from `@metamask/analytics-controller`. Background: see the `setOnSetFailed` wiring in `app/scripts/background.ts`. UI: `useAnalytics().trackErrorAsAnalytics` (`ui/hooks/useAnalytics.ts`) |
+| Expected-error event payload | `Error Occurred` with `source` and `error_message` (the error's message, whitespace collapsed, capped at 500 characters, no stack). Not sent for opted-out users |
+| Expected-error volume limits | `volumeControls.samplingRate` from 0 to 1 (default 1, every call sent). The same `source` and message are deduped for 10 s. At most 50 events per controller instance, shared by all sources (`sessionCap` can only be lowered) |
+| Expected-error markers and classifiers | `shared/constants/errors.ts` (`FILE_ERROR_NO_SPACE`, `StorageWriteErrorType`, `isFileErrorNoSpaceError`, `getStorageWriteErrorType`) |
+| Sentry skip for expected errors (example) | `shared/lib/stores/persistence-manager.ts`: `#captureWriteFailure` returns early for no-space errors (no Sentry report, no recovery latch), while `#notifySetFailed` still calls `onSetFailed` |
 | Tracking plan | `Consensys/segment-schema` → `tracking-plans/metamask-extension.yaml`, which lists event libraries. Event definitions live in `libraries/events/<library>/` |
 
 `useAnalytics()` returns `createEventBuilder`, `trackEvent` and `trackErrorAsAnalytics` ([`useAnalytics.ts:100-107`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/ui/hooks/useAnalytics.ts#L100-L107)). Its `trackEvent` sends the built event to the background through `trackAnalyticsEvent`, which the background maps to `trackEvent` ([`metamask-controller.js:2427`](https://github.com/MetaMask/metamask-extension/blob/0cabad0f7be967cd92c534e53340fdd733353637/app/scripts/metamask-controller.js#L2427)).
