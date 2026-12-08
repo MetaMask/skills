@@ -82,7 +82,7 @@ const markEager = <Component, Reason extends string = string>(
 ): Component & { readonly reason: Reason } => ...
 ```
 
-- A type parameter bounded by `string` infers a string argument as its literal, where a `string`-typed parameter infers `string`.
+- A type parameter with a `string` constraint infers a string argument as its literal, where a `string`-typed parameter infers `string`.
 - Add `const` (TypeScript 5.0 and later) when callers pass an object or array: `<const Options extends { name: string }>` keeps `name` as `'x'` for a call written `{ name: 'x' }`, without the caller writing `as const`.
 - The `= string` default lets a caller pass only the earlier type arguments, such as `markEager<typeof Home>(Home, reason)`. Without it that call fails with TS2558.
 
@@ -106,7 +106,7 @@ So the test is whether an annotation adds information inference lacks. Narrowing
 1. Before writing `:`, hover or `tsc --noEmit` to see the inferred type, and write the annotation only if it is narrower, or a boundary widening of an unsound type.
 2. For any object, array or config that code never adds to, use `as const satisfies <Constraint>`. For one that grows, annotate with `:`.
 3. For a collection keyed by built strings, type the key as the template literal it is, and add `as const` to every expression that builds one. Typecheck before proposing the change, since the key type and the builders have to change together.
-4. For a function whose callers pass literals, declare the parameter's type as a type parameter bounded by its base type, defaulting to that base type, and add `const` when callers pass objects or arrays.
+4. For a function whose callers pass literals, declare the parameter's type as a type parameter whose constraint and default are its base type, and add `const` when callers pass objects or arrays.
 5. In review, run the proposed suggestion through `tsc` before posting it. A narrowing that leaves the builders unmarked fails the build.
 
 ## Related
