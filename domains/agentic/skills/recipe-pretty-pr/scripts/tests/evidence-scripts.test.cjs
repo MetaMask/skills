@@ -35,10 +35,9 @@ function writeJson(file, value) {
 
 // The task's mm-harness: validates recipe run packages and renders the PR body.
 function installFakeHarness() {
-  writeJson(path.join(fakeHarnessRoot, 'package.json'), { name: '@deeeed/metamask-harness', version: '0.92.38', bin: { 'mm-harness': 'bin/mm-harness' } });
-  writeJson(path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/package.json'), { name: '@farmslot/recipe-cli', version: '0.30.0', type: 'module', main: 'dist/index.js' });
-  fs.mkdirSync(path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/dist'), { recursive: true });
-  fs.writeFileSync(path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/dist/index.js'), 'export {};\n');
+  writeJson(path.join(fakeHarnessRoot, 'package.json'), { name: '@metamask/experimental-metamask-harness', version: '0.92.38', bin: { 'mm-harness': 'bin/mm-harness' } });
+  fs.mkdirSync(path.join(fakeHarnessRoot, 'dist/engine/cli/harness'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHarnessRoot, 'dist/engine/cli/harness/index.js'), 'export {};\n');
   const bin = path.join(fakeHarnessRoot, 'bin/mm-harness');
   fs.mkdirSync(path.dirname(bin), { recursive: true });
   fs.writeFileSync(bin, `#!/usr/bin/env node
@@ -464,7 +463,7 @@ try {
 
   const staleValidator = makeRepo('stale-validator', 'MetaMask/core');
   makeCoreRun(staleValidator.task);
-  const validatorModule = path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/dist/index.js');
+  const validatorModule = path.join(fakeHarnessRoot, 'dist/engine/cli/harness/index.js');
   const originalValidator = fs.readFileSync(validatorModule);
   fs.appendFileSync(validatorModule, '// provenance drift\n');
   const staleValidatorResult = run(process.execPath, [packageScript, '--task', staleValidator.task]);

@@ -207,25 +207,16 @@ const collectBundledEngineDependencies = (engineRoot, declaredDependencies) => {
 };
 const requireFromHarness = createRequire(path.join(packageRoot, 'package.json'));
 const bundledEngine = path.join(packageRoot, 'dist/engine/cli/harness/index.js');
-const declaresRecipeCli = Boolean(packageJson.dependencies?.['@farmslot/recipe-cli']);
-const isStandaloneHarness = packageJson.name !== '@deeeed/metamask-harness'
-  ? !declaresRecipeCli
-  : (!declaresRecipeCli && fs.existsSync(bundledEngine));
 try {
-  if (isStandaloneHarness) {
-    // Standalone MetaMask harnesses bundle the validator engine under dist/engine/
-    // (already hashed above). Fail closed if unbuilt so an ancestor @farmslot/recipe-cli
-    // cannot satisfy provenance, and lock the runtime dependencies loaded by dist/engine/
-    // (matching legacy @farmslot/recipe-cli scope without hashing ~12k-file action-only deps like viem).
-    if (!fs.existsSync(bundledEngine)) {
-      throw new Error('standalone harness is missing built engine (dist/engine/cli/harness/index.js)');
-    }
-    const engineDeps = collectBundledEngineDependencies(path.join(packageRoot, 'dist/engine'), packageJson.dependencies ?? {});
-    for (const dependency of engineDeps) {
-      addRuntimePackage(resolveDependencyRoot(packageRoot, requireFromHarness, dependency));
-    }
-  } else {
-    addRuntimePackage(findPackageRoot(requireFromHarness.resolve('@farmslot/recipe-cli'), '@farmslot/recipe-cli'));
+  // Standalone harnesses bundle the validator engine under dist/engine/
+  // (already hashed above). Fail closed if unbuilt, and lock the runtime
+  // dependencies loaded by dist/engine/.
+  if (!fs.existsSync(bundledEngine)) {
+    throw new Error('harness is missing built engine (dist/engine/cli/harness/index.js)');
+  }
+  const engineDeps = collectBundledEngineDependencies(path.join(packageRoot, 'dist/engine'), packageJson.dependencies ?? {});
+  for (const dependency of engineDeps) {
+    addRuntimePackage(resolveDependencyRoot(packageRoot, requireFromHarness, dependency));
   }
 } catch (error) {
   console.error(`resolve-harness: could not lock the recipe validator runtime: ${error.message}`);

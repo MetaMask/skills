@@ -39,10 +39,8 @@ export async function retainedFixture(t, scenario) {
   const recordedVersion = belowMinimum ? '0.1.1' : upgraded ? '0.1.7' : '0.1.3';
   const configuredVersion = belowMinimum ? '0.1.6' : recommendedHarness;
   const retainedProvider = path.join(root, 'pin/provider');
-  const retainedCli = path.join(root, 'pin/farmslot');
-  const sdk = scopedStandalone
-    ? path.join(provider, 'dist/engine/cli/harness')
-    : path.join(provider, 'node_modules/@farmslot/recipe-cli');
+  const retainedCli = path.join(root, 'pin/runner');
+  const sdk = path.join(provider, 'dist/engine/cli/harness');
   await mkdir(path.join(task, 'artifacts'), { recursive: true });
   await mkdir(path.join(task, 'inputs'), { recursive: true });
   await mkdir(path.join(retainedProvider, 'bin'), { recursive: true });
@@ -57,7 +55,7 @@ export async function retainedFixture(t, scenario) {
     await mkdir(path.join(installation, 'bin'), { recursive: true });
     const version = upgraded && (installation === poolProvider || (installation === provider && (scenario === 'direct-no-pool' || scopedStandalone))) ? configuredVersion : recordedVersion;
     const pkgName = scenario === 'wrong-provider'
-      ? '@farmslot/cli'
+      ? '@other/wrong-cli'
       : scenario === 'graduated-standalone'
         ? '@metamask/metamask-harness'
         : scenario === 'scoped-standalone'
@@ -99,18 +97,7 @@ export async function retainedFixture(t, scenario) {
     export async function withTaskProjectHost(_options, _task, invoke) {
       return invoke({ context: { project: { provider: { root: ${JSON.stringify(retainedProvider)} } } } });
     }`;
-  if (scopedStandalone) {
-    // Place an unrelated stale @farmslot/recipe-cli in an ancestor node_modules
-    // to prove standalone installations prefer their own bundled SDK.
-    const ancestorSdk = path.join(root, 'node_modules/@farmslot/recipe-cli');
-    await mkdir(ancestorSdk, { recursive: true });
-    await writeFile(path.join(ancestorSdk, 'package.json'), JSON.stringify({ name: '@farmslot/recipe-cli', type: 'module', exports: { './harness': './index.mjs' } }));
-    await writeFile(path.join(ancestorSdk, 'index.mjs'), "throw new Error('Stale ancestor @farmslot/recipe-cli must not shadow standalone SDK');\n");
-    await writeFile(path.join(sdk, 'index.js'), sdkSource);
-  } else {
-    await writeFile(path.join(sdk, 'package.json'), JSON.stringify({ name: '@farmslot/recipe-cli', type: 'module', exports: { './harness': './index.mjs' } }));
-    await writeFile(path.join(sdk, 'index.mjs'), sdkSource);
-  }
+  await writeFile(path.join(sdk, 'index.js'), sdkSource);
   const scripts = path.join(root, 'installed-scripts');
   await symlink(path.dirname(init), scripts);
   if (scenario === 'existing-runner') await writeFile(path.join(task, 'mm-harness'), '#!/bin/sh\nexit 71\n');

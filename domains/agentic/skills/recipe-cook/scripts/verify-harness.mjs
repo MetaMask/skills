@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -26,14 +25,9 @@ function meetsRecommended(version, recommended) {
 async function installedSdk() {
   assert(process.env.MM_HARNESS_PACKAGE_ROOT, 'Retained task verification requires MM_HARNESS_PACKAGE_ROOT');
   const root = process.env.MM_HARNESS_PACKAGE_ROOT;
-  const manifestPath = path.join(root, 'package.json');
-  const manifest = existsSync(manifestPath) ? JSON.parse(await readFile(manifestPath, 'utf8')) : {};
   const bundled = path.join(root, 'dist/engine/cli/harness/index.js');
-  if (!manifest.dependencies?.['@farmslot/recipe-cli'] && existsSync(bundled)) {
-    return import(pathToFileURL(bundled).href);
-  }
-  const installed = createRequire(manifestPath);
-  return import(pathToFileURL(installed.resolve('@farmslot/recipe-cli/harness')).href);
+  assert(existsSync(bundled), `Installed harness is missing built engine: ${bundled}`);
+  return import(pathToFileURL(bundled).href);
 }
 
 /** Verify each task through its producer's receipt contract without replacing its tooling. */

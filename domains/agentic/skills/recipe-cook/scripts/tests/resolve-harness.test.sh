@@ -23,8 +23,7 @@ newer_version="7.4.3"
 make_harness() {
   local dir="$1"
   local version="${2:-$current_version}"
-  local validator="$dir/node_modules/@farmslot/recipe-cli"
-  mkdir -p "$dir/bin" "$dir/dist" "$dir/adapters" "$dir/library" "$validator/dist"
+  mkdir -p "$dir/bin" "$dir/dist/engine/cli/harness" "$dir/adapters" "$dir/library"
   node - "$dir/package.json" "$HARNESS_PACKAGE_NAME" "$version" <<'NODE'
 const fs = require('node:fs');
 const [file, name, version] = process.argv.slice(2);
@@ -137,8 +136,7 @@ fi
 SH
   chmod +x "$dir/bin/mm-harness"
   printf '%s\n' 'implementation-v1' > "$dir/library/implementation.js"
-  printf '%s\n' '{"name":"@farmslot/recipe-cli","version":"0.0.0","main":"dist/index.js"}' > "$validator/package.json"
-  printf '%s\n' 'export {};' > "$validator/dist/index.js"
+  printf '%s\n' 'export {};' > "$dir/dist/engine/cli/harness/index.js"
 }
 
 override="$root/override"
@@ -203,10 +201,9 @@ test "$verified" = "$(cd "$override/bin" && pwd)/mm-harness"
 tree_before="$(node -p 'require(process.argv[1]).packageTreeSha256' "$override_task/artifacts/harness-provenance.json")"
 entry_before="$(node -p 'require(process.argv[1]).entrySha256' "$override_task/artifacts/harness-provenance.json")"
 # Runner session bookkeeping must not invalidate a frozen executable tree.
-# The same exclusion applies to transitive validator packages.
-mkdir -p "$override/dist/.omc/state/sessions/test" "$override/node_modules/@farmslot/recipe-cli/dist/.omx/state"
+mkdir -p "$override/dist/.omc/state/sessions/test" "$override/dist/engine/.omx/state"
 printf '%s\n' '{"lastTool":"build"}' > "$override/dist/.omc/state/sessions/test/tool.json"
-printf '%s\n' '{"tick":1}' > "$override/node_modules/@farmslot/recipe-cli/dist/.omx/state/run.json"
+printf '%s\n' '{"tick":1}' > "$override/dist/engine/.omx/state/run.json"
 FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --verify-only >/dev/null
 printf '%s\n' '{"lastTool":"verify"}' > "$override/dist/.omc/state/sessions/test/tool.json"
 FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --verify-only >/dev/null
@@ -218,14 +215,14 @@ if FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --ve
   exit 1
 fi
 rm "$override/dist/new-code.js"
-printf '%s\n' '// validator drift' >> "$override/node_modules/@farmslot/recipe-cli/dist/index.js"
+printf '%s\n' '// validator drift' >> "$override/dist/engine/cli/harness/index.js"
 set +e
 validator_output="$(FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --verify-only 2>&1)"
 validator_status=$?
 set -e
 test "$validator_status" -eq 1
 grep -q 'harness provenance is missing, stale, or invalid' <<< "$validator_output"
-printf '%s\n' 'export {};' > "$override/node_modules/@farmslot/recipe-cli/dist/index.js"
+printf '%s\n' 'export {};' > "$override/dist/engine/cli/harness/index.js"
 node - "$override_task/artifacts/harness-provenance.json" "$path_harness" "$override" <<'NODE'
 const fs = require('node:fs');
 const [receiptPath, wrongRoot, correctRoot] = process.argv.slice(2);
@@ -385,8 +382,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$prefix" ]
 pkg="$prefix/node_modules/@deeeed/metamask-harness"
-validator="$prefix/node_modules/@farmslot/recipe-cli"
-mkdir -p "$pkg/bin" "$pkg/dist" "$pkg/adapters" "$pkg/library" "$prefix/node_modules/.bin" "$validator/dist"
+mkdir -p "$pkg/bin" "$pkg/dist/engine/cli/harness" "$pkg/adapters" "$pkg/library" "$prefix/node_modules/.bin"
 node - "$pkg/package.json" "${FAKE_PACKAGE_VERSION:-$FAKE_INSTALL_VERSION}" <<'NODE'
 const fs = require('node:fs');
 const [file, version] = process.argv.slice(2);
@@ -398,8 +394,7 @@ exit 0
 BIN
 chmod +x "$pkg/bin/mm-harness"
 ln -s ../@deeeed/metamask-harness/bin/mm-harness "$prefix/node_modules/.bin/mm-harness"
-printf '%s\n' '{"name":"@farmslot/recipe-cli","version":"0.0.0","main":"dist/index.js"}' > "$validator/package.json"
-printf '%s\n' 'export {};' > "$validator/dist/index.js"
+printf '%s\n' 'export {};' > "$pkg/dist/engine/cli/harness/index.js"
 node - "$prefix/package.json" "$prefix/package-lock.json" "$FAKE_INSTALL_VERSION" <<'NODE'
 const fs = require('node:fs');
 const [manifest, lockfile, version] = process.argv.slice(2);
@@ -668,13 +663,10 @@ test ! -e "$root/tampered-mark.log"
 
 # Standalone MetaMask-scoped harness packages (@metamask/metamask-harness and
 # @metamask/experimental-metamask-harness) bundle their validator engine under
-# dist/ with no @farmslot/recipe-cli dependency and are accepted alongside
-# @deeeed/metamask-harness, while tampering with dist/ or engine dependencies
-# still invalidates verification and an unrelated ancestor @farmslot/recipe-cli
-# never shadows the standalone bundle.
-mkdir -p "$root/scoped-parent/node_modules/@farmslot/recipe-cli/dist"
-printf '%s\n' '{"name":"@farmslot/recipe-cli","version":"0.0.1","main":"dist/index.js"}' > "$root/scoped-parent/node_modules/@farmslot/recipe-cli/package.json"
-printf '%s\n' 'export {};' > "$root/scoped-parent/node_modules/@farmslot/recipe-cli/dist/index.js"
+# dist/engine/ and are accepted alongside @deeeed/metamask-harness, while
+# tampering with dist/engine/ or runtime engine dependencies still invalidates
+# verification.
+mkdir -p "$root/scoped-parent"
 for scoped_pkg in "@metamask/metamask-harness" "@metamask/experimental-metamask-harness"; do
   scoped_slug="${scoped_pkg##*/}"
   scoped_harness="$root/scoped-parent/scoped-$scoped_slug"
@@ -710,8 +702,7 @@ for scoped_pkg in "@metamask/metamask-harness" "@metamask/experimental-metamask-
     exit 1
   fi
 done
-# An unbuilt standalone MetaMask-scoped package fails closed even when a resolvable
-# ancestor @farmslot/recipe-cli exists in a parent node_modules.
+# An unbuilt standalone MetaMask-scoped package fails closed.
 unbuilt_scoped="$root/scoped-parent/unbuilt-scoped"
 mkdir -p "$unbuilt_scoped/bin" "$unbuilt_scoped/dist"
 printf '%s\n' '{"name":"@metamask/experimental-metamask-harness","version":"0.100.0","bin":{"mm-harness":"bin/mm-harness"}}' > "$unbuilt_scoped/package.json"
