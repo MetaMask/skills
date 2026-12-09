@@ -2,6 +2,10 @@
 # shellcheck disable=SC2034
 
 HARNESS_PACKAGE_NAME="@deeeed/metamask-harness"
+# Accepted harness package identities across the transition and MetaMask org graduation.
+# Task-local npm installs continue to target HARNESS_PACKAGE_NAME until
+# @metamask/metamask-harness is published on npm.
+HARNESS_ACCEPTED_PACKAGE_NAMES="@metamask/metamask-harness @metamask/experimental-metamask-harness @deeeed/metamask-harness"
 # The one harness pin for every recipe-* skill: the reviewed personal-scope release.
 # Install only this exact version. Setup and Cook read it from here.
 HARNESS_RECOMMENDED_VERSION="0.96.56"
