@@ -116,3 +116,20 @@ test('an explicit harness inside the retained pin is refused without changing it
   assert.deepEqual(await snapshot(task), before);
   assert.deepEqual(await snapshot(retainedProvider), pinBefore);
 });
+
+for (const [scenario, expectedPkg] of [
+  ['graduated-standalone', '@metamask/metamask-harness'],
+  ['scoped-standalone', '@metamask/experimental-metamask-harness'],
+]) test(`a retained task accepts standalone ${expectedPkg} with bundled SDK`, async (t) => {
+  const { task, poolProvider, retainedProvider, scripts, env, before } = await retainedFixture(t, scenario);
+  const pinBefore = await snapshot(retainedProvider);
+  const result = spawnSync(path.join(scripts, 'resolve-harness'), [task, '--verify-only'], { encoding: 'utf8', env });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout.trim(), path.join(poolProvider, 'bin/mm-harness'));
+  assert.equal(result.stderr, '');
+  const launch = spawnSync(result.stdout.trim(), ['help', '--json'], { encoding: 'utf8', env });
+  assert.equal(launch.status, 0, launch.stderr);
+  assert.equal(JSON.parse(launch.stdout).package, expectedPkg);
+  assert.deepEqual(await snapshot(retainedProvider), pinBefore);
+  assert.deepEqual(await snapshot(task), before);
+});
