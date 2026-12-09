@@ -49,6 +49,7 @@ test('generated shared and client checks compose through the standard installer 
       assert.ok(body.includes('Follow-up / re-review convergence'), `${repo}: includes follow-up convergence guidance`);
       assert.ok(body.includes('Round 2+ Scope Lock'), `${repo}: includes round 2+ scope lock`);
       assert.ok(body.includes('Round 3+ Convergence Gate'), `${repo}: includes round 3+ convergence gate`);
+      assert.ok(body.includes('inputs/preflight-findings.json'), `${repo}: references deterministic preflight findings`);
       for (const other of Object.keys(rules).filter(x => x !== client && x !== 'shared')) assert.ok(!body.includes(rules[other]));
       assert.equal((body.match(/## Verdict and handoff/g) || []).length, 1);
       for (const [, file, anchor] of body.matchAll(/See (references\/[^#\s]+)#([^\s]+)/g)) {
@@ -64,6 +65,7 @@ test('generated shared and client checks compose through the standard installer 
       assert.ok(inline.includes('Follow-up / re-review convergence'));
       assert.ok(inline.includes('Round 2+ Scope Lock'));
       assert.ok(inline.includes('Round 3+ Convergence Gate'));
+      assert.ok(!inline.includes('inputs/preflight-findings.json'), `${repo}: inline analyzer omits review-task preflight file`);
       assert.ok(!inline.includes('See references/'));
     }
     writeFileSync(path.join(skill, 'references/mobile.md'), 'stale');
