@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,6 +17,14 @@ async function contained(root, relative) {
   return resolved;
 }
 
+async function importHarnessModule(root, label, bundledCandidates) {
+  for (const relative of bundledCandidates) {
+    const candidate = path.join(root, relative);
+    if (existsSync(candidate)) return import(pathToFileURL(candidate).href);
+  }
+  throw new Error(`Locked harness is missing built ${label} module (${bundledCandidates.join(' or ')})`);
+}
+
 /** Assemble the standard suite and task index from actual retained run packages. */
 export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly = false, reselection) {
   task = await realpath(task);
@@ -27,10 +35,9 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const ownName = path.basename(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
   const { verifyHarness } = await import(pathToFileURL(path.join(skillRoot, ownName.replace(/recipe-qa$/, 'recipe-cook'), 'scripts/verify-harness.mjs')).href);
   const lock = await verifyHarness(task);
-  const require = createRequire(path.join(lock.source.packageRoot, 'package.json'));
-  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await import(pathToFileURL(require.resolve('@farmslot/recipe-runner')).href);
-  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL } = await import(pathToFileURL(require.resolve('@farmslot/protocol')).href);
-  const { validateRuntimeProof } = await import(pathToFileURL(require.resolve('@farmslot/recipe-cli/harness')).href);
+  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await importHarnessModule(lock.source.packageRoot, 'runner', ['dist/engine/runner/index.js']);
+  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL } = await importHarnessModule(lock.source.packageRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
+  const { validateRuntimeProof } = await importHarnessModule(lock.source.packageRoot, 'harness', ['dist/engine/cli/harness/index.js']);
   assert.equal(typeof validateRuntimeProof, 'function', 'The locked harness must provide portable runtime proof validation');
   const source = await json(path.join(artifacts, 'qa-scope.json'));
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');

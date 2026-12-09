@@ -516,6 +516,7 @@ RETIRED_SKILLS=(
   "mms-recipe-evidence|renamed mms-recipe-pretty-pr"
   "mms-recipe-fixbug|renamed mms-recipe-fix-bug"
   "mms-recipe-quality|folded into the harness"
+  "mms-instrumentation|renamed mms-sentry-spans"
 )
 
 remove_retired_skills() {
