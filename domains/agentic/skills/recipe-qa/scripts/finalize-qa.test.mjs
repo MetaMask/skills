@@ -21,12 +21,12 @@ async function setup() {
   await writeFile(path.join(cook, 'resolve-harness'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const provider = path.join(root, 'provider');
   await mkdir(provider);
-  await writeFile(path.join(provider, 'package.json'), '{}');
+  await writeFile(path.join(provider, 'package.json'), json({ type: 'module' }));
   const modules = {
-    '@farmslot/protocol': `import { createHash } from 'node:crypto';
+    'dist/engine/core/index.js': `import { createHash } from 'node:crypto';
       export const RECIPE_SUITE_SCOPE_SCHEMA_URL = 'https://example.test/suite';
       export const digestRecipeDocument = value => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');`,
-    '@farmslot/recipe-runner': `import { readFile, writeFile } from 'node:fs/promises'; import path from 'node:path';
+    'dist/engine/runner/index.js': `import { readFile, writeFile } from 'node:fs/promises'; import path from 'node:path';
       export const freezeRecipeSuiteScope = scope => ({ scope });
       export async function finalizeRecipeSuite({ scope, resolutions, outputDir }) {
         const rows = [];
@@ -37,15 +37,13 @@ async function setup() {
         }
         await writeFile(path.join(outputDir, 'suite-result.json'), JSON.stringify({ resolutions: rows }));
       }`,
-    '@farmslot/recipe-cli': `import assert from 'node:assert/strict';
+    'dist/engine/cli/harness/index.js': `import assert from 'node:assert/strict';
       export function validateRuntimeProof({ summary }) { assert.equal(summary.status, 'pass', 'Package failed'); }`,
   };
-  for (const [name, source] of Object.entries(modules)) {
-    const dir = path.join(provider, 'node_modules', name);
-    await mkdir(dir, { recursive: true });
-    const exports = name === '@farmslot/recipe-cli' ? { './harness': './index.mjs' } : './index.mjs';
-    await writeFile(path.join(dir, 'package.json'), json({ name, type: 'module', exports }));
-    await writeFile(path.join(dir, 'index.mjs'), source);
+  for (const [relative, source] of Object.entries(modules)) {
+    const file = path.join(provider, relative);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, source);
   }
   const input = { runId: 'recorded-run', profile: { id: 'qa' }, inputs: { target: 'pinned' } };
   const source = { baseSha: 'a'.repeat(40), headSha: 'b'.repeat(40), cases: ['visible', 'conformance'] };
@@ -153,10 +151,9 @@ test('retained tasks use the installed pin verifier before loading their locked 
   const scripts = path.join(f.root, 'skills/recipe-qa/scripts');
   await cp(baseline.scripts, scripts, { recursive: true });
   const trusted = path.join(f.root, 'installed');
-  const sdk = path.join(trusted, 'node_modules/@farmslot/recipe-cli');
-  await mkdir(sdk, { recursive: true });
-  await writeFile(path.join(sdk, 'package.json'), json({ name: '@farmslot/recipe-cli', type: 'module', exports: { './harness': './index.mjs' } }));
-  await writeFile(path.join(sdk, 'index.mjs'), `import { readFileSync, writeFileSync } from 'node:fs';
+  await mkdir(path.join(trusted, 'dist/engine/cli/harness'), { recursive: true });
+  await writeFile(path.join(trusted, 'package.json'), json({ name: '@metamask/experimental-metamask-harness', type: 'module' }));
+  await writeFile(path.join(trusted, 'dist/engine/cli/harness/index.js'), `import { readFileSync, writeFileSync } from 'node:fs';
     import path from 'node:path';
     export function verifySelectedTask(task) {
       if (process.env.REJECT_TEST_PIN) throw new Error('TASK_INPUT_CHANGED');
