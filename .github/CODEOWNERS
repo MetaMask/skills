@@ -48,20 +48,52 @@
 /domains/coding/         @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 /domains/general/        @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/observability/  @MetaMask/sre @MetaMask/api-platform @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
-/domains/observability/skills/*/repos/metamask-extension.md @MetaMask/extension-platform
-/domains/observability/skills/*/repos/metamask-mobile.md    @MetaMask/mobile-platform
 /domains/performance/    @MetaMask/performance-council @MetaMask/engineering
 /domains/planning/       @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/platform/       @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
-/domains/platform/skills/*/repos/metamask-extension.md      @MetaMask/extension-platform
-/domains/platform/skills/*/repos/metamask-mobile.md         @MetaMask/mobile-platform
 /domains/pr-workflow/    @MetaMask/extension-platform @MetaMask/mobile-platform
+/domains/security/       @MetaMask/extension-platform
+/domains/stability/      @MetaMask/extension-platform @MetaMask/mobile-platform
 /domains/testing/        @MetaMask/qa
 /domains/typescript/     @MetaMask/extension-platform @MetaMask/mobile-platform
-/domains/typescript/skills/*/repos/metamask-extension.md    @MetaMask/extension-platform
-/domains/typescript/skills/*/repos/metamask-mobile.md       @MetaMask/mobile-platform
 /domains/ui/             @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
 /domains/web3-tools/     @MetaMask/developer-relations @MetaMask/extension-platform @MetaMask/mobile-platform
+
+# A repo overlay named metamask-extension.md, metamask-mobile.md or core.md names one
+# target repo, so that repo's platform team owns it by default. An overlay named for
+# any other repo keeps the owners of its domain.
+# These lines come after the domain rules because the last matching pattern wins.
+**/repos/metamask-extension.md                              @MetaMask/extension-platform
+**/repos/metamask-mobile.md                                 @MetaMask/mobile-platform
+**/repos/core.md                                            @MetaMask/core-platform
+
+# Exceptions to the defaults above: in these domains the domain's own team owns the repo overlays.
+# A domain is listed when none of @MetaMask/extension-platform, @MetaMask/mobile-platform
+# or @MetaMask/core-platform owns it, whether or not it has a repo overlay yet.
+/domains/agentic/**/repos/                                  @MetaMask/perps
+/domains/api-platform/**/repos/                             @MetaMask/api-platform @MetaMask/wallet-api-platform-engineers
+/domains/assets/**/repos/                                   @MetaMask/metamask-assets
+/domains/card/**/repos/                                     @MetaMask/card
+/domains/engagement/**/repos/                               @MetaMask/engagement
+/domains/notifications/**/repos/                            @MetaMask/notifications
+/domains/performance/**/repos/                              @MetaMask/performance-council @MetaMask/engineering
+/domains/perps/**/repos/                                    @MetaMask/perps
+/domains/portfolio/**/repos/                                @MetaMask/portfolio
+/domains/swaps/**/repos/                                    @MetaMask/swaps-engineers
+/domains/testing/**/repos/                                  @MetaMask/qa
+/domains/transactions/**/repos/                             @MetaMask/transactions
+/domains/ui/**/repos/                                       @MetaMask/design-system-engineers @MetaMask/design-system @MetaMask/engineering
+/domains/web3auth/**/repos/                                 @MetaMask/web3auth @MetaMask/web3auth-platform
+
+# Analytics content sits in the platform domain, not in an analytics domain, so the
+# /domains/analytics/ rule above matches none of it and the data council needs these
+# lines to reach it. They come after the repo-overlay defaults so each overlay keeps
+# its own target repo's platform team beside the council.
+/domains/platform/skills/analytics/                             @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
+/domains/platform/skills/analytics/repos/metamask-extension.md  @MetaMask/data-council @MetaMask/extension-platform
+/domains/platform/skills/analytics/repos/metamask-mobile.md     @MetaMask/data-council @MetaMask/mobile-platform
+/domains/platform/knowledge/analytics-identity.md               @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
+/domains/platform/knowledge/segment-governance.md               @MetaMask/data-council @MetaMask/extension-platform @MetaMask/mobile-platform @MetaMask/core-platform
 
 # The CODEOWNERS file constitutes an agreement amongst organization
 # admins and maintainers to restrict approval capabilities to a subset
