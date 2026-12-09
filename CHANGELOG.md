@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add `perps/perps-manual-cpu-profile-audit`: a step-by-step workflow that takes a Perps slowdown from complaint to proven fix using a Hermes CPU profile recorded by hand in the shake-menu profiler, with a MetaMask Mobile overlay and a standalone `.cpuprofile` analyzer script (fixed metric table, baseline noise band, capture check, time windows). ([#205](https://github.com/MetaMask/skills/pull/205))
 
+### Changed
+
+- Update `testing/visual-testing` for `@metamask/client-mcp-core` 0.17.0. The CLI reference no longer calls session events (`mm events`, `mm logs`, `mm network`) browser only, since `mm events` and `mm logs` also run on mobile; Extension behaviour is unchanged. ([#349](https://github.com/MetaMask/skills/pull/349))
+- Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.17.0 and `@metamask/device-mcp` 0.11.0. `--testid` and refs match the whole identifier, case-sensitively (Android: the whole `resource-id`), and fail instead of acting on a longer ID that contains the value. The skill explains the `warnings` field (`ax-tree-fallback`, `ax-tree-truncated`): the tree is partial, so confirm the screen with a control that is present and tap a missing element with `mm tap-coordinates`. Wallet home is confirmed with `account-picker` on both platforms. `mm events` and `mm logs` (Hermes console errors and uncaught JS errors) replace the console interceptor in `references/runtime-monitoring.md`; the fetch interceptor stays, because `mm network` is browser only. ([#350](https://github.com/MetaMask/skills/pull/350))
+
 ## [0.6.0]
 
 ### Added

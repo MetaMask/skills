@@ -266,10 +266,16 @@ function harnessResolver() {
   return path.resolve(__dirname, '../..', cookSkillDir, 'scripts/resolve-harness');
 }
 
+const ACCEPTED_HARNESS_PACKAGES = new Set([
+  '@metamask/metamask-harness',
+  '@metamask/experimental-metamask-harness',
+  '@deeeed/metamask-harness',
+]);
+
 function verifyHarnessReceipt(taskDir) {
   const receipt = readJson(path.join(taskDir, 'artifacts/harness-provenance.json'));
   if (
-    receipt?.package?.name !== '@deeeed/metamask-harness'
+    !ACCEPTED_HARNESS_PACKAGES.has(receipt?.package?.name)
     || typeof receipt.source?.packageRoot !== 'string'
     || typeof receipt.resolvedExecutable !== 'string'
     || typeof receipt.entrySha256 !== 'string'
