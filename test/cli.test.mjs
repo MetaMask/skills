@@ -515,11 +515,7 @@ describe('installed knowledge references resolve', () => {
 describe('corpus: knowledge citations resolve', () => {
   // Tests what the installer delivers: the citing domain ships the file, or exactly one other
   // domain does. KNOWN_UNRESOLVED holds only citations no domain can satisfy, and may only shrink.
-  const KNOWN_UNRESOLVED = new Set([
-    'domains/observability/skills/instrumentation/skill.md → knowledge/metrametrics-identity.md',
-    'domains/observability/skills/instrumentation/skill.md → knowledge/segment-governance.md',
-    'domains/observability/skills/sentry-quota/skill.md → knowledge/segment-governance.md',
-  ]);
+  const KNOWN_UNRESOLVED = new Set([]);
 
   function collectCitations(domainsDir) {
     const found = [];
