@@ -19,6 +19,12 @@ const INTERNAL_OWNERS = new Set(['MetaMask', 'Consensys']);
 // RFC 2606 reserves `example` for documentation, and `owner/repo` is the slug GitHub's own
 // API docs use. Neither resolves.
 const PLACEHOLDER = /^(YOUR|MY|<|\$\{|example$|owner$)/u;
+// Test fixtures whose synthetic URLs are data, not references anyone follows. Keyed by path,
+// never by the URL: naming it here would republish the thing the check exists to catch. Only
+// ever shrinks — a path whose fixture URLs are gone is reported below.
+const KNOWN_FIXTURE_REFS = new Set([
+  'domains/agentic/skills/recipe-qa/scripts/acquire-official-artifact.test.mjs',
+]);
 const REPO_REF = /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9][\w.-]*)\/([A-Za-z0-9][\w.-]*)/gu;
 const TEXT = /\.(md|sh|py|mjs|cjs|js|ya?ml|json|tsx?)$/u;
 
@@ -44,7 +50,17 @@ for (const file of walk(ROOT)) {
   }
 }
 
-if (refs.size === 0) {
+// Drop references that only a known fixture names, and record which exemptions did work.
+const usedFixtures = new Set();
+for (const [key, files] of [...refs]) {
+  const visible = [...files].filter((f) => !KNOWN_FIXTURE_REFS.has(f));
+  if (visible.length > 0) { refs.set(key, new Set(visible)); continue; }
+  for (const f of files) usedFixtures.add(f);
+  refs.delete(key);
+}
+const staleFixtures = [...KNOWN_FIXTURE_REFS].filter((f) => !usedFixtures.has(f));
+
+if (refs.size === 0 && staleFixtures.length === 0) {
   console.log('check-public-refs: no repository references found');
   process.exit(0);
 }
@@ -67,6 +83,11 @@ for (const [key, files] of [...refs].sort()) {
 }
 
 console.log(`\ncheck-public-refs: ${refs.size} repository reference(s) checked`);
+if (staleFixtures.length > 0) {
+  console.error('These paths no longer need their exemption — remove them from KNOWN_FIXTURE_REFS:');
+  for (const f of staleFixtures) console.error(`          ${f}`);
+  process.exit(1);
+}
 if (unknown > 0 && bad === 0) { console.error(`${unknown} could not be checked — offline?`); process.exit(2); }
 if (bad > 0) { console.error(`${bad} unresolvable. Cite an org-owned location, or state the rule without the example.`); process.exit(1); }
 console.log('every referenced repository resolves anonymously');
