@@ -83,14 +83,18 @@ const CODE_FILE_RE = /\.(?:[cm]?[jt]sx?)$/i;
 const TS_FILE_RE = /\.(?:[cm]?tsx?)$/i;
 const JSX_FILE_RE = /\.[jt]sx$/i;
 const DECLARATION_FILE_RE = /\.d\.[cm]?ts$/i;
-const TEST_OR_MOCK_PATH_RE = /(?:^|\/)(?:__tests__|__mocks__|test|tests)\/|\.(?:test|spec|stories|mock)\.[cm]?[jt]sx?$/i;
+const TEST_OR_MOCK_DIR_RE = /(?:^|\/)(?:__tests__|__mocks__|test|tests)\//i;
+const TEST_OR_MOCK_FILE_RE = /\.(?:test|spec|stories|mock)\.[cm]?[jt]sx?$/i;
 const UNIT_TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i;
 const E2E_PATH_RE = /(?:^|\/)e2e\//i;
 const CLI_OR_SCRIPT_PATH_RE = /(?:^|\/)(?:cli|scripts|bin)\//i;
 const STYLE_FILE_RE = /\.(?:styles?|theme|css)\.[cm]?[jt]sx?$/i;
 
-const FINANCIAL_PERPS_PATH_RE =
-  /(?:^|\/)[^/]*(?:perps|perpetual|hyperliquid|lighter)[^/]*(?:\/|$)|(?:^|\/)(?:domain|order|orders|queries|trading|positions|balances|margin|pnl|fees|tpsl|liquidation|funding)(?:\/|$)|(?:^|\/)[^/]*(?:order|position|margin|leverage|pnl|fee|balance|price|funding|liquidation|tpsl|trade|sizing)[^/]*\.[cm]?[jt]sx?$/i;
+const PERPS_PATH_SEGMENT_RE = /(?:^|\/)[^/]*(?:perps|perpetual|hyperliquid|lighter)[^/]*(?:\/|$)/i;
+const FINANCIAL_DIR_SEGMENT_RE =
+  /(?:^|\/)(?:domain|order|orders|queries|trading|positions|balances|margin|pnl|fees|tpsl|liquidation|funding)(?:\/|$)/i;
+const FINANCIAL_FILENAME_RE =
+  /(?:^|\/)[^/]*(?:order|position|margin|leverage|pnl|fee|balance|price|funding|liquidation|tpsl|trade|sizing)[^/]*\.[cm]?[jt]sx?$/i;
 
 const UNSAFE_CAST_RE = /\bas\s+unknown\s+as\b|\bas\s+any\b/;
 const REFETCH_INTERVAL_RE = /\brefetchInterval(?:InBackground)?\s*(?::|=)/;
@@ -449,7 +453,12 @@ export function parseUnifiedDiff(diffText) {
 }
 
 function isNonTestSourceFile(file) {
-  return CODE_FILE_RE.test(file) && !DECLARATION_FILE_RE.test(file) && !TEST_OR_MOCK_PATH_RE.test(file);
+  return (
+    CODE_FILE_RE.test(file) &&
+    !DECLARATION_FILE_RE.test(file) &&
+    !TEST_OR_MOCK_DIR_RE.test(file) &&
+    !TEST_OR_MOCK_FILE_RE.test(file)
+  );
 }
 
 function isUnitTestFile(file) {
@@ -457,7 +466,13 @@ function isUnitTestFile(file) {
 }
 
 function isFinancialPerpsFile(file) {
-  return isNonTestSourceFile(file) && !STYLE_FILE_RE.test(file) && FINANCIAL_PERPS_PATH_RE.test(file);
+  return (
+    isNonTestSourceFile(file) &&
+    !STYLE_FILE_RE.test(file) &&
+    (PERPS_PATH_SEGMENT_RE.test(file) ||
+      FINANCIAL_DIR_SEGMENT_RE.test(file) ||
+      FINANCIAL_FILENAME_RE.test(file))
+  );
 }
 
 function makeFinding(ruleId, entry, overrides = {}) {
