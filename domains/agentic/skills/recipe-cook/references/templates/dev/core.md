@@ -2,6 +2,7 @@
 platforms: [core, cli]
 description: Core dev checklist with runtime proof.
 produces: [artifacts/no-change-report.md]
+postRunDebrief: true
 ---
 
 # Core dev checklist
@@ -29,7 +30,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 6. Build the AC matrix
   Rules: proof-rules.md, Plan and baseline.
 - [ ] 7. Record the target and rationale
-  Target packages/controllers and fixtures, proven headless through `state`, `command` or `log` without PNGs (rules: proof-rules.md, Plan and baseline).
+  Target packages/controllers and fixtures, proven headless through `state`, `command` or `log` without PNGs or UI/client click-to-ACK captures (rules: proof-rules.md, Plan and baseline).
 - [ ] 8. Plan the proof and apply the Mainnet policy
   The recipe drives the controller through its public API as Mobile or Extension do (real messenger, mocked only at the network boundary) and asserts the observable state or event; a Jest or unit-test probe is never the proof.
   Sign real testnet orders only with a testnet-wallet fixture; otherwise use read paths and record why.
@@ -38,7 +39,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Discover with `mm-harness run --list --json`, draft in reuse order and require `mm-harness run <recipe> --plan` PASS (rules: proof-rules.md, Development).
   Run it with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; it must fail at the first new-behavior AC assertion, not setup. If every AC is a regression guard, it must pass end to end instead.
   Record the recipe path and command. Implement only after this gate is marked PASS.
-  App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
+  Headless controller/venue/benchmark recipe only (no UI/client click-to-ACK captures); unit/regression tests come in Validate (rules: proof-rules.md, Plan and baseline).
 
 ## Implement
 - [ ] 10. Implement the gated, AC-mapped change
@@ -71,7 +72,8 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
 - [ ] 18. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md`, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
-  Write the media-free `artifacts/evidence-manifest.json`, `artifacts/report.md` and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
+  Write the media-free `artifacts/evidence-manifest.json`, `artifacts/report.md` (including a contract impact matrix when public contracts change) and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
+  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
   Finish with `<task>/mark complete --mark-last`.
 
 When the frozen terminal contract requires `artifacts/recipe-decision.json`, use the shared proof-decision fields; diagnose and repair missing runtime prerequisites first.

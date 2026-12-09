@@ -2,6 +2,7 @@
 platforms: [mobile, ios, android, extension, chrome-extension, core, cli]
 description: Validate a frozen PR, range or landed-change window using a dynamic recipe set and required runtime smoke proof.
 produces: [artifacts/learnings.md, artifacts/recipe-quality.json]
+postRunDebrief: true
 ---
 
 # Runtime QA checklist
@@ -62,4 +63,5 @@ produces: [artifacts/learnings.md, artifacts/recipe-quality.json]
 - [ ] 7. Complete through the task's mark wrapper
   Render `artifacts/report.html` from structured evidence through `/mms-recipe-qa/references/html-report.md`; never duplicate it in Markdown. Headline frozen in-scope PRs/tickets with per-criterion verdicts/evidence; keep other observations supplementary.
   In `artifacts/retrospective.md`, record reused/new recipes, setup/first-smoke/authoring/execution time, failed attempts, assertion/selector changes with reasons, operator interventions and ranked improvements with owning layers. For each flake, retain earliest-failure evidence, diagnosed cause or explicit unknown, owner and fix PR/pending status. A passing retry is not a fix. Use native usage only when available.
+  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
   Complete after satisfying the task's artifact contract. If the terminal artifact contract is unsatisfied, retain the report and mark failed/partial. Keep shared tools immutable; propose improvements for later runs.
