@@ -15,7 +15,7 @@ Reference: [MetaMask Coding Guidelines](https://github.com/MetaMask/metamask-ext
 - **ALWAYS write new components and utilities in TypeScript**
 - Enforce proper typing (avoid `any` unless absolutely necessary)
 - Convert each JavaScript file a PR changes to TypeScript in that PR, test files first
-  - **Requirement:** the converted file satisfies the skills in the `typescript` domain
+  - **Requirement:** the converted file satisfies the skills in the `typescript` domain, and above all adds no silent failure (`tsc-blindspots`), no type written by hand where `derive-types` derives it, and no `any` outside the exceptions `avoid-any` allows
   - **Exception:** leave a file in JavaScript only where converting would change runtime behavior or an exported API, and say why in the PR
   - Rename with `git mv` so history follows. Remove the old path from `development/ts-migration-dashboard/files-to-convert.json`, and rename the file's key in `test/jest/console-baseline-unit.json` or `console-baseline-integration.json` if it has one, since the baseline is keyed by test file path
 - If replacing a component, use TypeScript
@@ -743,7 +743,7 @@ Before submitting a PR, ensure:
 
 - [ ] New code is written in TypeScript
 - [ ] JavaScript files the PR changes, tests included, are converted to TypeScript. **Exception:** a file left in JavaScript because converting would change runtime behavior or an exported API, with the reason in the PR
-- [ ] Converted files satisfy the skills in the `typescript` domain
+- [ ] Converted files satisfy the skills in the `typescript` domain, and add no silent failure, no type written by hand where it can be derived and no `any` outside the exceptions `avoid-any` allows
 - [ ] Types are explicitly defined (no implicit any)
 - [ ] Interfaces/types are properly documented
 
