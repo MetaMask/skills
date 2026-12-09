@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.17.0 and `@metamask/device-mcp` 0.11.0. `--testid` and refs match the whole identifier, case-sensitively (Android: the whole `resource-id`), and fail instead of acting on a longer ID that contains the value. The skill explains the `warnings` field (`ax-tree-fallback`, `ax-tree-truncated`): the tree is partial, so confirm the screen with a control that is present and tap a missing element with `mm tap-coordinates`. Wallet home is confirmed with `account-picker` on both platforms. `mm events` and `mm logs` (Hermes console errors and uncaught JS errors) replace the console interceptor in `references/runtime-monitoring.md`; the fetch interceptor stays, because `mm network` is browser only. ([#350](https://github.com/MetaMask/skills/pull/350))
+
 ## [0.6.0]
 
 ### Added
@@ -19,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.17.0 and `@metamask/device-mcp` 0.11.0. `--testid` and refs match the whole identifier, case-sensitively (Android: the whole `resource-id`), and fail instead of acting on a longer ID that contains the value. The skill explains the `warnings` field (`ax-tree-fallback`, `ax-tree-truncated`): the tree is partial, so confirm the screen with a control that is present and tap a missing element with `mm tap-coordinates`. Wallet home is confirmed with `account-picker` on both platforms. `mm events` and `mm logs` (Hermes console errors and uncaught JS errors) replace the console interceptor in `references/runtime-monitoring.md`; the fetch interceptor stays, because `mm network` is browser only. ([#350](https://github.com/MetaMask/skills/pull/350))
+- Document in `observability/instrumentation` when an error belongs in Sentry versus Segment: keep Sentry for unexpected failures, and track expected, already-handled errors with `trackErrorAsAnalytics` (reference: metamask-extension#48523). ([#346](https://github.com/MetaMask/skills/pull/346))
 - Migrate existing Appium scenarios down in `testing/mobile-testing` when writing or fixing tests: an in-scope spec in the touched feature with no device/native boundary moves to component-view or integration in the same change, without asking (`references/placement/e2e-to-lower-layer.md`). Specs outside the touched feature stay as they are. ([#216](https://github.com/MetaMask/skills/pull/216))
 - Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.16.1 and `@metamask/device-mcp` 0.10.0. Refs of unnamed or `ambiguous` nodes only work with `mm click`, which taps them at their bounds (`target` ends in ` (bounds)`); other target commands refuse them with `MM_TARGET_NOT_FOUND` and a `hint`. An unknown command or a bad `launch` value exits 2 before any daemon starts, and a non-integer numeric flag such as `--timeout abc` exits 2 instead of being dropped. iOS `mm type <field> ""` exits 0, `mm cdp` and `mm hermes-targets` keep the Metro port the launch resolved from `MM_METRO_PORT`, and daemon log lines name the call's target. ([#329](https://github.com/MetaMask/skills/pull/329))
 - Update `testing/visual-testing` for `@metamask/client-mcp-core` 0.16.1. `mm screenshot --selector` or `--frame` with `--timeout` waits that long for a missing element (without it, the command still fails after 2 s with `MM_TARGET_NOT_FOUND`), and the TradingView chart notes say that its canvas is in a nested iframe that `--frame` does not enter. ([#328](https://github.com/MetaMask/skills/pull/328))

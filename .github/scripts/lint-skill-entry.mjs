@@ -143,9 +143,31 @@ export function lintSkill(skill) {
     }
   }
 
+  // README.md documents a repos/ that omits a repo as the way to skip the skill there, so
+  // only the absence of repos/ altogether is unchosen. `scope: user` has no repo to target.
+  if (raw.scope !== 'user' && skill.repos.length === 0) {
+    warnings.push(
+      `no repos/ overlay; installs into every repo (${KNOWN_REPOS.join(', ')}) with no ` +
+        `repo-specific guidance. Add a repos/<repo>.md per consumer, or leave as-is if the ` +
+        `skill is genuinely repo-agnostic.`,
+    );
+  }
+
   for (const key of Object.keys(raw)) {
     if (!KNOWN_FRONTMATTER.includes(key) && key !== 'alwaysApply') {
       warnings.push(`unknown frontmatter key "${key}"; operators silently ignore unrecognised keys (typo?)`);
+    }
+  }
+
+  // Operators expose only the prefixed name, so a bare `/<name>` in a description is wrong.
+  // The lookbehind must keep a scoped package or path (`@metamask/gator-cli`) from matching.
+  if (raw.description && raw.name) {
+    const bare = new RegExp(`(?<![\\w@/-])/${raw.name}\\b`, 'u');
+    const prefixed = new RegExp(`(?<![\\w@/-])/${INSTALLED_PREFIX}${raw.name}\\b`, 'u');
+    if (bare.test(raw.description) && !prefixed.test(raw.description)) {
+      errors.push(
+        `\`description\` advertises \`/${raw.name}\` but the installer emits \`${INSTALLED_PREFIX}${raw.name}\`; name the installed form`,
+      );
     }
   }
 
