@@ -114,6 +114,17 @@ describe('perps-manual-cpu-profile-audit analyzer', () => {
     assert.equal(out.metrics['frame:B'].value, 50);
   });
 
+  test('ends a task at the first idle sample', () => {
+    const samples = [];
+    for (let i = 0; i < 3000; i += 1) {
+      samples.push({ ts: String(START_TS + i * INTERVAL_US), sf: i % 2 === 0 ? B : IDLE, weight: '1' });
+    }
+    const file = write('alternating.cpuprofile', { traceEvents: [], samples, stackFrames: STACK_FRAMES });
+    const out = runJson([file]);
+    assert.equal(out.metrics.tasksOver50.value, 0);
+    assert.equal(out.metrics.longestTaskMs.value, 10);
+  });
+
   test('lists the longest tasks with their offset from the first sample', () => {
     const file = write('longest.cpuprofile', buildProfile());
     const out = runJson([file]);
@@ -345,6 +356,13 @@ describe('perps-manual-cpu-profile-audit analyzer', () => {
       const result = run([file, '--check', '--min-seconds', '1', '--expect-version', '8.15.0', '--json']);
       assert.equal(result.status, 2);
       assert.equal(statusOf(JSON.parse(result.stdout), 'app-version'), 'fail');
+    });
+
+    test('skips the version check for Android file names', () => {
+      const file = write('sampling-profiler-trace1234567890.cpuprofile', buildProfile());
+      const result = run([file, '--check', '--min-seconds', '1', '--expect-version', '8.15.0', '--json']);
+      assert.equal(result.status, 0);
+      assert.equal(statusOf(JSON.parse(result.stdout), 'app-version'), 'skip');
     });
 
     test('warns about a mostly idle capture without failing it', () => {

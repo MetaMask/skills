@@ -21,7 +21,12 @@ Use a physical phone. These steps are for the person recording, in plain languag
 4. Do one pass of the plan, exactly as written, for the planned length.
 5. Shake again to bring the card back, then tap **Stop**.
 
-Each recording is saved as its own file, and earlier files are not overwritten. The name looks like `io.metamask.MetaMask_v8.15.0_1791215876954.cpuprofile`: the app id, the version, and the time. Do not rename it. The analyzer reads the version from the name.
+Each recording is saved as its own file. Do not rename it.
+
+- **iPhone:** the name looks like `io.metamask.MetaMask_v8.15.0_1791215876954.cpuprofile`: the app id, the version, and the time it was saved. The analyzer reads the version from the name.
+- **Android:** the name looks like `sampling-profiler-trace1234567890.cpuprofile`, with no version and no usable time. The version check is skipped, so write the version down from the phone.
+
+On both, transfer each file right after you tap Stop, before the next recording. Files are matched to passes by the order you send them.
 
 ## Phone settings that change results
 
@@ -37,7 +42,7 @@ Add the ones that apply to **Before you start**:
 
 ## Getting the file off the phone
 
-- **iPhone:** after Stop, tap **Export** on the card. In the share sheet, send the file to yourself with AirDrop, Files, iCloud, or any app you use. iOS saves the file in the app's cache, so Export is how you get it out.
+- **iPhone:** after Stop, tap **Export** on the card. In the share sheet, send the file to yourself with AirDrop, Files, iCloud, or any app you use. iOS saves the file in the app's cache, so Export is how you get it out. Export only shares the latest recording, so export before you record the next one.
 - **Android:** the file is saved to the phone's **Downloads** folder automatically when you tap Stop. Open the Files app, find it in Downloads, and share it with an app you already use, or plug the phone into a computer with a USB cable and copy it from Downloads.
 
 Write down the app version and build number from the phone as you go. The file name carries the version only.

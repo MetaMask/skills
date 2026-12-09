@@ -82,11 +82,11 @@ Write the full plan to the investigation file and set the status to `awaiting-ca
 
 1. The hypothesis, in one sentence.
 2. **Before you start**: the build, device, and state checklist, one line each.
-3. **What you do next**: every capture written out as literal steps, in the order to record them, including how to start and stop the profiler and how to get the files off the phone for their platform. Write each pass once and refer back to it for repeats ("Repeat step 2"). Say the order matters because files are matched to passes by their timestamp.
+3. **What you do next**: every capture written out as literal steps, in the order to record them, including how to start and stop the profiler and how to get the files off the phone for their platform. Write each pass once and refer back to it for repeats ("Repeat step 2"). Tell them to transfer each file right after they tap Stop, before the next recording: files are matched to passes by the order they arrive, not by their names.
 
 ## Step 2: Capture
 
-The person records and hands back the file. Give them the recording steps and the file-transfer steps for their platform. Remind them to keep the file name as it is: the script reads the app version from it.
+The person records and hands back the file. Give them the recording steps and the file-transfer steps for their platform. Remind them to send each file as soon as they stop, and to keep the file name as it is: on iOS the script reads the app version from it.
 
 ## Step 3: Check
 
@@ -105,7 +105,7 @@ Each line is `PASS`, `WARN`, `FAIL`, or `SKIP`. Exit code 2 means a `FAIL`. Do n
 | `expect:<frame>` FAIL | The screen was not reached, or the build strips that name. Redo the taps from the plan. If the screen is right, check the component name in the code and fix the plan. |
 | `idle-share` WARN | Mostly idle. The interaction may be missing from the capture, or the slowness is not JS work. Ask when in the capture the slowness happened, then see step 4. |
 | `sampling-gaps` WARN | Part of the capture has no samples. The profiler paused or the app went to the background. Redo without leaving the app or locking the screen. |
-| `app-version` SKIP | The file name has no usable version, or none was expected. Record the build yourself. |
+| `app-version` SKIP | The file name has no usable version (always the case on Android), or none was expected. Record the version and build yourself. |
 | `expected-screens` SKIP | No `--expect` frames were given, so the screens are not confirmed. Add them and rerun. |
 
 Record the passing capture as a row in the investigation file. Note the build number yourself: the file name carries the version only, not the build number or whether it was an RC or exp build.
@@ -160,7 +160,7 @@ Turn a confirmed finding into a ticket draft in the investigation file: problem,
 
 - **Idle**: the share of samples whose stack is only the root frame.
 - **Tracked frames**: inclusive share of busy JS, meaning the share of non-idle samples that have the frame anywhere in the stack. `--frames` adds more.
-- **Tasks**: runs of consecutive busy samples. A new task starts when the gap between busy samples is more than 2.5 times the median sample interval. Counts for tasks of at least 50, 100, and 300 ms, and the longest.
+- **Tasks**: runs of consecutive busy samples. A task ends at the first idle sample, or when the gap between busy samples is more than 2.5 times the median sample interval. Counts for tasks of at least 50, 100, and 300 ms, and the longest.
 - **Longest tasks** with their offset, **top frames** by self and inclusive time, and `--window` to isolate a moment.
 
 It also drops a leading sample that sits far from the rest (likely a profiler start marker) and says so. Every number is a share of samples at about 12 ms spacing, not a wall-clock measurement. Native and network time that the JS thread does not run are not in the profile.

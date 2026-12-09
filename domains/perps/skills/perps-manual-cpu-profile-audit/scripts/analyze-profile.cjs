@@ -238,13 +238,15 @@ function deltas(samples) {
 }
 
 function fileFacts(file) {
-  const match = path.basename(file).match(/_v(\d+(?:\.\d+)+[^_]*)_(\d{10,})\.cpuprofile$/);
+  const name = path.basename(file);
+  const match = name.match(/_v(\d+(?:\.\d+)+[^_]*)_(\d{10,})\.cpuprofile$/);
   if (!match) {
-    return { version: null, capturedAt: null };
+    return { version: null, capturedAt: null, android: /^sampling-profiler-trace.*\.cpuprofile$/.test(name) };
   }
   const capturedAt = new Date(Number(match[2]));
   return {
     version: match[1],
+    android: false,
     capturedAt: Number.isNaN(capturedAt.getTime()) ? null : capturedAt.toISOString(),
   };
 }
@@ -295,6 +297,7 @@ function analyzeProfile(raw, file, { frameList, extraFrames, top, window }) {
   const selfCounts = new Map();
   const inclusiveCounts = new Map();
   const busy = [];
+  const timeline = [];
   let idleSamples = 0;
   let unresolved = 0;
 
@@ -304,8 +307,10 @@ function analyzeProfile(raw, file, { frameList, extraFrames, top, window }) {
       unresolved += 1;
     } else if (entry.chain[0] === ROOT_FRAME) {
       idleSamples += 1;
+      timeline.push({ ts: sample.ts, busy: false });
     } else {
       busy.push({ ts: sample.ts });
+      timeline.push({ ts: sample.ts, busy: true });
       const leaf = entry.chain[0];
       selfCounts.set(leaf, (selfCounts.get(leaf) || 0) + 1);
       for (const name of entry.names) {
@@ -334,8 +339,14 @@ function analyzeProfile(raw, file, { frameList, extraFrames, top, window }) {
       durationMs: (previous - start + intervalUs) / 1000,
     });
   };
-  for (const { ts } of busy) {
-    if (previous !== null && ts - previous <= intervalUs * TASK_GAP_FACTOR) {
+  for (const { ts, busy: isBusy } of timeline) {
+    if (!isBusy) {
+      if (start !== null) {
+        closeTask();
+        start = null;
+        previous = null;
+      }
+    } else if (previous !== null && ts - previous <= intervalUs * TASK_GAP_FACTOR) {
       previous = ts;
     } else {
       if (start !== null) {
@@ -345,7 +356,9 @@ function analyzeProfile(raw, file, { frameList, extraFrames, top, window }) {
       previous = ts;
     }
   }
-  closeTask();
+  if (start !== null) {
+    closeTask();
+  }
   const taskDurations = tasks.map((task) => task.durationMs);
 
   const pctBusy = (count) => (100 * count) / busySamples;
@@ -541,7 +554,9 @@ function runChecks(result, opts) {
   );
 
   if (opts.expectVersion) {
-    if (app.version === null) {
+    if (app.version === null && app.android) {
+      add('app-version', 'skip', `Android file names carry no version. Confirm ${opts.expectVersion} on the phone and note it yourself.`);
+    } else if (app.version === null) {
       add('app-version', 'warn', `cannot read the version from the file name, expected ${opts.expectVersion}`);
     } else {
       add(
