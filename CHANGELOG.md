@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.17.0 and `@metamask/device-mcp` 0.11.0. `--testid` and refs match the whole identifier, case-sensitively (Android: the whole `resource-id`), and fail instead of acting on a longer ID that contains the value. The skill explains the `warnings` field (`ax-tree-fallback`, `ax-tree-truncated`): the tree is partial, so confirm the screen with a control that is present and tap a missing element with `mm tap-coordinates`. Wallet home is confirmed with `account-picker` on both platforms. `mm events` and `mm logs` (Hermes console errors and uncaught JS errors) replace the console interceptor in `references/runtime-monitoring.md`; the fetch interceptor stays, because `mm network` is browser only. ([#350](https://github.com/MetaMask/skills/pull/350))
+
 ## [0.6.0]
 
 ### Added
