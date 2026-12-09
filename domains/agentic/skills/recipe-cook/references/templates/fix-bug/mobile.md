@@ -1,6 +1,7 @@
 ---
 platforms: [mobile, ios, android]
 description: Mobile fix-bug checklist with runtime proof.
+postRunDebrief: true
 ---
 
 # Mobile fix-bug checklist
@@ -91,4 +92,5 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 23. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md` with the root cause and marker SHA/log excerpt, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish). If review changes the candidate or selected proof, refresh steps 20–21, identify the changed review inputs, and send the revised inputs through the applicable review path before completion.
+  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
   Finish with `<task>/mark complete --mark-last`.

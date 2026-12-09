@@ -1,7 +1,7 @@
 ---
 maturity: experimental
 name: performance-attribution
-description: Attribute release-over-release p75/p95 performance movements to specific code changes via black-box diff analysis
+description: Attribute release-over-release p75/p95 performance movements to specific code changes via black-box diff analysis. Use when explaining a confirmed p75/p95 change across releases, building a per-release attribution catalog, auditing whether a performance initiative moved a metric, or attributing movement that spans the app and `@metamask/*` package bumps.
 ---
 
 # Performance Attribution
@@ -11,7 +11,7 @@ Pair a **measured** percentile movement (from Sentry Trace Explorer) with **blac
 ## When To Use
 
 - Explaining a confirmed p75/p95 latency change across releases
-- Building a per-release attribution catalogue (change → confidence → metric)
+- Building a per-release attribution catalog (change → confidence → metric)
 - Auditing whether a "performance initiative" actually moved a metric
 - Attributing movement that spans the app repo **and** `@metamask/*` core-package bumps
 
@@ -44,7 +44,7 @@ Hot-path categories — a change here can move a render metric:
 | Components | Virtualization & render patterns |
 | Dependencies | Version bumps change runtime behavior |
 
-Pattern catalogue — what to grep for:
+Pattern catalog — what to grep for:
 
 | Pattern | Signal | Confidence |
 |---|---|---|
