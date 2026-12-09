@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add `perps/perps-manual-cpu-profile-audit`: a step-by-step workflow that takes a Perps slowdown from complaint to proven fix using a Hermes CPU profile recorded by hand in the shake-menu profiler, with a MetaMask Mobile overlay and a standalone `.cpuprofile` analyzer script (fixed metric table, baseline noise band, capture check, time windows). ([#205](https://github.com/MetaMask/skills/pull/205))
+
 ### Changed
 
 - Update `testing/visual-testing` for `@metamask/client-mcp-core` 0.17.0. The CLI reference no longer calls session events (`mm events`, `mm logs`, `mm network`) browser only, since `mm events` and `mm logs` also run on mobile; Extension behaviour is unchanged. ([#349](https://github.com/MetaMask/skills/pull/349))
