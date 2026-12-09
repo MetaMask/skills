@@ -2,7 +2,7 @@
 // Presentation only: consumes recorded verdicts; never evaluates or changes proof.
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -138,8 +138,15 @@ export async function renderReport(data, assetRoot) {
       if (!timelineFile.startsWith(root + path.sep)) throw new Error('Timeline escapes the artifact directory');
       const timeline = JSON.parse(await readFile(timelineFile, 'utf8'));
       const lock = JSON.parse(await readFile(path.join(root, 'harness-provenance.json'), 'utf8'));
-      const require = createRequire(path.join(lock.source.packageRoot, 'package.json'));
-      const protocol = await import(pathToFileURL(require.resolve('@farmslot/protocol')).href);
+      const manifestPath = path.join(lock.source.packageRoot, 'package.json');
+      const manifest = existsSync(manifestPath) ? JSON.parse(await readFile(manifestPath, 'utf8')) : {};
+      const bundledProtocol = !manifest.dependencies?.['@farmslot/recipe-cli']
+        ? ['dist/core/index.js', 'dist/engine/core/index.js']
+            .map(relative => path.join(lock.source.packageRoot, relative))
+            .find(candidate => existsSync(candidate))
+        : undefined;
+      const require = createRequire(manifestPath);
+      const protocol = await import(pathToFileURL(bundledProtocol ?? require.resolve('@farmslot/protocol')).href);
       if (typeof protocol.validateRecipeRecordingTimelineDocument !== 'function' || protocol.validateRecipeRecordingTimelineDocument(timeline).status !== 'valid')
         throw new Error('Locked protocol must validate the recording timeline');
       const hash = createHash('sha256');

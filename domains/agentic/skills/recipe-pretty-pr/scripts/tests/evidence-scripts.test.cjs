@@ -793,6 +793,37 @@ try {
     assert.equal(fs.existsSync(ghLog), false, 'invalid HTML report reached GitHub');
   }
 
+  // Standalone MetaMask-scoped harness receipts package cleanly, while unknown packages fail closed.
+  for (const scopedPkg of ['@metamask/metamask-harness', '@metamask/experimental-metamask-harness']) {
+    const scopedSlug = scopedPkg.split('/').pop();
+    const scopedHarnessRoot = path.join(scratch, `scoped-${scopedSlug}`);
+    writeJson(path.join(scopedHarnessRoot, 'package.json'), {
+      name: scopedPkg,
+      version: '0.100.0',
+      bin: { 'mm-harness': 'bin/mm-harness' },
+    });
+    fs.mkdirSync(path.join(scopedHarnessRoot, 'dist/engine/cli/harness'), { recursive: true });
+    fs.writeFileSync(path.join(scopedHarnessRoot, 'dist/engine/cli/harness/index.js'), 'export {};\n');
+    fs.mkdirSync(path.join(scopedHarnessRoot, 'bin'), { recursive: true });
+    fs.copyFileSync(path.join(fakeHarnessRoot, 'bin/mm-harness'), path.join(scopedHarnessRoot, 'bin/mm-harness'));
+    fs.chmodSync(path.join(scopedHarnessRoot, 'bin/mm-harness'), 0o755);
+    const scopedFixture = makeRepo(`scoped-core-${scopedSlug}`, 'MetaMask/core');
+    makeCoreRun(scopedFixture.task);
+    mustRun(resolveHarnessScript, [scopedFixture.task], {
+      env: { MM_HARNESS_BIN: path.join(scopedHarnessRoot, 'bin/mm-harness') },
+    });
+    const scopedReceipt = JSON.parse(fs.readFileSync(path.join(scopedFixture.task, 'artifacts/harness-provenance.json'), 'utf8'));
+    assert.equal(scopedReceipt.package.name, scopedPkg);
+    mustRun(process.execPath, [packageScript, '--task', scopedFixture.task]);
+    writeJson(path.join(scopedFixture.task, 'artifacts/harness-provenance.json'), {
+      ...scopedReceipt,
+      package: { ...scopedReceipt.package, name: 'untrusted-harness' },
+    });
+    const unknownPkg = run(process.execPath, [packageScript, '--task', scopedFixture.task]);
+    assert.equal(unknownPkg.status, 1);
+    assert.match(unknownPkg.stderr, /Missing valid artifacts\/harness-provenance\.json/);
+  }
+
   console.log('recipe-pretty-pr Core headless packaging, consent, and platform regressions: PASS');
 } finally {
   fs.rmSync(scratch, { recursive: true, force: true });
