@@ -11,7 +11,7 @@ Recommended files:
 - `trace.json`: ordered node events with timestamps, status, intent, proof links, and linked artifacts.
 - `artifact-manifest.json`: reviewer-facing artifact index.
 
-Runner-generated recipe provenance, summary, trace, and screenshots are registered automatically. Use `index_artifacts` only for extra recipe-authored files. Follow the artifact directory printed by `mm-harness run` and keep that complete package; stdout alone is not recipe evidence.
+Runner-generated recipe provenance, summary, trace, and screenshots are registered automatically. Use `index_artifacts` only for extra recipe-authored files, and omit `nodeId` (or match the indexing node id) so artifact attribution matches the trace node. Follow the artifact directory printed by `mm-harness run` and keep that complete package; stdout alone is not recipe evidence.
 
 `artifact-manifest.json` shape:
 
