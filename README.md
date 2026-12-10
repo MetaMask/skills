@@ -137,6 +137,30 @@ tools/
 .targets.local.example          # template for maintainer config
 ```
 
+### Referring to domain knowledge from a skill
+
+`knowledge/` is copied **beside every skill in the domain**, so the installed tree is
+flatter than this repo's:
+
+```
+repo        domains/<area>/knowledge/x.md          domains/<area>/skills/<s>/skill.md
+installed   .claude/skills/mms-<s>/knowledge/x.md  .claude/skills/mms-<s>/SKILL.md
+```
+
+A skill body therefore reaches its knowledge as **`knowledge/x.md`** once installed, but as
+`../../knowledge/x.md` in the repo — and from a `references/` file the installed-relative form
+is `../knowledge/x.md` and the repo-relative form is `../../../knowledge/x.md`. **A repo-relative
+path is broken in the delivered output.** Cite by name, or by the installed-relative form:
+
+```markdown
+See the `selector-anti-patterns` knowledge file.        <!-- safe anywhere -->
+See [x](knowledge/selector-anti-patterns.md)            <!-- correct from an installed skill body -->
+See [x](../../knowledge/selector-anti-patterns.md)      <!-- repo-relative: 404 once installed -->
+```
+
+`test/cli.test.mjs` guards this: every `knowledge/…` reference in an emitted skill must
+resolve on disk after install.
+
 ## Domains today
 
 | Domain         | Audience          | Examples                                    |
@@ -147,7 +171,7 @@ tools/
 | `agentic`      | MM product eng    | Experimental recipe workflows and runtime proof tools |
 | `assets`       | MM product eng    | Assets domain skills |
 | `general`      | All agents        | `codex`, `gemini` CLI usage guides           |
-| `observability` | MM product eng   | Sentry/Grafana telemetry: instrumentation, queries, quota, local Spotlight |
+| `observability` | MM product eng   | Sentry/Grafana telemetry: spans, queries, quota, local Spotlight |
 | `performance`  | MM product eng    | React rendering, hooks, state perf, benchmark design and admission |
 | `perps`        | MM product eng    | Perps feature dev + review                  |
 | `pr-workflow`  | MM product eng    | PR title, description, changelog            |
@@ -395,7 +419,7 @@ homepage) are preserved through install — only `name`, `description`,
 `--exclude` / `SKILLS_EXCLUDE` still wins. The maturity filter runs before the
 base bypass, so `--maturity stable` drops a `base: true` experimental skill.
 A skill with a `repos/` directory and no overlay for `--repo` is skipped
-(this `analytics` skill installs for Mobile and is skipped for Extension).
+(the `navigation` skill installs for Mobile and is skipped for Extension).
 
 The 1,024-character ceiling tracks the strictest operator rather than an opinion
 about ideal length — descriptions well over 1,024 install and load in Claude Code,

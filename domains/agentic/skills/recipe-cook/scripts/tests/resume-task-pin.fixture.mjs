@@ -34,12 +34,13 @@ export async function retainedFixture(t, scenario) {
   const packRoot = path.join(root, 'project-pack');
   const retainedPack = path.join(root, 'pin/project-pack');
   const belowMinimum = scenario === 'pool-below-minimum';
-  const upgraded = ['pool-update', 'pool-no-registry', 'direct-no-pool', 'pool-below-minimum'].includes(scenario);
+  const scopedStandalone = scenario === 'scoped-standalone' || scenario === 'graduated-standalone';
+  const upgraded = ['pool-update', 'pool-no-registry', 'direct-no-pool', 'pool-below-minimum', 'scoped-standalone', 'graduated-standalone'].includes(scenario);
   const recordedVersion = belowMinimum ? '0.1.1' : upgraded ? '0.1.7' : '0.1.3';
   const configuredVersion = belowMinimum ? '0.1.6' : recommendedHarness;
   const retainedProvider = path.join(root, 'pin/provider');
-  const retainedCli = path.join(root, 'pin/farmslot');
-  const sdk = path.join(provider, 'node_modules/@farmslot/recipe-cli');
+  const retainedCli = path.join(root, 'pin/runner');
+  const sdk = path.join(provider, 'dist/engine/cli/harness');
   await mkdir(path.join(task, 'artifacts'), { recursive: true });
   await mkdir(path.join(task, 'inputs'), { recursive: true });
   await mkdir(path.join(retainedProvider, 'bin'), { recursive: true });
@@ -52,9 +53,16 @@ export async function retainedFixture(t, scenario) {
   const libraryFingerprint = createHash('sha256').update('library-v1').digest('hex');
   for (const installation of [originalProvider, retainedProvider, provider, poolProvider]) {
     await mkdir(path.join(installation, 'bin'), { recursive: true });
-    const version = upgraded && (installation === poolProvider || (installation === provider && scenario === 'direct-no-pool')) ? configuredVersion : recordedVersion;
-    await writeFile(path.join(installation, 'package.json'), JSON.stringify({ name: scenario === 'wrong-provider' ? '@farmslot/cli' : '@deeeed/metamask-harness', version, bin: { 'mm-harness': 'bin/mm-harness' } }));
-    await writeFile(path.join(installation, 'bin/mm-harness'), '#!/bin/sh\nROOT="$(cd "$(dirname "$0")/.." && pwd)"\nmkdir -p "$ROOT/node_modules/@deeeed"\n[ -e "$ROOT/node_modules/@deeeed/metamask-harness" ] || ln -s "$ROOT" "$ROOT/node_modules/@deeeed/metamask-harness"\nprintf \'{"package":"@deeeed/metamask-harness","version":"0.94.3"}\\n\'\n'.replace('0.94.3', version));
+    const version = upgraded && (installation === poolProvider || (installation === provider && (scenario === 'direct-no-pool' || scopedStandalone))) ? configuredVersion : recordedVersion;
+    const pkgName = scenario === 'wrong-provider'
+      ? '@other/wrong-cli'
+      : scenario === 'graduated-standalone'
+        ? '@metamask/metamask-harness'
+        : scenario === 'scoped-standalone'
+          ? '@metamask/experimental-metamask-harness'
+          : '@deeeed/metamask-harness';
+    await writeFile(path.join(installation, 'package.json'), JSON.stringify({ name: pkgName, version, type: 'module', bin: { 'mm-harness': 'bin/mm-harness' } }));
+    await writeFile(path.join(installation, 'bin/mm-harness'), '#!/bin/sh\nROOT="$(cd "$(dirname "$0")/.." && pwd)"\nmkdir -p "$ROOT/node_modules/@deeeed"\n[ -e "$ROOT/node_modules/@deeeed/metamask-harness" ] || ln -s "$ROOT" "$ROOT/node_modules/@deeeed/metamask-harness"\nprintf \'{"package":"PKG","version":"0.94.3"}\\n\'\n'.replace('PKG', pkgName).replace('0.94.3', version));
     await chmod(path.join(installation, 'bin/mm-harness'), 0o755);
   }
   await writeFile(retainedCli, '#!/bin/sh\nprintf \'%s\\n\' "$@"\n');
@@ -65,8 +73,7 @@ export async function retainedFixture(t, scenario) {
     'artifacts/harness-provenance.json': JSON.stringify({ package: { name: '@farmslot/cli', version: '0.3.0' }, source: { kind: 'task-retained', packageRoot: '/unused' }, resolvedExecutable: retainedCli, retainedInputs: [{ source: originalProvider, path: retainedProvider }, { source: packRoot, path: retainedPack }], bindingIdentity: { project: 'fixture', adapter: 'extension', provider: { sourceFingerprint: 'provider-proof' }, libraries: [{ name: 'perps', path: canonicalLibrary, sourceFingerprint: libraryFingerprint }] } }),
     'inputs/recipe-binding.json': JSON.stringify({ checkoutRoot: root, packRoot, provider: { root: originalProvider, module: path.join(originalProvider, 'dist/provider.js'), version: recordedVersion } }),
   })) await writeFile(path.join(task, name), contents);
-  await writeFile(path.join(sdk, 'package.json'), JSON.stringify({ name: '@farmslot/recipe-cli', type: 'module', exports: { './harness': './index.mjs' } }));
-  await writeFile(path.join(sdk, 'index.mjs'), `import { readFileSync } from 'node:fs';
+  const sdkSource = `import { readFileSync } from 'node:fs';
     import { createHash } from 'node:crypto';
     import path from 'node:path';
     export function verifySelectedTask(task) {
@@ -76,7 +83,7 @@ export async function retainedFixture(t, scenario) {
       return { sourceFingerprint: createHash('sha256').update(readFileSync(path.join(directory, 'source'))).digest('hex') };
     }
     export async function resolveHarnessContext() {
-      return { slot: ${JSON.stringify(['pool-update', 'pool-no-registry', 'pool-below-minimum', 'unsafe-pool'].includes(scenario) ? { value: 'one', poolFile: 'fixture-pool' } : { value: null })} };
+      return { slot: ${JSON.stringify(['pool-update', 'pool-no-registry', 'pool-below-minimum', 'unsafe-pool', 'scoped-standalone', 'graduated-standalone'].includes(scenario) ? { value: 'one', poolFile: 'fixture-pool' } : { value: null })} };
     }
     export async function resolveProjectContext(options) {
       if (Object.keys(options.load.env).length) throw new Error('Stale ambient provider reached pool selection');
@@ -89,7 +96,8 @@ export async function retainedFixture(t, scenario) {
     }
     export async function withTaskProjectHost(_options, _task, invoke) {
       return invoke({ context: { project: { provider: { root: ${JSON.stringify(retainedProvider)} } } } });
-    }`);
+    }`;
+  await writeFile(path.join(sdk, 'index.js'), sdkSource);
   const scripts = path.join(root, 'installed-scripts');
   await symlink(path.dirname(init), scripts);
   if (scenario === 'existing-runner') await writeFile(path.join(task, 'mm-harness'), '#!/bin/sh\nexit 71\n');

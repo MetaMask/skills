@@ -35,10 +35,9 @@ function writeJson(file, value) {
 
 // The task's mm-harness: validates recipe run packages and renders the PR body.
 function installFakeHarness() {
-  writeJson(path.join(fakeHarnessRoot, 'package.json'), { name: '@deeeed/metamask-harness', version: '0.92.38', bin: { 'mm-harness': 'bin/mm-harness' } });
-  writeJson(path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/package.json'), { name: '@farmslot/recipe-cli', version: '0.30.0', type: 'module', main: 'dist/index.js' });
-  fs.mkdirSync(path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/dist'), { recursive: true });
-  fs.writeFileSync(path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/dist/index.js'), 'export {};\n');
+  writeJson(path.join(fakeHarnessRoot, 'package.json'), { name: '@metamask/experimental-metamask-harness', version: '0.92.38', bin: { 'mm-harness': 'bin/mm-harness' } });
+  fs.mkdirSync(path.join(fakeHarnessRoot, 'dist/engine/cli/harness'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHarnessRoot, 'dist/engine/cli/harness/index.js'), 'export {};\n');
   const bin = path.join(fakeHarnessRoot, 'bin/mm-harness');
   fs.mkdirSync(path.dirname(bin), { recursive: true });
   fs.writeFileSync(bin, `#!/usr/bin/env node
@@ -464,7 +463,7 @@ try {
 
   const staleValidator = makeRepo('stale-validator', 'MetaMask/core');
   makeCoreRun(staleValidator.task);
-  const validatorModule = path.join(fakeHarnessRoot, 'node_modules/@farmslot/recipe-cli/dist/index.js');
+  const validatorModule = path.join(fakeHarnessRoot, 'dist/engine/cli/harness/index.js');
   const originalValidator = fs.readFileSync(validatorModule);
   fs.appendFileSync(validatorModule, '// provenance drift\n');
   const staleValidatorResult = run(process.execPath, [packageScript, '--task', staleValidator.task]);
@@ -791,6 +790,37 @@ try {
     assert.equal(missingData.status, 1);
     assert.match(missingData.stderr, /report-data\.json/);
     assert.equal(fs.existsSync(ghLog), false, 'invalid HTML report reached GitHub');
+  }
+
+  // Standalone MetaMask-scoped harness receipts package cleanly, while unknown packages fail closed.
+  for (const scopedPkg of ['@metamask/metamask-harness', '@metamask/experimental-metamask-harness']) {
+    const scopedSlug = scopedPkg.split('/').pop();
+    const scopedHarnessRoot = path.join(scratch, `scoped-${scopedSlug}`);
+    writeJson(path.join(scopedHarnessRoot, 'package.json'), {
+      name: scopedPkg,
+      version: '0.100.0',
+      bin: { 'mm-harness': 'bin/mm-harness' },
+    });
+    fs.mkdirSync(path.join(scopedHarnessRoot, 'dist/engine/cli/harness'), { recursive: true });
+    fs.writeFileSync(path.join(scopedHarnessRoot, 'dist/engine/cli/harness/index.js'), 'export {};\n');
+    fs.mkdirSync(path.join(scopedHarnessRoot, 'bin'), { recursive: true });
+    fs.copyFileSync(path.join(fakeHarnessRoot, 'bin/mm-harness'), path.join(scopedHarnessRoot, 'bin/mm-harness'));
+    fs.chmodSync(path.join(scopedHarnessRoot, 'bin/mm-harness'), 0o755);
+    const scopedFixture = makeRepo(`scoped-core-${scopedSlug}`, 'MetaMask/core');
+    makeCoreRun(scopedFixture.task);
+    mustRun(resolveHarnessScript, [scopedFixture.task], {
+      env: { MM_HARNESS_BIN: path.join(scopedHarnessRoot, 'bin/mm-harness') },
+    });
+    const scopedReceipt = JSON.parse(fs.readFileSync(path.join(scopedFixture.task, 'artifacts/harness-provenance.json'), 'utf8'));
+    assert.equal(scopedReceipt.package.name, scopedPkg);
+    mustRun(process.execPath, [packageScript, '--task', scopedFixture.task]);
+    writeJson(path.join(scopedFixture.task, 'artifacts/harness-provenance.json'), {
+      ...scopedReceipt,
+      package: { ...scopedReceipt.package, name: 'untrusted-harness' },
+    });
+    const unknownPkg = run(process.execPath, [packageScript, '--task', scopedFixture.task]);
+    assert.equal(unknownPkg.status, 1);
+    assert.match(unknownPkg.stderr, /Missing valid artifacts\/harness-provenance\.json/);
   }
 
   console.log('recipe-pretty-pr Core headless packaging, consent, and platform regressions: PASS');
