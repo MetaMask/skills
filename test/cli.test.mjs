@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -377,5 +377,606 @@ describe('tools/sync installer resolution', () => {
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.match(result.stdout, /PINNED/u, 'must run the installer beside sync');
     assert.doesNotMatch(result.stdout, /STALE-OVERLAY/u, 'must not fall through to the overlay');
+  });
+});
+
+describe('content ref is pinned', () => {
+  // A lockfile pins the CLI; it does not pin the skill revision that reaches disk. These
+  // assert the two are tied together, and that a missing tag fails rather than widening
+  // to a branch, which would silently install from `main`.
+  const BIN_SRC = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'metamask-skills.mjs'),
+    'utf8',
+  );
+  const BOOTSTRAP_SRC = readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'bootstrap'),
+    'utf8',
+  );
+
+  test('the CLI cache does not track a branch', () => {
+    assert.ok(
+      !/'--branch',\s*'main'/u.test(BIN_SRC) && !/origin',\s*'main'/u.test(BIN_SRC),
+      'cache clone/fetch still references main directly',
+    );
+    assert.match(BIN_SRC, /function contentRef/u, 'expected a contentRef() resolver');
+  });
+
+  test('the pinned ref matches this package version', () => {
+    const { version } = JSON.parse(
+      readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8'),
+    );
+    assert.match(BIN_SRC, /`v\$\{version\}`/u, 'contentRef should derive the tag from package version');
+    assert.ok(version, 'package.json must declare a version for the pin to resolve');
+  });
+
+  test('bootstrap does not default to a branch', () => {
+    assert.ok(
+      !/REF="\$\{SKILLS_REF:-main\}"/u.test(BOOTSTRAP_SRC),
+      'bootstrap still defaults SKILLS_REF to main',
+    );
+    assert.match(BOOTSTRAP_SRC, /latest_release_tag/u, 'expected release-tag resolution');
+    assert.match(BOOTSTRAP_SRC, /Refusing to install from an unpinned branch/u, 'expected fail-closed path');
+  });
+});
+
+// Stays delimiter-free: a citation is written as a Markdown link, inline code or bare prose.
+// The leading `../` must be captured, never skipped — skipping it passes the path it must reject.
+const KNOWLEDGE_CITATION = /(?<![\w/.-])((?:\.\.\/)*)knowledge\/([\w.-]+\.md)/gu;
+
+function knowledgeCitations(body) {
+  return [...body.matchAll(KNOWLEDGE_CITATION)].map(([raw, prefix, file]) => ({
+    raw,
+    ref: `knowledge/${file}`,
+    repoRelative: prefix !== '',
+  }));
+}
+
+describe('installed knowledge references resolve', () => {
+  let root;
+  let source;
+  let target;
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-knowledge-refs-'));
+    source = path.join(root, 'source');
+    target = path.join(root, 'target');
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(source, 'tools', 'install'));
+    mkdirSync(target, { recursive: true });
+
+    // Keep all three citation forms and the count assertion below: a fixture carrying only the
+    // form the matcher already handles agrees with its blind spot instead of exposing it.
+    const knowledge = path.join(source, 'domains', 'testing', 'knowledge');
+    mkdirSync(knowledge, { recursive: true });
+    writeFileSync(path.join(knowledge, 'alpha.md'), '# Alpha\n');
+    writeFileSync(path.join(knowledge, 'beta.md'), '# Beta\n');
+    writeFileSync(path.join(knowledge, 'gamma.md'), '# Gamma\n');
+    const dir = path.join(source, 'domains', 'testing', 'skills', 'consumer');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'skill.md'),
+      [
+        '---',
+        'name: consumer',
+        'description: Cites a domain knowledge file',
+        'maturity: stable',
+        '---',
+        'Read [alpha](knowledge/alpha.md) before starting.',
+        'The `knowledge/beta.md` file covers the rest.',
+        'See knowledge/gamma.md for the layer choice.',
+      ].join('\n'),
+    );
+  });
+
+  after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test('every knowledge/ reference in an emitted skill resolves on disk', () => {
+    const result = spawnSync(
+      '/bin/bash',
+      [INSTALL, '--target', target, '--repo', 'core', '--source', source],
+      { encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+
+    const emitted = [
+      ['.claude/skills', 'mms-consumer', 'SKILL.md'],
+      // `.mdc`, not `.md`: Cursor reads only that extension under `.cursor/rules`, so
+      // the installer writes `RULE.mdc`. Naming the file here rather than globbing is
+      // deliberate — a glob would find whichever file survives a rename and assert
+      // nothing about the one Cursor actually loads.
+      ['.cursor/rules', 'mms-consumer', 'RULE.mdc'],
+      ['.agents/skills', 'mms-consumer', 'SKILL.md'],
+    ];
+    for (const [base, name, file] of emitted) {
+      const skillDir = path.join(target, base, name);
+      const body = readFileSync(path.join(skillDir, file), 'utf8');
+      const refs = knowledgeCitations(body);
+      assert.deepEqual(
+        refs.map((r) => r.ref).sort(),
+        ['knowledge/alpha.md', 'knowledge/beta.md', 'knowledge/gamma.md'],
+        `${base}/${name}: every citation form the fixture uses must be seen — link, inline code, and bare prose`,
+      );
+      for (const { raw, ref, repoRelative } of refs) {
+        assert.ok(
+          !repoRelative,
+          `${base}/${name}: repo-relative knowledge reference ${raw} — resolves in this repo, 404s once installed`,
+        );
+        assert.ok(
+          existsSync(path.join(skillDir, ref)),
+          `${base}/${name}: dangling knowledge reference ${raw} — the body cites it but install did not place it there`,
+        );
+      }
+    }
+  });
+});
+
+describe('corpus: knowledge citations resolve', () => {
+  // Tests what the installer delivers: the citing domain ships the file, or exactly one other
+  // domain does. KNOWN_UNRESOLVED holds only citations no domain can satisfy, and may only shrink.
+  const KNOWN_UNRESOLVED = new Set([]);
+
+  function collectCitations(domainsDir) {
+    const found = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile() && entry.name.endsWith('.md')) {
+          const rel = path.relative(path.join(domainsDir, '..'), full).split(path.sep).join('/');
+          if (!rel.includes('/skills/')) continue;
+          const domain = rel.split('/')[1];
+          const body = readFileSync(full, 'utf8');
+          for (const c of knowledgeCitations(body)) {
+            found.push({ rel, domain, ...c, key: `${rel} → ${c.raw}` });
+          }
+        }
+      }
+    };
+    walk(domainsDir);
+    return found;
+  }
+
+  // The same lookup `resolve_foreign_knowledge` performs, so the guard and the installer agree
+  // on every citation: own domain, else exactly one foreign domain, else nothing to deliver.
+  function foreignDomainsHolding(domainsDir, selfDomain, ref) {
+    return readdirSync(domainsDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name !== selfDomain)
+      .filter((d) => existsSync(path.join(domainsDir, d.name, ref)))
+      .map((d) => d.name);
+  }
+
+  function classify(domainsDir, c) {
+    if (existsSync(path.join(domainsDir, c.domain, c.ref))) return 'own';
+    const foreign = foreignDomainsHolding(domainsDir, c.domain, c.ref);
+    if (foreign.length === 1) return 'foreign';
+    return foreign.length === 0 ? 'unresolved' : 'ambiguous';
+  }
+
+  test('every knowledge citation resolves in its own domain or exactly one other', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const domainsDir = path.join(repoRoot, 'domains');
+    const citations = collectCitations(domainsDir);
+
+    const ambiguous = citations.filter((c) => classify(domainsDir, c) === 'ambiguous');
+    assert.deepEqual(
+      ambiguous.map((c) => c.key),
+      [],
+      'knowledge filename exists in more than one domain — the installer cannot choose, so rename one',
+    );
+
+    const unresolved = citations.filter((c) => classify(domainsDir, c) === 'unresolved');
+    assert.deepEqual(
+      unresolved.filter((c) => !KNOWN_UNRESOLVED.has(c.key)).map((c) => c.key),
+      [],
+      'knowledge citation that no domain ships — add the file, or cite one that exists',
+    );
+  });
+
+  test('no skill cites knowledge by a repo-relative path', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const domainsDir = path.join(repoRoot, 'domains');
+    const repoRelative = collectCitations(domainsDir).filter((c) => c.repoRelative);
+
+    // Not covered by the resolves-within-its-domain test above: `../../knowledge/x.md`
+    // normalizes to a file the domain really does ship, so it resolves there and passes.
+    // The path is still wrong in the only tree that matters — the installed one.
+    assert.deepEqual(
+      repoRelative.map((c) => c.key),
+      [],
+      'a `../knowledge/…` path resolves in this repo and 404s once installed — cite it as `knowledge/<file>.md`',
+    );
+  });
+
+  test('the known-unresolved list has no stale entries', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const domainsDir = path.join(repoRoot, 'domains');
+    const stillBroken = new Set(
+      collectCitations(domainsDir)
+        .filter((c) => classify(domainsDir, c) === 'unresolved')
+        .map((c) => c.key),
+    );
+    const fixed = [...KNOWN_UNRESOLVED].filter((k) => !stillBroken.has(k));
+    assert.deepEqual(fixed, [], 'these citations now resolve — remove them from KNOWN_UNRESOLVED');
+  });
+});
+
+describe('corpus: content is safe to publish and links stay current', () => {
+  function allSkillDocs() {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const domainsDir = path.join(repoRoot, 'domains');
+    const out = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.isFile() && /\.(md|py|sh|ts|mjs|cjs|js)$/u.test(entry.name)) {
+          out.push({ rel: path.relative(repoRoot, full).split(path.sep).join('/'), body: readFileSync(full, 'utf8') });
+        }
+      }
+    };
+    walk(domainsDir);
+    return out;
+  }
+
+  // Who is running this, from whatever the environment knows. Short or generic values are
+  // dropped: a two-letter git username matches everywhere and would fail every file.
+  function whoAmI() {
+    const raw = [
+      process.env.GITHUB_ACTOR,
+      process.env.USER,
+      (() => {
+        const r = spawnSync('git', ['config', 'user.name'], { encoding: 'utf8' });
+        return r.status === 0 ? r.stdout.trim() : '';
+      })(),
+    ];
+    const GENERIC = new Set(['root', 'runner', 'ubuntu', 'admin', 'user', 'ci', 'build', 'node']);
+    return [...new Set(raw.filter(Boolean).map((v) => v.trim()))]
+      .filter((v) => v.length >= 4 && !GENERIC.has(v.toLowerCase()) && !v.includes(' '));
+  }
+
+  // Never inline a private name: a denylist in a public repo publishes what it protects.
+  // Shape patterns stay inline; names arrive from the environment via SKILLS_PRIVATE_PATTERNS.
+  //
+  // Test fixtures that need a literal remote to parse, keyed by path for the same reason: the
+  // path says which file is exempt without republishing the remote. Only ever shrinks.
+  const KNOWN_FIXTURE_REMOTES = new Set([
+    'domains/agentic/skills/recipe-cook/scripts/tests/platform.test.sh',
+    'domains/pr-workflow/skills/review-pr/scripts/collect-self-review-context.test.mjs',
+    'domains/agentic/skills/recipe-pretty-pr/scripts/tests/evidence-scripts.test.cjs',
+  ]);
+  test('no personal paths, handles, or private-repo references', () => {
+    const PERSONAL = [
+      [/(^|[\s"'`(])\/(home|Users)\/[a-z][a-z0-9_.-]*/u, 'absolute personal path'],
+      [/\bgit@[a-z0-9.-]+:[^\s]+/u, 'ssh remote'],
+      // Derived, not listed. The identifiers most likely to leak are the ones belonging to
+      // whoever is running — so ask the environment who that is instead of committing a
+      // denylist. In CI that is GITHUB_ACTOR; locally it is the git identity. It must fire
+      // by default: gated behind an env var, the check never runs.
+      ...whoAmI().map((who) => [
+        new RegExp(`\\b${who.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b`, 'iu'),
+        'your own handle or identity',
+      ]),
+      ...(process.env.SKILLS_PRIVATE_PATTERNS ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((src) => [new RegExp(src, 'u'), 'configured private identifier']),
+    ];
+    const hits = [];
+    for (const { rel, body } of allSkillDocs()) {
+      body.split('\n').forEach((line, i) => {
+        for (const [re, label] of PERSONAL) {
+          if (label === 'ssh remote' && KNOWN_FIXTURE_REMOTES.has(rel)) continue;
+          if (re.test(line)) hits.push(`${rel}:${i + 1} (${label})`);
+        }
+      });
+    }
+    assert.deepEqual(hits, [], 'personal or private references must not ship in a public skill');
+  });
+
+  test('the fixture-remote list has no stale entries', () => {
+    const SSH_REMOTE = /\bgit@[a-z0-9.-]+:[^\s]+/u;
+    const stillPresent = new Set(
+      allSkillDocs()
+        .filter(({ body }) => body.split('\n').some((line) => SSH_REMOTE.test(line)))
+        .map(({ rel }) => rel),
+    );
+    assert.deepEqual(
+      [...KNOWN_FIXTURE_REMOTES].filter((rel) => !stillPresent.has(rel)),
+      [],
+      'these files no longer carry an ssh remote — remove them from KNOWN_FIXTURE_REMOTES',
+    );
+  });
+
+  // A frozen branch is worse than a deleted one: the link loads, and the reader gets
+  // stale source with no signal. `metamask-extension` moved to `main`; `develop` still
+  // exists but stopped receiving commits in January 2026.
+  const FROZEN_BRANCHES = ['develop'];
+  test('no links into a known-frozen branch', () => {
+    const hits = [];
+    for (const { rel, body } of allSkillDocs()) {
+      body.split('\n').forEach((line, i) => {
+        for (const branch of FROZEN_BRANCHES) {
+          const re = new RegExp(`github\\.com/[^\\s)]+/(blob|tree)/${branch}/`, 'u');
+          if (re.test(line)) hits.push(`${rel}:${i + 1} (→ ${branch})`);
+        }
+      });
+    }
+    assert.deepEqual(hits, [], 'link points into a frozen branch — use the repo\'s default branch, or pin a SHA');
+  });
+
+  // The scan is only as wide as this list; a script type missing from it is unscanned
+  // and silent, which is the one direction a privacy check must not fail in.
+  test('every script type under domains/ is inside the scan', () => {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const scanned = new Set(allSkillDocs().map(({ rel }) => rel.slice(rel.lastIndexOf('.') + 1)));
+    const onDisk = new Set();
+    const walk = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (/\.(mjs|cjs|js|ts|sh|py)$/u.test(e.name)) onDisk.add(e.name.slice(e.name.lastIndexOf('.') + 1));
+      }
+    };
+    walk(path.join(repoRoot, 'domains'));
+    assert.ok(onDisk.size > 0, 'found no scripts at all, so this check proves nothing');
+    assert.deepEqual(
+      [...onDisk].filter((ext) => !scanned.has(ext)).sort(),
+      [],
+      'a script type under domains/ is never read by the private-reference scan',
+    );
+  });
+});
+
+describe('cross-domain knowledge references', () => {
+  let root;
+  let source;
+  let target;
+
+  function seed(domain, skill, body, knowledgeFiles = {}) {
+    const dir = path.join(source, 'domains', domain, 'skills', skill);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'skill.md'),
+      ['---', `name: ${skill}`, `description: ${skill}`, 'maturity: stable', '---', body].join('\n'),
+    );
+    for (const [file, contents] of Object.entries(knowledgeFiles)) {
+      const kdir = path.join(source, 'domains', domain, 'knowledge');
+      mkdirSync(kdir, { recursive: true });
+      writeFileSync(path.join(kdir, file), contents);
+    }
+    return dir;
+  }
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-xdomain-'));
+    source = path.join(root, 'source');
+    target = path.join(root, 'target');
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(source, 'tools', 'install'));
+    mkdirSync(target, { recursive: true });
+
+    // `testing` owns the file; `coding` cites it. Knowledge is delivered per domain, so
+    // before this the citation could not resolve for any consumer on any operator.
+    seed('testing', 'unit-testing', 'Body.', { 'testing-layers.md': '# Layers\n' });
+    seed('coding', 'guidelines', 'Read [layers](knowledge/testing-layers.md) first.');
+  });
+
+  after(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test('a skill receives knowledge it cites from another domain', () => {
+    const result = spawnSync(
+      '/bin/bash',
+      [INSTALL, '--target', target, '--repo', 'core', '--source', source],
+      { encoding: 'utf8' },
+    );
+    assert.equal(result.status, 0, result.stderr);
+    for (const base of ['.claude/skills', '.cursor/rules', '.agents/skills']) {
+      assert.ok(
+        existsSync(path.join(target, base, 'mms-guidelines', 'knowledge', 'testing-layers.md')),
+        `${base}: cross-domain knowledge not delivered`,
+      );
+    }
+  });
+
+  test('the owning domain still gets its own knowledge', () => {
+    assert.ok(
+      existsSync(path.join(target, '.claude/skills', 'mms-unit-testing', 'knowledge', 'testing-layers.md')),
+    );
+  });
+
+  test('an ambiguous filename fails rather than picking one', () => {
+    const clash = mkdtempSync(path.join(os.tmpdir(), 'mms-clash-'));
+    const clashSource = path.join(clash, 'source');
+    const clashTarget = path.join(clash, 'target');
+    mkdirSync(path.join(clashSource, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(clashSource, 'tools', 'install'));
+    mkdirSync(clashTarget, { recursive: true });
+
+    const saved = source;
+    source = clashSource;
+    // Two domains ship the same filename; a third cites it by name alone.
+    seed('testing', 'a', 'Body.', { 'shared.md': '# one\n' });
+    seed('perps', 'b', 'Body.', { 'shared.md': '# two\n' });
+    seed('coding', 'c', 'Read [x](knowledge/shared.md).');
+    source = saved;
+
+    const result = spawnSync(
+      '/bin/bash',
+      [INSTALL, '--target', clashTarget, '--repo', 'core', '--source', clashSource],
+      { encoding: 'utf8' },
+    );
+    assert.notEqual(result.status, 0, 'ambiguous reference should fail the install');
+    assert.match(result.stderr, /exists in more than one domain/u);
+    rmSync(clash, { recursive: true, force: true });
+  });
+});
+
+describe('a stale cache does not outrank the bundled content', () => {
+  let root;
+  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-stalecache-'));
+    const cache = path.join(root, '.skills-cache', 'metamask-skills');
+    const skillDir = path.join(cache, 'domains', 'testing', 'skills', 'stale-marker-skill');
+    mkdirSync(skillDir, { recursive: true });
+    mkdirSync(path.join(cache, 'tools'), { recursive: true });
+    writeFileSync(
+      path.join(skillDir, 'skill.md'),
+      ['---', 'name: stale-marker-skill', 'description: Only ever present in a stale cache', 'maturity: stable', '---', 'Body.'].join('\n'),
+    );
+    writeFileSync(path.join(cache, 'tools', 'placeholder'), 'x\n');
+    const version = JSON.parse(readFileSync(path.join(path.dirname(BIN), '..', 'package.json'), 'utf8')).version;
+    git(cache, 'init', '-q');
+    git(cache, 'add', '-A');
+    const tree = git(cache, 'write-tree').stdout.trim();
+    const older = git(cache, 'commit-tree', tree, '-m', 'older release').stdout.trim();
+    const current = git(cache, 'commit-tree', tree, '-p', older, '-m', 'current release').stdout.trim();
+    // The cache is parked on the earlier tag while the package pins the later one, which is
+    // the state a release window leaves behind when the new tag is not pushed yet.
+    git(cache, 'tag', `v${version}`, current);
+    git(cache, 'update-ref', 'HEAD', older);
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('discovery reads the bundled domains, not a cache parked on an earlier tag', () => {
+    const result = runCli(['list', '--json', '--target', root, '--repo', 'core']);
+    assert.equal(result.status, 0, result.stderr);
+    const parsed = JSON.parse(result.stdout);
+    const cache = path.join(root, '.skills-cache', 'metamask-skills');
+    assert.equal(
+      parsed.sources.includes(cache),
+      false,
+      'a cache left on an earlier tag was used as the skills source',
+    );
+    assert.deepEqual(parsed.sources, [path.resolve(path.dirname(BIN), '..')]);
+    assert.equal(
+      parsed.skills.some((s) => s.id === 'testing/stale-marker-skill'),
+      false,
+      'the stale cache content reached discovery',
+    );
+    assert.ok(parsed.skills.length > 0, 'discovery returned nothing, so the checks above prove nothing');
+  });
+});
+
+describe('a refusal is not cleared by re-running', () => {
+  let root;
+  let source;
+  let target;
+  const installed = (t) => path.join(t, '.claude/skills', 'mms-guidelines', 'references', 'a.md');
+  const run = (...extra) =>
+    spawnSync('/bin/bash', [INSTALL, '--target', target, '--repo', 'core', '--source', source, ...extra], {
+      encoding: 'utf8',
+    });
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-refuse-rerun-'));
+    source = path.join(root, 'source');
+    target = path.join(root, 'target');
+    const dir = path.join(source, 'domains', 'coding', 'skills', 'guidelines');
+    mkdirSync(path.join(dir, 'references'), { recursive: true });
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(source, 'tools', 'install'));
+    mkdirSync(target, { recursive: true });
+    writeFileSync(
+      path.join(dir, 'skill.md'),
+      ['---', 'name: guidelines', 'description: guidelines', 'maturity: stable', '---', 'Body.'].join('\n'),
+    );
+    writeFileSync(path.join(dir, 'references', 'a.md'), 'source v1\n');
+    assert.equal(run().status, 0, 'seed install should succeed');
+    // Drop the manifest to reproduce a target installed before it existed, which is the
+    // state every upgrading user is in, then move source ahead of the installed copy.
+    rmSync(path.join(target, '.claude/skills', 'mms-guidelines', '.mms-install-manifest'), { force: true });
+    writeFileSync(path.join(dir, 'references', 'a.md'), 'source v2\n');
+    writeFileSync(installed(target), 'edited by hand\n');
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('the first run refuses and keeps the edit', () => {
+    const first = run();
+    assert.equal(first.status, 1, first.stdout);
+    assert.match(first.stderr, /REFUSED/u);
+    assert.equal(readFileSync(installed(target), 'utf8'), 'edited by hand\n');
+  });
+
+  test('a bare re-run refuses again rather than overwriting', () => {
+    const second = run();
+    assert.equal(second.status, 1, 'a re-run cleared the refusal and would have overwritten the edit');
+    assert.match(second.stderr, /REFUSED/u);
+    assert.equal(
+      readFileSync(installed(target), 'utf8'),
+      'edited by hand\n',
+      'the edit was overwritten by a re-run; only --force may discard it',
+    );
+  });
+
+  test('--force is the only way through', () => {
+    assert.equal(run('--force').status, 0);
+    assert.equal(readFileSync(installed(target), 'utf8'), 'source v2\n');
+  });
+});
+
+describe('a local edit to delivered foreign knowledge is protected', () => {
+  let root;
+  let source;
+  let target;
+  const delivered = () =>
+    path.join(target, '.claude/skills', 'mms-guidelines', 'knowledge', 'testing-layers.md');
+  const run = (...extra) =>
+    spawnSync('/bin/bash', [INSTALL, '--target', target, '--repo', 'core', '--source', source, ...extra], {
+      encoding: 'utf8',
+    });
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-foreign-edit-'));
+    source = path.join(root, 'source');
+    target = path.join(root, 'target');
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    symlinkSync(INSTALL, path.join(source, 'tools', 'install'));
+    mkdirSync(target, { recursive: true });
+    const seed = (domain, skill, body) => {
+      const dir = path.join(source, 'domains', domain, 'skills', skill);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        path.join(dir, 'skill.md'),
+        ['---', `name: ${skill}`, `description: ${skill}`, 'maturity: stable', '---', body].join('\n'),
+      );
+    };
+    // `coding` ships no knowledge/ of its own, so the delivered file reaches the `else`
+    // branch on every later run, where an unguarded delete would lose it.
+    const kdir = path.join(source, 'domains', 'testing', 'knowledge');
+    mkdirSync(kdir, { recursive: true });
+    writeFileSync(path.join(kdir, 'testing-layers.md'), '# Layers\n');
+    seed('testing', 'unit-testing', 'Body.');
+    seed('coding', 'guidelines', 'Read [layers](knowledge/testing-layers.md) first.');
+    assert.equal(run().status, 0, 'seed install should succeed');
+    assert.ok(existsSync(delivered()), 'cross-domain delivery did not happen, so this proves nothing');
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('an unedited re-install still succeeds', () => {
+    assert.equal(run().status, 0);
+    assert.ok(existsSync(delivered()));
+  });
+
+  test('an edit to the delivered file is refused, not deleted', () => {
+    writeFileSync(delivered(), 'edited by hand\n');
+    const result = run();
+    assert.equal(result.status, 1, 'the installer overwrote a local edit to delivered knowledge');
+    assert.match(result.stderr, /REFUSED/u);
+    assert.equal(readFileSync(delivered(), 'utf8'), 'edited by hand\n');
+  });
+
+  test('--force discards it', () => {
+    assert.equal(run('--force').status, 0);
+    assert.equal(readFileSync(delivered(), 'utf8'), '# Layers\n');
   });
 });

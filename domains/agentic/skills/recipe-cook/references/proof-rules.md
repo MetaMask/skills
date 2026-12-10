@@ -102,7 +102,7 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 
 - Reload before recorded runs with `mm-harness doctor --expect-live`; run `mm-harness launch --verify` if the extension stopped responding. HMR is off.
 - Accept capture-helper screenshots only; reject screencapture and `Page.captureScreenshot` fallbacks.
-- File/JSON assertions (`assert_json`) over command output must depend on that command's success, register the output file first via `index_artifacts` with `category: "proof"`, and read a file written inside this run's artifacts directory; old files are not evidence.
+- File/JSON assertions (`assert_json`) over command output must depend on that command's success, register the output file first via `index_artifacts` with `category: "proof"` (omit `nodeId`, or set it to the indexing node id — never an earlier command node), and read a file written inside this run's artifacts directory; old files are not evidence.
 - The HUD renders intents in-page; `ui.wait_for` matches any rendered text.
 
 ## Tests
