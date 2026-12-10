@@ -22,7 +22,7 @@ jobs:
           is-high-risk-environment: true
           ref: ${{ github.sha }}
       - name: Dry Run Publish
-        uses: MetaMask/action-npm-publish@18df42148c35aabb98e00f9fda127d421af141df # v6.5.0
+        uses: MetaMask/action-npm-publish@28b6ea5dce58704ca979a2cf4d8eb190b4d0dbcd # v8.0.0
         with:
           slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
           subteam: S042S7RE4AE # @metamask-npm-publishers
@@ -42,7 +42,7 @@ jobs:
           is-high-risk-environment: true
           ref: ${{ github.sha }}
       - name: Publish
-        uses: MetaMask/action-npm-publish@18df42148c35aabb98e00f9fda127d421af141df # v6.5.0
+        uses: MetaMask/action-npm-publish@28b6ea5dce58704ca979a2cf4d8eb190b4d0dbcd # v8.0.0
         with:
           # This `NPM_TOKEN` needs to be manually set to publish a package for
           # the first time only.
