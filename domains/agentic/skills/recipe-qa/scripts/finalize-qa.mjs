@@ -17,11 +17,76 @@ async function contained(root, relative) {
   return resolved;
 }
 
-async function importHarnessModule(root, label, bundledCandidates) {
+const ACCEPTED_HARNESS_PACKAGES = new Set(
+  (process.env.HARNESS_ACCEPTED_PACKAGE_NAMES || '@metamask/metamask-harness @metamask/experimental-metamask-harness @deeeed/metamask-harness')
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+const ENGINE_MODULES = [
+  ['runner', ['dist/engine/runner/index.js']],
+  ['core', ['dist/core/index.js', 'dist/engine/core/index.js']],
+  ['harness', ['dist/engine/cli/harness/index.js']],
+];
+
+async function isAcceptedHarnessPackage(root) {
+  try {
+    const manifest = await json(path.join(root, 'package.json'));
+    return Boolean(manifest && ACCEPTED_HARNESS_PACKAGES.has(manifest.name));
+  } catch {
+    return false;
+  }
+}
+
+async function resolveRetainedProviderRoot(task, lock) {
+  if (!Array.isArray(lock.retainedInputs)) return null;
+  let selected;
+  try {
+    selected = await json(path.join(task, 'inputs/recipe-binding.json'));
+  } catch {
+    return null;
+  }
+  const providerRoot = selected?.provider?.root;
+  if (typeof providerRoot !== 'string' || !providerRoot) return null;
+  const retained = lock.retainedInputs.find(
+    (entry) => entry && typeof entry.source === 'string' && typeof entry.path === 'string'
+      && (providerRoot === entry.source || providerRoot.startsWith(`${entry.source}${path.sep}`)),
+  );
+  if (!retained) return null;
+  const candidate = path.join(retained.path, path.relative(retained.source, providerRoot));
+  return (await isAcceptedHarnessPackage(candidate)) ? candidate : null;
+}
+
+function findBundledModule(root, bundledCandidates) {
   for (const relative of bundledCandidates) {
     const candidate = path.join(root, relative);
-    if (existsSync(candidate)) return import(pathToFileURL(candidate).href);
+    if (existsSync(candidate)) return candidate;
   }
+  return null;
+}
+
+async function resolveEngineRoot(task, lock) {
+  const candidates = [];
+  if (typeof lock.source?.packageRoot === 'string' && lock.source.packageRoot) {
+    candidates.push(lock.source.packageRoot);
+  }
+  if (lock.source?.kind === 'task-retained') {
+    const retainedProvider = await resolveRetainedProviderRoot(task, lock);
+    if (retainedProvider && !candidates.includes(retainedProvider)) candidates.push(retainedProvider);
+    const installed = process.env.MM_HARNESS_PACKAGE_ROOT;
+    if (installed && !candidates.includes(installed) && (await isAcceptedHarnessPackage(installed))) {
+      candidates.push(installed);
+    }
+  }
+  for (const root of candidates) {
+    if (ENGINE_MODULES.every(([, paths]) => findBundledModule(root, paths))) return root;
+  }
+  return candidates[0] ?? lock.source?.packageRoot ?? '';
+}
+
+async function importHarnessModule(root, label, bundledCandidates) {
+  const candidate = root ? findBundledModule(root, bundledCandidates) : null;
+  if (candidate) return import(pathToFileURL(candidate).href);
   throw new Error(`Locked harness is missing built ${label} module (${bundledCandidates.join(' or ')})`);
 }
 
@@ -35,9 +100,10 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const ownName = path.basename(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
   const { verifyHarness } = await import(pathToFileURL(path.join(skillRoot, ownName.replace(/recipe-qa$/, 'recipe-cook'), 'scripts/verify-harness.mjs')).href);
   const lock = await verifyHarness(task);
-  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await importHarnessModule(lock.source.packageRoot, 'runner', ['dist/engine/runner/index.js']);
-  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL } = await importHarnessModule(lock.source.packageRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
-  const { validateRuntimeProof } = await importHarnessModule(lock.source.packageRoot, 'harness', ['dist/engine/cli/harness/index.js']);
+  const engineRoot = await resolveEngineRoot(task, lock);
+  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await importHarnessModule(engineRoot, 'runner', ['dist/engine/runner/index.js']);
+  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
+  const { validateRuntimeProof } = await importHarnessModule(engineRoot, 'harness', ['dist/engine/cli/harness/index.js']);
   assert.equal(typeof validateRuntimeProof, 'function', 'The locked harness must provide portable runtime proof validation');
   const source = await json(path.join(artifacts, 'qa-scope.json'));
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');

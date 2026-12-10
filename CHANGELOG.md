@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader. ([#327](https://github.com/MetaMask/skills/pull/327))
+- Add `perps/perps-manual-cpu-profile-audit`: a step-by-step workflow that takes a Perps slowdown from complaint to proven fix using a Hermes CPU profile recorded by hand in the shake-menu profiler, with a MetaMask Mobile overlay and a standalone `.cpuprofile` analyzer script (fixed metric table, baseline noise band, capture check, time windows). ([#205](https://github.com/MetaMask/skills/pull/205))
 
 ### Changed
 
@@ -63,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `coding/knowledge/extension-deep-links.md`, covering how the Extension processes a deep link, what reads it outside the signature, what a signature pins, file ownership, review checks and boundary testing, and extend `deeplink-handler`'s Extension guide with how to write a handler. ([#293](https://github.com/MetaMask/skills/pull/293), [#301](https://github.com/MetaMask/skills/pull/301))
 - Add the stable `spotlight` skill for viewing Sentry events (transactions, spans, errors, logs) locally in the Spotlight browser UI. It installs in MetaMask Mobile with `yarn skills` and ships a `spotlight.sh` script (`on`, `status`, `mcp`, `off`) that sets the env flag, starts the sidecar and opens the UI. ([#294](https://github.com/MetaMask/skills/pull/294))
 - Add the `device-capability` base skill for adapting UI to the hardware tier, network transport tier and measured latency, with a MetaMask Mobile overlay. ([#276](https://github.com/MetaMask/skills/pull/276))
 - Add experimental `component-structure` skill for laying out React and React Native components and screens (one component per file, body order, screen hooks, effects, state shape, memoization under React Compiler, subscription isolation), with a review checklist and Mobile and Extension overlays. ([#277](https://github.com/MetaMask/skills/pull/277))

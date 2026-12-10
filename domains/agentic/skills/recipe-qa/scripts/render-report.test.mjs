@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -186,4 +186,54 @@ test('every render rewrites pr-verdicts.json from the rendered data; a refused r
   await writeFile(input, JSON.stringify({ ...report, criteria: [{ ...report.criteria[0], verdict: 'probably' }] }));
   assert.throws(render, /Unknown verdict/);
   assert.deepEqual(await Promise.all([verdictsPath, path.join(root, 'report.html')].map(file => readFile(file, 'utf8'))), before);
+});
+
+test('video timeline validation resolves standalone protocol from installed harness when task-retained pin targets CLI', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'report-retained-timeline-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = path.join(root, 'task');
+  const artifacts = path.join(task, 'artifacts');
+  const cliPin = path.join(root, 'cli-pin');
+  const installed = path.join(root, 'installed-harness');
+  await Promise.all([
+    mkdir(path.join(artifacts, 'run'), { recursive: true }),
+    mkdir(cliPin, { recursive: true }),
+    mkdir(path.join(installed, 'dist/engine/core'), { recursive: true }),
+  ]);
+  await writeFile(path.join(installed, 'package.json'), JSON.stringify({ name: '@deeeed/metamask-harness', version: '0.101.0', type: 'module' }));
+  await writeFile(path.join(installed, 'dist/engine/core/index.js'), `import { createHash } from 'node:crypto';
+    export const validateRecipeRecordingTimelineDocument = () => ({ status: 'valid' });
+    export const digestRecipeDocument = value => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');`);
+  await writeFile(path.join(artifacts, 'harness-provenance.json'), JSON.stringify({
+    package: { name: '@example/task-cli', version: '0.3.0' },
+    source: { kind: 'task-retained', packageRoot: cliPin },
+    retainedInputs: [],
+  }));
+  const videoBytes = 'retained video fixture';
+  const videoDigest = `sha256:${createHash('sha256').update(videoBytes).digest('hex')}`;
+  await writeFile(path.join(artifacts, 'run/video.mp4'), videoBytes);
+  const trace = [{ nodeId: 'assert-1', action: 'assert_json', ok: true, endedAt: '2026-10-10T00:00:02.000Z' }];
+  await writeFile(path.join(artifacts, 'run/trace.json'), JSON.stringify(trace));
+  const traceDigest = `sha256:${createHash('sha256').update(JSON.stringify(trace)).digest('hex')}`;
+  const zero = Date.parse('2026-10-10T00:00:00.000Z');
+  await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify({
+    videoPath: 'video.mp4', videoDigest, traceDigest, durationMs: 5000,
+    clock: { earliestZeroUnixMs: zero, latestZeroUnixMs: zero },
+    markers: [{ traceIndex: 0, nodeId: 'assert-1', action: 'assert_json', ok: true, endRangeMs: [2000, 2000] }],
+  }));
+  const previousRoot = process.env.MM_HARNESS_PACKAGE_ROOT;
+  process.env.MM_HARNESS_PACKAGE_ROOT = installed;
+  t.after(() => {
+    if (previousRoot === undefined) delete process.env.MM_HARNESS_PACKAGE_ROOT;
+    else process.env.MM_HARNESS_PACKAGE_ROOT = previousRoot;
+  });
+  const html = await renderReport({
+    ...report,
+    videos: [{
+      path: 'run/video.mp4', caption: 'Proof video', criterionIds: ['AC1'],
+      timelinePath: 'run/timeline.json',
+      markers: [{ traceIndex: 0, label: 'Assert passed', criterionIds: ['AC1'] }],
+    }],
+  }, artifacts);
+  assert.match(html, /Watch Assert passed at 2\.00s/);
 });
