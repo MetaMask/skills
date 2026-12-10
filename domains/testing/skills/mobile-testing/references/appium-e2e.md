@@ -108,7 +108,7 @@ works:
 
 | Need                               | API                                                                                           |
 | ---------------------------------- | --------------------------------------------------------------------------------------------- |
-| Same selector on both platforms    | The same `Matchers` call                                                                      |
+| Same selector on both platforms    | The same `Matchers` call, or a plain `resolve({ testID })` / `{ text }` / `{ label }`         |
 | Only the testID differs            | `resolve({ testID, iosAppiumTestID })` or `resolve({ androidAppiumTestID, iosAppiumTestID })` |
 | iOS needs an XPath                 | `resolve({ androidAppiumTestID, iosAppiumXPath })`                                            |
 | Different selector type            | A different `Matchers` method per platform                                                    |
