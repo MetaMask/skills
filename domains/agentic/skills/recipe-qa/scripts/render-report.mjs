@@ -6,6 +6,59 @@ import { createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const ACCEPTED_HARNESS_PACKAGES = new Set(
+  (process.env.HARNESS_ACCEPTED_PACKAGE_NAMES || '@metamask/metamask-harness @metamask/experimental-metamask-harness @deeeed/metamask-harness')
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+async function isAcceptedHarnessPackage(root) {
+  try {
+    const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+    return Boolean(manifest && ACCEPTED_HARNESS_PACKAGES.has(manifest.name));
+  } catch {
+    return false;
+  }
+}
+
+async function resolveProtocolModule(artifactsRoot, lock) {
+  const candidates = [];
+  if (typeof lock?.source?.packageRoot === 'string' && lock.source.packageRoot) {
+    candidates.push(lock.source.packageRoot);
+  }
+  if (lock?.source?.kind === 'task-retained') {
+    if (Array.isArray(lock.retainedInputs)) {
+      try {
+        const selected = JSON.parse(await readFile(path.join(path.dirname(artifactsRoot), 'inputs/recipe-binding.json'), 'utf8'));
+        const providerRoot = selected?.provider?.root;
+        const retained = typeof providerRoot === 'string' && providerRoot
+          ? lock.retainedInputs.find(
+              entry => entry && typeof entry.source === 'string' && typeof entry.path === 'string'
+                && (providerRoot === entry.source || providerRoot.startsWith(`${entry.source}${path.sep}`)),
+            )
+          : null;
+        if (retained) {
+          const candidate = path.join(retained.path, path.relative(retained.source, providerRoot));
+          if (!candidates.includes(candidate) && (await isAcceptedHarnessPackage(candidate))) candidates.push(candidate);
+        }
+      } catch {
+        // recipe-binding.json is optional when falling back to MM_HARNESS_PACKAGE_ROOT.
+      }
+    }
+    const installed = process.env.MM_HARNESS_PACKAGE_ROOT;
+    if (installed && !candidates.includes(installed) && (await isAcceptedHarnessPackage(installed))) {
+      candidates.push(installed);
+    }
+  }
+  for (const root of candidates) {
+    for (const relative of ['dist/core/index.js', 'dist/engine/core/index.js']) {
+      const candidate = path.join(root, relative);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 const required = (value, label) => {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${label} is required`);
@@ -137,9 +190,7 @@ export async function renderReport(data, assetRoot) {
       if (!timelineFile.startsWith(root + path.sep)) throw new Error('Timeline escapes the artifact directory');
       const timeline = JSON.parse(await readFile(timelineFile, 'utf8'));
       const lock = JSON.parse(await readFile(path.join(root, 'harness-provenance.json'), 'utf8'));
-      const bundledProtocol = ['dist/core/index.js', 'dist/engine/core/index.js']
-        .map(relative => path.join(lock.source.packageRoot, relative))
-        .find(candidate => existsSync(candidate));
+      const bundledProtocol = await resolveProtocolModule(root, lock);
       if (!bundledProtocol) throw new Error('Locked harness is missing built core protocol module');
       const protocol = await import(pathToFileURL(bundledProtocol).href);
       if (typeof protocol.validateRecipeRecordingTimelineDocument !== 'function' || protocol.validateRecipeRecordingTimelineDocument(timeline).status !== 'valid')

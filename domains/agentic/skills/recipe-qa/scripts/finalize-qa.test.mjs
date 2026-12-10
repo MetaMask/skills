@@ -179,6 +179,88 @@ test('retained tasks use the installed pin verifier before loading their locked 
   assert.equal(await readFile(receipt, 'utf8'), before);
 });
 
+test('retained CLI pin resolves standalone engine modules from verified retained provider or installed harness', async (t) => {
+  const f = await fixture(t);
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) {
+    await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  }
+  const cook = path.join(f.root, 'skills/recipe-cook/scripts');
+  await mkdir(cook, { recursive: true });
+  await writeFile(path.join(cook, 'resolve-harness'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  await copyFile(new URL('../../recipe-cook/scripts/verify-harness.mjs', import.meta.url), path.join(cook, 'verify-harness.mjs'));
+  const scripts = path.join(f.root, 'skills/recipe-qa/scripts');
+  await cp(baseline.scripts, scripts, { recursive: true });
+
+  // Hosted task pin: lock.source.packageRoot is a CLI package with no dist/engine/.
+  const cliPin = path.join(f.root, 'pin/cli/packages/cli');
+  const legacyRetainedProvider = path.join(f.root, 'pin/inputs/1/metamask-harness');
+  const originalProvider = path.join(f.root, 'provider-install/0.100.0');
+  await mkdir(cliPin, { recursive: true });
+  await mkdir(legacyRetainedProvider, { recursive: true });
+  await writeFile(path.join(cliPin, 'package.json'), json({ name: '@example/task-cli', version: '0.3.0', type: 'module' }));
+  await writeFile(path.join(legacyRetainedProvider, 'package.json'), json({ name: '@deeeed/metamask-harness', version: '0.100.0', type: 'module' }));
+
+  // Installed standalone harness provides verifySelectedTask + full dist/engine/*.
+  const installed = path.join(f.root, 'installed-standalone');
+  await cp(path.join(baseline.root, 'provider'), installed, { recursive: true });
+  await writeFile(path.join(installed, 'package.json'), json({ name: '@deeeed/metamask-harness', version: '0.101.0', type: 'module' }));
+  await writeFile(path.join(installed, 'dist/engine/cli/harness/index.js'), `import assert from 'node:assert/strict';
+    import { readFileSync } from 'node:fs';
+    import path from 'node:path';
+    export function verifySelectedTask(task) {
+      return JSON.parse(readFileSync(path.join(task, 'artifacts/harness-provenance.json'), 'utf8'));
+    }
+    export function validateRuntimeProof({ summary }) { assert.equal(summary.status, 'pass', 'Package failed'); }`);
+
+  await writeFile(path.join(f.task, 'inputs/recipe-binding.json'), json({ provider: { root: originalProvider } }));
+  await writeFile(path.join(f.artifacts, 'harness-provenance.json'), json({
+    package: { name: '@example/task-cli', version: '0.3.0' },
+    source: { kind: 'task-retained', packageRoot: cliPin },
+    retainedInputs: [{ source: originalProvider, path: legacyRetainedProvider }],
+  }));
+
+  const index = path.join(f.root, 'index.json');
+  await writeFile(index, json(f.initial));
+  const invoke = (extra = {}) => spawnSync(process.execPath, [
+    path.join(scripts, 'finalize-qa.mjs'), '--task', f.task, '--index', index,
+  ], { encoding: 'utf8', env: { ...process.env, MM_HARNESS_PACKAGE_ROOT: installed, ...extra } });
+
+  // Case 1: legacy retained provider has no dist/engine/ -> falls back to installed standalone harness.
+  const fromInstalled = invoke();
+  assert.equal(fromInstalled.status, 0, fromInstalled.stderr);
+  assert.equal(JSON.parse(await readFile(path.join(f.artifacts, 'qa-result.json'), 'utf8')).runId, f.input.runId);
+  assert.deepEqual(JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8')).packages, f.initial.packages);
+
+  // Case 2: verified retained standalone provider has dist/engine/ -> preferred over installed harness.
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) {
+    await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  }
+  await cp(path.join(baseline.root, 'provider/dist'), path.join(legacyRetainedProvider, 'dist'), { recursive: true });
+  await writeFile(path.join(legacyRetainedProvider, 'dist/engine/cli/harness/index.js'), `import assert from 'node:assert/strict';
+    import { writeFileSync } from 'node:fs';
+    import path from 'node:path';
+    export function validateRuntimeProof({ summary }) {
+      writeFileSync(path.join(${JSON.stringify(f.root)}, 'used-retained-provider'), 'yes');
+      assert.equal(summary.status, 'pass', 'Package failed');
+    }`);
+  const fromRetained = invoke();
+  assert.equal(fromRetained.status, 0, fromRetained.stderr);
+  assert.equal(await readFile(path.join(f.root, 'used-retained-provider'), 'utf8'), 'yes');
+
+  // Case 3: standalone (non-retained) task missing dist/engine/ still refuses even if MM_HARNESS_PACKAGE_ROOT is set.
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) {
+    await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  }
+  await writeFile(path.join(cook, 'resolve-harness'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  await writeFile(path.join(f.artifacts, 'harness-provenance.json'), json({
+    package: { name: '@deeeed/metamask-harness', version: '0.100.0' },
+    source: { kind: 'global', packageRoot: cliPin },
+  }));
+  const rejectedStandalone = invoke();
+  assert.notEqual(rejectedStandalone.status, 0);
+  assert.match(rejectedStandalone.stderr, /Locked harness is missing built runner module/);
+});
+
 for (const [name, change] of [
   ['failed package', (index) => ({ ...index, packages: { ...index.packages, visible: 'failed' } })],
   ['missing case', (index) => ({ ...index, packages: { visible: 'corrected' } })],
