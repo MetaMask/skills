@@ -167,6 +167,8 @@ No all-caps headlines (`predict.gtm_content.title` is "PREDICT AND WIN"; use "Pr
 
 Transaction Shield, MetaMask Swaps, and Basic functionality stay in the casing already shipped. Do not invent a third casing, and do not migrate them.
 
+In MetaMask Orange and membership contexts, Transaction Shield is called Transaction Protection, in title case. Everywhere else, keep Transaction Shield. Title case is for the product name. Lowercase "transaction protection" stays allowed as a generic noun ("Up to $10,000 in protection").
+
 "Turn on" and "Turn off" are the default for a feature toggle. They are not a universal replacement for "Enable" and "Disable". Keep Enable or Disable when that word more accurately names the action. A pass for those edge cases is still pending. Do not replace Enable and Disable everywhere.
 
 ## Punctuation
@@ -210,20 +212,18 @@ Celebrations include finishing onboarding and creating a wallet. A major feature
 
 ### Ellipsis
 
-Use an ellipsis only to shorten an address (`0x0000...0000`). Avoid one everywhere else. It reads as an unfinished thought.
+Loading text ends with three separate periods, never the single `…` character ("Loading..."). Address abbreviations keep three periods (`0x0000...0000`). Avoid an ellipsis everywhere else. It reads as an unfinished thought.
 
-Show loading with animation, not with `...` or `…`. If you need words, use a present participle and no ellipsis ("Loading your tokens"). Do not use a filler ("Hang tight", "Please wait").
+Loading text is an explicit exception to typographic-character normalization (see [Apostrophes and quotes](#apostrophes-and-quotes)): the three periods stay three separate periods and are not converted to `…`.
 
-Announce loading status and errors to assistive tech. Do not rely on animation alone.
+Before replacing an existing loading string that uses `…`, engineering confirms there is no rendering or behavior dependency on that string.
 
 ```
+✅ "Loading..."
+✅ "Loading your tokens..."
 ✅ "0x0000...0000"
-✅ "Loading your tokens"
-❌ "Loading your tokens..."
 ❌ "Loading your tokens…"
 ❌ "Something went wrong...."
-❌ "Hang tight"
-❌ "Please wait"
 ```
 
 ### Ampersands, commas, colons
@@ -248,6 +248,8 @@ A colon may offset a list. Do not use one on a label or a heading. If a sentence
 ### Apostrophes and quotes
 
 Use curly apostrophes and quotes in UI strings: ’ and “ ”.
+
+Exception: loading text keeps three separate periods, not `…` (see [Ellipsis](#ellipsis)).
 
 ### Em dash and bullets
 
@@ -277,7 +279,7 @@ Use an emoji sparingly. It can add delight on a lower-impact message, such as a 
 
 ## Numbers, dates, and durations
 
-- Dates and clock times: `Jun 16 at 6:30 am`. Never ordinals (no "16th"). Never 24-hour time. Put a space before lowercase `am` or `pm`.
+- Dates and clock times: `Jun 16 at 6:30 a.m.` or `Jun 16 at 5:55 p.m.`. Numerals, a space, then lowercase dotted `a.m.` or `p.m.`. Never ordinals (no "16th"). Never 24-hour time.
 - Days: Mon, Tue, Wed, Thu, Fri, Sat, Sun
 - Months: Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec
 - Thousands: comma separator (`100,000`). No exception for gas units.
@@ -405,13 +407,13 @@ An empty state is a moment, not a dead end. When someone hasn't started yet, giv
 
 ### Loading
 
-Prefer animation. If you need words, use a present participle and no ellipsis. That includes in-progress statuses. No filler. Announce the status to assistive tech. Do not rely on animation alone.
+Use a present participle, and end the text with three separate periods. Never the single `…` character (see [Ellipsis](#ellipsis)). Animation can still show the loading where the layout allows it, but the loading text itself ends with "...". That includes in-progress statuses. No filler ("Hang tight", "Please wait"). Announce the status to assistive tech. Do not rely on animation alone.
 
 ```
-✅ "Loading your tokens"
-✅ "Checking spending cap"
-❌ "Checking token allowance..."
-❌ "Loading your tokens..."
+✅ "Loading your tokens..."
+✅ "Checking spending cap..."
+❌ "Loading your tokens…"
+❌ "Checking spending cap…"
 ```
 
 ### Success
@@ -706,6 +708,7 @@ Write "Gwei", not "GWEI". It still belongs only in the advanced editor, per [Fee
 | Back up | back up (verb), backup (noun) | backup as the verb | |
 | P&L | P&L | PnL | Define on first use |
 | Hyperliquid | Hyperliquid | HyperLiquid | Brand spelling. Migrate the capital L |
+| Transaction Protection | Transaction Protection in MetaMask Orange and membership contexts | "Transaction Shield" and lowercase "Transaction protection" as the product name in those contexts | Outside MetaMask Orange and membership, the product stays Transaction Shield |
 
 ## Do / don't
 
@@ -756,7 +759,8 @@ These decisions are made. The checks are not done. Do not claim they are, and do
 Before you finish a user-facing string:
 
 - Sentence case, unless the word is on the title-case list. "Private Key" and "Secret Recovery Phrase" are title case. "Hyperliquid" uses that spelling. First mention in a page or flow is "MetaMask Snaps".
-- Curly apostrophes and quotes. An ellipsis only in a shortened address. Loading uses animation, not `...` or `…`.
+- In MetaMask Orange and membership contexts, the product is called "Transaction Protection" in title case. Everywhere else, it stays "Transaction Shield".
+- Curly apostrophes and quotes. An ellipsis only in a shortened address and in loading text, which ends with three separate periods ("Loading..."), never the `…` character.
 - A full sentence in body text, a description, an error, a toast, or a tooltip ends with a period, even when it is the only sentence. A string with more than one sentence periods every sentence. No period on a fragment, header, title, label, button, menu item, tab, tag, placeholder, or "Learn more". An em dash (—) may offset an aside, with no spaces. No `&` for "and". No "(s)". No newline inside a string. Do not split one sentence across keys. No question mark on a button.
 - Currency amounts use U.S. formatting in the English source (1,000.50) and the currency's name, never "fiat". A price in a label drops .00; the same amount in a confirmation or total keeps two decimals. Balances and any list showing cents keep two decimals.
 - Button and link come from the tables. No Sign, Proceed, Submit, Accept, Retry, OK, or "Learn more." Social buttons may say "Sign in with Apple" or "Sign in with Google".
@@ -770,6 +774,6 @@ Before you finish a user-facing string:
 - "Turn on" and "Turn off" are the default, not a universal replacement. Do not replace Enable or Disable until the edge-case pass is done.
 - "NFT" for an NFT.
 - First-time empty states have character and a next step. Search and filter empty states stay plain.
-- No hardcoded EST or EDT. Written clock times use `6:30 am`.
+- No hardcoded EST or EDT. Written clock times use numerals, a space, and lowercase dotted `a.m.` or `p.m.` (`6:30 a.m.`), never 24-hour time.
 - Do not drop "your" from a shipped onboarding title until the layout checks are done. Do not leave "Phrase" alone on a line. Do not drop "your" from a field label or inline instruction unless content design signs off.
 - Do not claim the wallet or funds are safe unless the product has verified it. Do not use above, below, left, or right to point to something on screen. Name the control.
