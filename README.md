@@ -170,6 +170,7 @@ resolve on disk after install.
 | `platform`     | MM product eng    | Product analytics and other platform skills  |
 | `agentic`      | MM product eng    | Experimental recipe workflows and runtime proof tools |
 | `assets`       | MM product eng    | Assets domain skills |
+| `ci`           | MM product eng    | `ci-run-triage`, `workflow-fork-testing`, `pr-comment-workflows` |
 | `general`      | All agents        | `codex`, `gemini` CLI usage guides           |
 | `observability` | MM product eng   | Sentry/Grafana telemetry: spans, queries, quota, local Spotlight |
 | `performance`  | MM product eng    | React rendering, hooks, state perf, benchmark design and admission |
