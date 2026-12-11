@@ -18,74 +18,79 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 3. Pass the sandbox ready gate
   Run the configured recipe doctor command for this checkout; its dev server must answer and the CDP port must be free or held by this slot's own browser. The doctor does not need a live browser: the recipe's launch node starts it.
   The doctor is the gate: it must exit 0. Retain its output as `artifacts/doctor.json` and cite that file as the readiness record for this task.
-- [ ] 4. Create the local task branch
+- [ ] 4. Discover loaded harness recipes, actions and test accounts
+  Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
+  Run `mm-harness actions <query> --json` (and `mm-harness actions --action <name>`) to use domain `read_*` / state actions instead of grepping app UI/DOM.
+  Run `mm-harness help` and `mm-harness fixtures balances` to pick fixture accounts by intent instead of probing live RPCs.
+  Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+- [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
 
 ## Reproduce
-- [ ] 5. Build the AC matrix
+- [ ] 6. Build the AC matrix
   Rules: proof-rules.md, Plan and baseline.
-- [ ] 6. Record the target and rationale
+- [ ] 7. Record the target and rationale
   Record the route or surface each AC is proven on and why (rules: proof-rules.md, Plan and baseline).
-- [ ] 7. Plan the baseline proof and apply the Mainnet policy
+- [ ] 8. Plan the baseline proof and apply the Mainnet policy
   Plan the expected buggy evidence and each AC's state (rules: proof-rules.md, Bug fixing). Verify live environment/runtime constraints (for example, venue limits or account state) before hardcoding expected error strings in assertions.
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
-- [ ] 8. Add and commit the reproduction marker
+- [ ] 9. Add and commit the reproduction marker
   Add `console.error('[<ticket>] BUG_MARKER: <condition>')` at the bug condition, observe it in the app console log (`terminal/app-console.log`, listed by `mm-harness logs`), and commit it alone as `debug(<ticket>): add reproduction marker`.
-- [ ] 9. Draft the baseline recipe in reuse order
+- [ ] 10. Draft the baseline recipe in reuse order
   Draft `artifacts/recipe-baseline.json` asserting the fixed behavior, so the unfixed app fails at the first new-behavior `ac<N>` node, and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
   `ui.set_input` requires a non-empty string and reads `el.value` immediately after typing, which can race controlled or formatted inputs (`Input target value mismatch`); seed a clean initial value (e.g. a preset button) before typing and assert the rendered value with `ui.wait_for` rather than changing product code for readback.
   Pair ordering, portal or z-index screenshots with a bounding-box read.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
-- [ ] 10. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
+- [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
   Run the configured recipe command into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run`.
   It must fail at the first new-behavior `ac<N>` node, not in setup.
   Read every visual PNG (rules: proof-rules.md, UI evidence).
   Once marked, never delete or overwrite `artifacts/recipe-baseline-run`; if the baseline recipe must change, run it into `artifacts/recipe-baseline-run-2` (then `-3`) and record why in TASK.md.
-- [ ] 11. Exit early if already fixed or not reproduced [OPTIONAL: the bug still reproduces]
+- [ ] 12. Exit early if already fixed or not reproduced [OPTIONAL: the bug still reproduces]
   If the baseline reproduced the bug, skip this step now with `--skip "bug reproduces"`. Otherwise mark it on this path; never skip it.
   Write `artifacts/no-change-report.md` and `artifacts/learnings.md`, then follow Cook's Finish before `<task>/mark no-change --reason "..."` (rules: proof-rules.md, Bug fixing).
   Add `--already-fixed` to the terminal mark when this branch already fixes it.
-- [ ] 12. Record the root cause
+- [ ] 13. Record the root cause
   In TASK.md `## Root Cause`, trace file:line from symptom to source.
   If the ticket wording has two readings, name both and pick the one its screenshot or ACs confirm; list the callers of the code you change, the states it can be in (disabled, loading, error, empty, flag on/off), and all validation or accessibility edge cases in the touched component (such as empty/decimal boundaries and `aria-invalid`) beyond the ticket's example inputs, marking which ones the fix covers.
   If the root cause is in a shared package (`@metamask/perps-controller` or another Core package), stop with `<task>/mark blocked --reason "..."` naming the Core fix; never work around it in this client.
   With `inputs/plan.md`, apply proof-rules.md, Supplied plan.
 
 ## Fix
-- [ ] 13. Make the minimal AC-mapped fix
-  Do not edit product source until step 10 is marked (apart from the step 8 marker). First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
+- [ ] 14. Make the minimal AC-mapped fix
+  Do not edit product source until step 11 is marked (apart from the step 9 marker). First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
   No unrelated refactoring; locator `data-testid` additions are allowed (rules: proof-rules.md, Implementation and checks).
-- [ ] 14. Changed-file CI [DETERMINISTIC: ci.local_check]
-  Call `<task>/mark 14`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
+- [ ] 15. Changed-file CI [DETERMINISTIC: ci.local_check]
+  Call `<task>/mark 15`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 
 ## Validate
-- [ ] 15. Write the fixed-behavior after recipe and plan it
+- [ ] 16. Write the fixed-behavior after recipe and plan it
   `artifacts/recipe.json` keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
-- [ ] 16. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
+- [ ] 17. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
   Run the configured recipe command with `--record-video=full-run` without `--artifacts-dir` so the harness writes a fresh `<task>/artifacts/recipe-runs/<attempt>` and updates `latest-valid-recipe-run.json` for `acceptance-cli render`. If the slot dev server serves stale code or hits an upgrade lock, restart it through the project's `restart-dev-server` action (not `dev-server.sh` directly, and with `AI_AGENT` unset if invoked manually) and reopen the browser if the app listener PID changed; do not assume a `ui.set_input` value mismatch is stale code.
   After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).
-- [ ] 17. Write regression tests and inspect the CI receipt
+- [ ] 18. Write regression tests and inspect the CI receipt
   Follow the repository's testing guidance and record the gap when none applies (rules: proof-rules.md, Tests).
-  Read the step 14 receipt. Repeat its mark after source or test changes.
+  Read the step 15 receipt. Repeat its mark after source or test changes.
 
 ## Review
-- [ ] 18. Self-review the full diff
+- [ ] 19. Self-review the full diff
   Run `/mms-review-pr non-interactive` on this checkout (rules: proof-rules.md, Self-review).
   Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped areas in `artifacts/review.md`.
-  Fix findings here; repeat `<task>/mark 14` after source or test changes.
-- [ ] 19. Run the domain review
+  Fix findings here; repeat `<task>/mark 15` after source or test changes.
+- [ ] 20. Run the domain review
   Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
-  Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 19 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
+  Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 20 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
-- [ ] 20. Rerun proof or record no-rerun
+- [ ] 21. Rerun proof or record no-rerun
   Rerun the recipe when proven behavior changed; otherwise record an explicit no-rerun decision (rules: proof-rules.md, Runtime proof).
 
 ## Finish
-- [ ] 21. Record coverage and per-AC acceptance verdicts
+- [ ] 22. Record coverage and per-AC acceptance verdicts
   Write `artifacts/recipe-coverage.md`, checked against the selected attempt's `trace.json` under `artifacts/recipe-runs/`, and build `artifacts/recipe-quality.json` (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
-- [ ] 22. Render the PR body, retain artifacts and complete
+- [ ] 23. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md` with the root cause, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/evidence-manifest.json` with `before_after_pairs`, and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
   Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).

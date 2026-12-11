@@ -94,9 +94,9 @@ describe("selected harness CI templates", {
         await readFile(result.terminalContract, "utf8"),
       );
       assert.equal(result.executionTemplate.id, "qa/default");
-      assert.match(steps[4].rawLabel, /Execute and assess the selected cases/);
-      assert.match(markdown, /sub start qa-cases --step 5/);
-      assert.equal(steps.length, 7);
+      assert.match(steps[5].rawLabel, /Execute and assess the selected cases/);
+      assert.match(markdown, /sub start qa-cases --step 6/);
+      assert.equal(steps.length, 8);
       assert.doesNotMatch(markdown, /\{\{CI_PARITY_STEP\}\}/);
       assert.equal(contract.deterministicChecks?.length ?? 0, 0);
       assert.doesNotMatch(markdown, /DETERMINISTIC: ci\.local_check/);

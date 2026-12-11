@@ -72,28 +72,33 @@ Hits: <pattern + file:line + pack | None.>
 - [ ] 4. Launch the PR app
   From the exact checked-out head run `<task>/mm-harness launch <ios|android> --device "<selected device>" --verify --json`.
   If the harness says the app build is missing or stale, follow that next action through `<task>/mm-harness`. Or BLOCKED.
-- [ ] 5. Map the capability boundary
+- [ ] 5. Discover loaded harness recipes, actions and test accounts
+  Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
+  Run `mm-harness actions <query> --json` (and `mm-harness actions --action <name>`) to use domain `read_*` / state actions instead of grepping app UI/DOM.
+  Run `mm-harness help` and `mm-harness fixtures balances` to pick fixture accounts by intent instead of probing live RPCs.
+  Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+- [ ] 6. Map the capability boundary
   Discover actions and reusable recipes from the exact checkout (rules: qa.md, Phase 3); update the frozen contract if the recipe decision changes.
   The recipe must establish and assert deterministic start state through discovered actions, or mark the affected AC UNTESTABLE/BLOCKED.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
-- [ ] 6. Author and plan the AC recipe
+- [ ] 7. Author and plan the AC recipe
   Author `artifacts/recipe.json`; every review AC has assertion nodes or a named UNTESTABLE limitation (rules: qa.md, Phase 4).
   Continuous-gesture claims (drag, pan, fling, pinch, slider scrub, smoothness/lag/flicker while the finger is down) are `needs-human` or `needs-new-action`, never proved by a discrete tap or a resting-state screenshot.
   `<task>/mm-harness run <task>/artifacts/recipe.json --plan --adapter mobile --platform <ios|android> --device "<selected device>" --json` passes; retain its output as `artifacts/recipe-plan.json`.
-- [ ] 7. Run the live recipe [PROOF: artifacts/recipe-runs]
+- [ ] 8. Run the live recipe [PROOF: artifacts/recipe-runs]
   Start screen-stack-dependent cases with `app.lifecycle restart` and bounded `ensure_unlocked`; include a runtime smoke assertion even with no changed behavior (rules: qa.md, Phase 5).
   Execute once on the selected device, letting the harness place the attempt under `<task>/artifacts/recipe-runs/`; add `--record-video=full-run` for every visual review. The actual run proves Android support only when it produces the video artifact.
   Preserve the first failure and enforce mutation replay safety.
-- [ ] 8. Audit the evidence and code risk
+- [ ] 9. Audit the evidence and code risk
   Read trace, manifest, screenshots, state/log proof and the full-run video when one was required; inspect the complete PR diff and changed production files (rules: qa.md, Phase 6).
   Write `artifacts/recipe-coverage.md` with one verdict per review AC and a strict `artifacts/evidence-manifest.json`.
 
 ## Finish
-- [ ] 9. Finalize quality, the report and the proposed reply
+- [ ] 10. Finalize quality, the report and the proposed reply
   Retain the QA suite and finalize portable `qa-proof.json` (rules: qa.md, Phase 7); if `artifacts/recipe-quality.json` is absent, follow Cook's shared task and quality tools.
   Render the single human `artifacts/report.html` using Recipe QA's HTML reference.
   Write the format-controlled `artifacts/review-reply.md` and `artifacts/review.md`, `artifacts/line-comments.json` and `artifacts/learnings.md`. Never post the reply.
-- [ ] 10. Complete the task
+- [ ] 11. Complete the task
   Run `{{TASK_DIR}}/mark complete --mark-last`, substituting the actual materialized task path in direct Cook.
   Return the detailed report, proposed reply and evidence directory. Never post or approve the PR.
 
