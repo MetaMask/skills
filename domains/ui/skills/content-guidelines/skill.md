@@ -159,6 +159,8 @@ No all-caps headlines (`predict.gtm_content.title` is "PREDICT AND WIN"; use "Pr
 
 Transaction Shield, MetaMask Swaps, and Basic functionality stay in the casing already shipped. Do not invent a third casing, and do not migrate them.
 
+In MetaMask Orange and membership contexts, Transaction Shield is called Transaction Protection, in title case. Everywhere else, keep Transaction Shield. Title case is for the product name. Lowercase "transaction protection" stays allowed as a generic noun ("Up to $10,000 in protection").
+
 "Turn on" and "Turn off" are the default for a feature toggle. They are not a universal replacement for "Enable" and "Disable". Keep Enable or Disable when that word more accurately names the action. A pass for those edge cases is still pending. Do not replace Enable and Disable everywhere.
 
 ## Punctuation
@@ -696,6 +698,7 @@ Write "Gwei", not "GWEI". It still belongs only in the advanced editor, per [Fee
 | Back up | back up (verb), backup (noun) | backup as the verb | |
 | P&L | P&L | PnL | Define on first use |
 | Hyperliquid | Hyperliquid | HyperLiquid | Brand spelling. Migrate the capital L |
+| Transaction Protection | Transaction Protection in MetaMask Orange and membership contexts | "Transaction Shield" and lowercase "Transaction protection" as the product name in those contexts | Outside MetaMask Orange and membership, the product stays Transaction Shield |
 
 ## Do / don't
 
@@ -746,6 +749,7 @@ These decisions are made. The checks are not done. Do not claim they are, and do
 Before you finish a user-facing string:
 
 - Sentence case, unless the word is on the title-case list. "Private Key" and "Secret Recovery Phrase" are title case. "Hyperliquid" uses that spelling. First mention in a page or flow is "MetaMask Snaps".
+- In MetaMask Orange and membership contexts, the product is called "Transaction Protection" in title case. Everywhere else, it stays "Transaction Shield".
 - Curly apostrophes and quotes. An ellipsis only in a shortened address and in loading text, which ends with three separate periods ("Loading..."), never the `…` character.
 - A full sentence in body text, a description, an error, a toast, or a tooltip ends with a period, even when it is the only sentence. A string with more than one sentence periods every sentence. No period on a fragment, header, title, label, button, menu item, tab, tag, placeholder, or "Learn more". An em dash (—) may offset an aside, with no spaces. No `&` for "and". No "(s)". No newline inside a string. Do not split one sentence across keys. No question mark on a button.
 - Currency amounts use U.S. formatting in the English source (1,000.50) and the currency's name, never "fiat". A price in a label drops .00; the same amount in a confirmation or total keeps two decimals. Balances and any list showing cents keep two decimals.
