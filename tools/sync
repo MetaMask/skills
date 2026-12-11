@@ -198,13 +198,16 @@ pull_source() (
   deadline=$((SECONDS + 300))
   # Every caller of this checkout must share the lock, including automatic
   # postinstall syncs that do not run through a farm's prepare wrapper.
-  until mkdir -m 700 "$lock_dir" 2>/dev/null; do
+  # `mkdir -m` creates the directory and then fails on its chmod under Git for Windows, which
+  # reads as a held lock and spins until the deadline. Create first; mode is best effort.
+  until mkdir "$lock_dir" 2>/dev/null; do
     if [[ "$SECONDS" -ge "$deadline" ]]; then
       echo "Error: timed out waiting for skill source update lock: $lock_dir" >&2
       exit 1
     fi
     sleep 0.1
   done
+  chmod 700 "$lock_dir" 2>/dev/null || true
   release_source_lock() {
     status=$?
     trap - EXIT
