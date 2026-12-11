@@ -36,7 +36,7 @@ postRunDebrief: true
   Keep setup outside proof windows; a reseed closes the attempt and requires retained setup, identity checks and re-smoke before dependent cases. Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - [ ] 3. Discover loaded harness recipes, actions and test accounts
   Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
-  Run `mm-harness actions <query> --json` (and `mm-harness actions --action <name>`) to use domain `read_*` / state actions instead of grepping app UI/DOM.
+  Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
   Run `mm-harness help` (and `mm-harness fixtures balances` on wallet clients) to pick fixture accounts by intent instead of probing live RPCs.
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
 - [ ] 4. Compose and run the frozen baseline smoke

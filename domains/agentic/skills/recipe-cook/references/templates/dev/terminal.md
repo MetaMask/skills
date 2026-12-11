@@ -21,7 +21,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   The doctor is the gate: it must exit 0. Retain its output as `artifacts/doctor.json` and cite that file as the readiness record for this task.
 - [ ] 4. Discover loaded harness recipes, actions and test accounts
   Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
-  Run `mm-harness actions <query> --json` (and `mm-harness actions --action <name>`) to use domain `read_*` / state actions instead of grepping app UI/DOM.
+  Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
   Run `mm-harness help` and `mm-harness fixtures balances` to pick fixture accounts by intent instead of probing live RPCs.
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
 - [ ] 5. Create the local task branch
