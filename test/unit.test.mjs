@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import {
+  bashCandidates,
   bodyAfterFrontmatter,
   cacheHoldsPinnedRef,
   ensurePublicSkillsCache,
@@ -17,6 +18,7 @@ import {
   findSkill,
   formatSkillTable,
   getConfigValue,
+  gitDirsForBash,
   hasArg,
   isTruthy,
   maturityMatches,
@@ -215,6 +217,58 @@ describe('arg parsing', () => {
   test('hasArg detects a flag', () => {
     assert.equal(hasArg(['--repo', 'x'], '--repo'), true);
     assert.equal(hasArg(['--target', 'x'], '--repo'), false);
+  });
+});
+
+describe('bashCandidates', () => {
+  test('probes $BASH and the Unix locations outside Windows', () => {
+    assert.deepEqual(bashCandidates({ platform: 'darwin', env: { BASH: '/custom/bash' } }), [
+      '/custom/bash',
+      '/opt/homebrew/bin/bash',
+      '/usr/local/bin/bash',
+      '/bin/bash',
+    ]);
+  });
+
+  test('probes Git for Windows install locations and no Unix paths on Windows', () => {
+    const candidates = bashCandidates({
+      platform: 'win32',
+      env: { ProgramFiles: 'C:\\Program Files' },
+      gitExecutables: () => [],
+    });
+    assert.deepEqual(candidates, [
+      'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+    ]);
+  });
+
+  test('derives the bash next to the git found on PATH', () => {
+    const candidates = bashCandidates({
+      platform: 'win32',
+      env: {},
+      gitExecutables: () => [
+        'C:\\Program Files (x86)\\SmartGit\\git\\cmd\\git.exe',
+        'D:\\tools\\Git\\mingw64\\bin\\git.exe',
+      ],
+    });
+    assert.ok(candidates.includes('C:\\Program Files (x86)\\SmartGit\\git\\usr\\bin\\bash.exe'));
+    assert.ok(candidates.includes('D:\\tools\\Git\\usr\\bin\\bash.exe'));
+  });
+
+  test('finds the Git directories next to a usr\\bin Bash', () => {
+    assert.deepEqual(gitDirsForBash('C:\\Program Files (x86)\\SmartGit\\git\\usr\\bin\\bash.exe'), [
+      'C:\\Program Files (x86)\\SmartGit\\git\\cmd',
+      'C:\\Program Files (x86)\\SmartGit\\git\\mingw64\\bin',
+    ]);
+  });
+
+  test('finds the Git directories next to a bin Bash', () => {
+    assert.deepEqual(gitDirsForBash('D:\\tools\\Git\\bin\\bash.exe'), ['D:\\tools\\Git\\cmd', 'D:\\tools\\Git\\mingw64\\bin']);
+  });
+
+  test('tries an exported $BASH first on Windows', () => {
+    const [first] = bashCandidates({ platform: 'win32', env: { BASH: 'C:\\msys64\\usr\\bin\\bash.exe' }, gitExecutables: () => [] });
+    assert.equal(first, 'C:\\msys64\\usr\\bin\\bash.exe');
   });
 });
 
