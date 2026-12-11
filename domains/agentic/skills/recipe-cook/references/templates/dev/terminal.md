@@ -19,64 +19,69 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 3. Pass the sandbox ready gate
   Run the configured recipe doctor command for this checkout; its dev server must answer and the CDP port must be free or held by this slot's own browser. The doctor does not need a live browser: the recipe's launch node starts it.
   The doctor is the gate: it must exit 0. Retain its output as `artifacts/doctor.json` and cite that file as the readiness record for this task.
-- [ ] 4. Create the local task branch
+- [ ] 4. Discover loaded harness recipes, actions and test accounts
+  Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
+  Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
+  Run `mm-harness help` and `mm-harness fixtures balances` to pick fixture accounts by intent instead of probing live RPCs.
+  Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+- [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
 
 ## Plan
-- [ ] 5. Write the approach
+- [ ] 6. Write the approach
   `artifacts/approach.md`: affected files, current behavior or insertion point, chosen approach and trade-offs (rules: proof-rules.md, Development).
   Choose the most defensible approach without pausing.
   With `inputs/plan.md`, apply proof-rules.md, Supplied plan.
-- [ ] 6. Build the AC matrix
+- [ ] 7. Build the AC matrix
   Rules: proof-rules.md, Plan and baseline.
-- [ ] 7. Record the target and rationale
+- [ ] 8. Record the target and rationale
   Record the route or surface each AC is proven on and why (rules: proof-rules.md, Plan and baseline).
-- [ ] 8. Plan the proof and apply the Mainnet policy
+- [ ] 9. Plan the proof and apply the Mainnet policy
   Bind a fixture, semantic intent and verified live postcondition; discover runtime controls and keep task recipes in `artifacts/recipe-library/recipes/` (rules: proof-rules.md, Plan and baseline).
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
-- [ ] 9. Capture a comparable UI baseline or additive N/A
+- [ ] 10. Capture a comparable UI baseline or additive N/A
   Before editing existing UI, capture `before-*` evidence on the same route, state, target and viewport.
   For purely additive work, write `Baseline: N/A. additive` in TASK.md (rules: proof-rules.md, Development).
-- [ ] 10. Draft the recipe and run pre-implementation proof [PROOF: artifacts/recipe-baseline-run]
+- [ ] 11. Draft the recipe and run pre-implementation proof [PROOF: artifacts/recipe-baseline-run]
   Discover with `mm-harness run --list --json`, draft in reuse order and require `mm-harness run <recipe> --plan` PASS (rules: proof-rules.md, Development).
   Run it with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; it must fail at the first new-behavior AC assertion, not setup. If every AC is a regression guard, it must pass end to end instead.
   Record the recipe path and command. Implement only after this gate is marked PASS.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
 
 ## Implement
-- [ ] 11. Implement the gated, AC-mapped change
-  Do not edit product source until step 10 is marked. Keep it AC-mapped and reuse domain helpers; new interactive elements get `data-testid` (rules: proof-rules.md, Implementation and checks).
-- [ ] 12. Changed-file CI [DETERMINISTIC: ci.local_check]
-  Call `<task>/mark 12`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
+- [ ] 12. Implement the gated, AC-mapped change
+  Do not edit product source until step 11 is marked. Keep it AC-mapped and reuse domain helpers; new interactive elements get `data-testid` (rules: proof-rules.md, Implementation and checks).
+- [ ] 13. Changed-file CI [DETERMINISTIC: ci.local_check]
+  Call `<task>/mark 13`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 
 ## Validate
-- [ ] 13. Run the recorded recipe [PROOF: artifacts/recipe-runs]
+- [ ] 14. Run the recorded recipe [PROOF: artifacts/recipe-runs]
   Run `mm-harness launch --verify` first if the slot browser stopped responding.
   `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Runtime proof).
-- [ ] 14. Pass the visual evidence gate
+- [ ] 15. Pass the visual evidence gate
   Read every visual/mixed PNG: the claimed target is visible, unclipped and not a generic home or empty screen (rules: proof-rules.md, UI evidence).
   Accept capture-helper screenshots only. Fix insufficient evidence and rerun instead of shipping a caveat.
-- [ ] 15. Write regression tests and inspect the CI receipt
+- [ ] 16. Write regression tests and inspect the CI receipt
   Follow the repository's testing guidance and record the gap when none applies (rules: proof-rules.md, Tests).
-  Read the step 12 receipt. Repeat its mark after source or test changes.
+  Read the step 13 receipt. Repeat its mark after source or test changes.
 
 ## Review
-- [ ] 16. Self-review the full diff
+- [ ] 17. Self-review the full diff
   Run `/mms-review-pr non-interactive` on this checkout (rules: proof-rules.md, Self-review).
   Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped areas in `artifacts/review.md`.
-  Fix findings here; repeat `<task>/mark 12` after source or test changes.
-- [ ] 17. Run the domain review
+  Fix findings here; repeat `<task>/mark 13` after source or test changes.
+- [ ] 18. Run the domain review
   Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
-  Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 17 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
+  Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 18 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
-- [ ] 18. Rerun proof or record no-rerun
+- [ ] 19. Rerun proof or record no-rerun
   Rerun the recipe when proven behavior changed; otherwise record an explicit no-rerun decision (rules: proof-rules.md, Runtime proof).
 
 ## Finish
-- [ ] 19. Record coverage and per-AC acceptance verdicts
+- [ ] 20. Record coverage and per-AC acceptance verdicts
   Write `artifacts/recipe-coverage.md` and build `artifacts/recipe-quality.json` (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
-- [ ] 20. Render the PR body, retain artifacts and complete
+- [ ] 21. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md`, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/evidence-manifest.json` with PROVEN visual evidence only, and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
   Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
