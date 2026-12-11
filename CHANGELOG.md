@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Add `perps/perps-manual-cpu-profile-audit`: a step-by-step workflow that takes a Perps slowdown from complaint to proven fix using a Hermes CPU profile recorded by hand in the shake-menu profiler, with a MetaMask Mobile overlay and a standalone `.cpuprofile` analyzer script (fixed metric table, baseline noise band, capture check, time windows). ([#205](https://github.com/MetaMask/skills/pull/205))
+- Add a `ci` domain with `pr-comment-workflows` (build and test `issue_comment` command workflows, and read bot review threads), `ci-run-triage` (watch a GitHub Actions run and find why it failed with `gh`, including paginated job lists and log filtering) and `workflow-fork-testing` (test a workflow or action change on a fork by running the committed file with minimal fork-only edits, using control and fixed runs and reporting what was not covered). ([#373](https://github.com/MetaMask/skills/pull/373))
 
 ### Changed
 
