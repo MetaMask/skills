@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Let `SKILLS_REF` change between runs. The CLI moved the cache to the new ref, then `tools/sync` pulled the ref it was first cloned from and stopped with an error. A ref that cannot be fetched now stops the install rather than installing whatever the cache held. ([#380](https://github.com/MetaMask/skills/pull/380))
 - Finish an interrupted install on the next run. Bundles and generated files are now renamed into place, so a half-written bundle is no longer refused as a local edit. ([#380](https://github.com/MetaMask/skills/pull/380))
 - Stop `tools/install` quitting after the first skill on machines without a `sha256sum` command. ([#380](https://github.com/MetaMask/skills/pull/380))
+- Find Bash on Windows. `metamask-skills` only probed `$BASH` and three Unix paths, so on Windows it reported that Bash was missing even with Git for Windows installed. It now also probes the Git for Windows install locations and the Bash next to the `git` on `PATH`. It also puts that Git's own directories on the PATH it hands to Bash, because Bash started without a login shell does not add them and `tools/sync` failed with `git: command not found` from a CMD window. ([#375](https://github.com/MetaMask/skills/pull/375))
+- Stop `tools/sync` hanging for 300 seconds on Windows when it updates a git checkout of the skills source. It took its update lock with `mkdir -m 700`, which creates the directory but then fails on the chmod under Git for Windows, so the script mistook its own lock for one held by another process. It now creates the directory first and applies the mode on a best-effort basis. ([#375](https://github.com/MetaMask/skills/pull/375))
 
 ## [0.6.0]
 
