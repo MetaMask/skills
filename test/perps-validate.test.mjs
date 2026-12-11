@@ -220,6 +220,20 @@ exit 2
     res = runScript(['build', core], { env: { PATH: pathEnv } });
     assert.equal(res.status, 2, `expected exit 2 on compile error, got ${res.status}`);
     assert.match(res.stderr, /yarn workspace @metamask\/perps-controller build failed \(exit 2\)/);
+
+    // 4. TS6305 missing referenced dists must exit 3 with --full remediation guidance
+    makeFakeYarn(
+      binDir,
+      `
+echo "packages/perps-controller/src/index.ts(1,1): error TS6305: Output file '/repo/packages/other/dist/index.d.ts' has not been built from source file."
+exit 1
+`,
+    );
+
+    res = runScript(['build', core], { env: { PATH: pathEnv } });
+    assert.equal(res.status, 3, `expected exit 3 on TS6305, got ${res.status}\n${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /BLOCKED: TS6305/);
+    assert.match(res.stdout, /perps-validate\.sh build .* --full/);
   });
 
   test('build --full runs root yarn build followed by yarn workspace build for JS output', () => {
@@ -260,6 +274,44 @@ fi
     assert.deepEqual(calls, ['build', 'workspace @metamask/perps-controller build']);
     assert.ok(existsSync(path.join(pkgDir, 'dist', 'index.js')));
     assert.ok(existsSync(path.join(pkgDir, 'dist', 'index.d.ts')));
+  });
+
+  test('build --full aborts with non-zero exit when root yarn build fails', () => {
+    const root = tmpDir();
+    const core = path.join(root, 'core');
+    const pkgDir = path.join(core, 'packages', 'perps-controller');
+    const binDir = path.join(root, 'bin');
+    const yarnLog = path.join(root, 'yarn.log');
+
+    mkdirSync(core, { recursive: true });
+    writeFileSync(path.join(core, '.nvmrc'), 'lts/*\n');
+    writeJson(path.join(pkgDir, 'package.json'), {
+      name: '@metamask/perps-controller',
+      version: '28.0.0',
+      type: 'module',
+    });
+
+    makeFakeYarn(
+      binDir,
+      `
+echo "$*" >> "${yarnLog}"
+if [ "$*" = "build" ]; then
+  echo "root monorepo build failed"
+  exit 1
+fi
+mkdir -p packages/perps-controller/dist
+echo "export const a = 'ok';" > packages/perps-controller/dist/index.js
+echo "export declare const a: string;" > packages/perps-controller/dist/index.d.ts
+`,
+    );
+
+    const pathEnv = `${binDir}:${path.dirname(process.execPath)}:/usr/bin:/bin`;
+    const res = runScript(['build', core, '--full'], { env: { PATH: pathEnv } });
+    assert.equal(res.status, 1, `expected exit 1 when root build fails, got ${res.status}\n${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /root monorepo build failed/);
+
+    const calls = readFileSync(yarnLog, 'utf8').trim().split('\n');
+    assert.deepEqual(calls, ['build']);
   });
 
   test('build still accepts legacy non-ESM dist/index.cjs + dist/index.d.cts when type is not module', () => {
@@ -365,6 +417,147 @@ echo "export {};" > packages/perps-controller/dist/index.d.cts
     assert.match(res.stdout, /WARNING: major version mismatch/);
   });
 
+  test('major version check unwraps yarn patch: and npm: alias specs', () => {
+    const root = tmpDir();
+    const core28 = path.join(root, 'core-28');
+    const core29 = path.join(root, 'core-29');
+    const core25 = path.join(root, 'core-25');
+    const mobilePatchClient = path.join(root, 'mobile-patch');
+    const npmAliasClient = path.join(root, 'npm-alias');
+    const binDir = path.join(root, 'bin');
+    const yalcLog = path.join(root, 'yalc.log');
+
+    const mobilePatchSpec =
+      'patch:@metamask/perps-controller@npm%3A28.0.0#~/.yarn/patches/@metamask-perps-controller-npm-28.0.0-8ad695a026.patch';
+    const npmAliasSpec = 'npm:@metamask/perps-controller@^25.0.0';
+
+    writeJson(path.join(core28, 'packages', 'perps-controller', 'package.json'), {
+      name: '@metamask/perps-controller',
+      version: '28.0.0',
+      type: 'module',
+    });
+    writeJson(path.join(core29, 'packages', 'perps-controller', 'package.json'), {
+      name: '@metamask/perps-controller',
+      version: '29.0.0',
+      type: 'module',
+    });
+    writeJson(path.join(core25, 'packages', 'perps-controller', 'package.json'), {
+      name: '@metamask/perps-controller',
+      version: '25.3.0',
+      type: 'module',
+    });
+    writeJson(path.join(mobilePatchClient, 'package.json'), {
+      name: 'metamask-mobile',
+      dependencies: { '@metamask/perps-controller': mobilePatchSpec },
+    });
+    writeJson(path.join(npmAliasClient, 'package.json'), {
+      name: 'alias-client',
+      dependencies: { '@metamask/perps-controller': npmAliasSpec },
+    });
+
+    initGitRepo(core28);
+    initGitRepo(core29);
+    initGitRepo(core25);
+    initGitRepo(mobilePatchClient);
+    initGitRepo(npmAliasClient);
+
+    makeFakeYalc(binDir, yalcLog);
+    makeFakeYarn(binDir, 'exit 0');
+
+    const baseEnv = {
+      PATH: `${binDir}:${path.dirname(process.execPath)}:/usr/bin:/bin`,
+    };
+
+    // Mobile patch: matching major (28 vs 28) -> no warning
+    let res = runScript(['doctor', core28, mobilePatchClient], { env: baseEnv });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.doesNotMatch(res.stdout, /WARNING: major version mismatch/);
+
+    // Mobile patch: mismatched major (28 vs 29) -> warning fires in doctor, push, and verify
+    res = runScript(['doctor', core29, mobilePatchClient], { env: baseEnv });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /WARNING: major version mismatch.*\(major 28\) vs core 29\.0\.0 \(major 29\)/);
+
+    res = runScript(['push', core29, mobilePatchClient], {
+      env: { ...baseEnv, FAKE_YALC_PUSHED_VERSION: '29.0.0' },
+    });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /WARNING: major version mismatch.*\(major 28\) vs pushed 29\.0\.0 \(major 29\)/);
+
+    res = runScript(['verify', mobilePatchClient], { env: baseEnv });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /WARNING: major version mismatch.*\(major 28\) vs pushed 29\.0\.0 \(major 29\)/);
+
+    // npm: alias: matching major (25 vs 25) -> no warning
+    res = runScript(['doctor', core25, npmAliasClient], { env: baseEnv });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.doesNotMatch(res.stdout, /WARNING: major version mismatch/);
+
+    // npm: alias: mismatched major (25 vs 28) -> warning fires in doctor, push, and verify
+    res = runScript(['doctor', core28, npmAliasClient], { env: baseEnv });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /WARNING: major version mismatch.*\(major 25\) vs core 28\.0\.0 \(major 28\)/);
+
+    res = runScript(['push', core28, npmAliasClient], {
+      env: { ...baseEnv, FAKE_YALC_PUSHED_VERSION: '28.0.0' },
+    });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /WARNING: major version mismatch.*\(major 25\) vs pushed 28\.0\.0 \(major 28\)/);
+
+    res = runScript(['verify', npmAliasClient], { env: baseEnv });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /WARNING: major version mismatch.*\(major 25\) vs pushed 28\.0\.0 \(major 28\)/);
+  });
+
+  test('doctor continues past failing node and yalc checks while direct subcommands exit non-zero', () => {
+    const root = tmpDir();
+    const core = path.join(root, 'core');
+    const client = path.join(root, 'client');
+    const cleanHome = path.join(root, 'home');
+
+    mkdirSync(cleanHome, { recursive: true });
+    writeJson(path.join(core, 'packages', 'perps-controller', 'package.json'), {
+      name: '@metamask/perps-controller',
+      version: '28.0.0',
+      type: 'module',
+    });
+    writeJson(path.join(client, 'package.json'), {
+      name: 'metamask-mobile',
+      dependencies: { '@metamask/perps-controller': '^28.0.0' },
+    });
+    initGitRepo(core);
+    initGitRepo(client);
+
+    const brokenEnv = {
+      HOME: cleanHome,
+      PATH: '/usr/bin:/bin',
+      NODE_BIN: '/nonexistent',
+    };
+
+    // Direct CLI calls still exit non-zero on failure
+    let res = runScript(['resolve-node', core], { env: brokenEnv });
+    assert.equal(res.status, 1, `expected exit 1 for resolve-node, got ${res.status}`);
+    assert.match(res.stderr, /NODE_BIN='\/nonexistent'/);
+
+    res = runScript(['resolve-yalc'], { env: brokenEnv });
+    assert.equal(res.status, 1, `expected exit 1 for resolve-yalc, got ${res.status}`);
+
+    // doctor prints all sections instead of aborting on the first failing check
+    res = runScript(['doctor', core, client], { env: brokenEnv });
+    assert.equal(res.status, 0, `expected doctor exit 0, got ${res.status}\n${res.stdout}\n${res.stderr}`);
+    assert.match(res.stdout, /^=== doctor ===$/m);
+    assert.match(res.stdout, /^node: MISSING/m);
+    assert.match(res.stdout, /^core node:\s+MISSING$/m);
+    assert.match(res.stdout, /^client node:\s+MISSING$/m);
+    assert.match(res.stdout, /^yalc:\s+MISSING$/m);
+    assert.match(res.stdout, /^core:\s+.*\(main\)$/m);
+    assert.match(res.stdout, /^client:\s+.*\(main\)$/m);
+    assert.match(res.stdout, /^package:\s+@metamask\/perps-controller/m);
+    assert.match(res.stdout, /^core pkg version:\s+unknown/m);
+    assert.match(res.stdout, /^client pinned version:\s+none$/m);
+    assert.match(res.stdout, /^client links pkg already:\s+no$/m);
+  });
+
   test('resolves .nvmrc lts/* aliases via nvm without tripping and falls back cleanly without nvm', () => {
     const root = tmpDir();
     const home = path.join(root, 'home');
@@ -459,7 +652,22 @@ exit 0
     assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
     assert.match(res.stdout, /v24\.14\.0/);
 
-    // 5. Explicit NODE_BIN override wins over .nvmrc
+    // 5. Broken shim on PATH with no NVM_DIR and no ~/.nvm exercises the PATH check and falls back
+    const noNvmHome = path.join(root, 'no-nvm-home');
+    const asdfFallbackNode = path.join(noNvmHome, '.asdf', 'installs', 'nodejs', '99.0.0', 'bin', 'node');
+    makeFakeNode(asdfFallbackNode, 'v99.0.0');
+    res = runScript(['resolve-node', core], {
+      env: {
+        HOME: noNvmHome,
+        PATH: `${brokenBin}:/usr/bin:/bin`,
+      },
+    });
+    assert.equal(res.status, 0, `${res.stdout}\n${res.stderr}`);
+    assert.doesNotMatch(res.stdout, new RegExp(brokenBin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.match(res.stdout, new RegExp(asdfFallbackNode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.match(res.stdout, /v99\.0\.0/);
+
+    // 6. Explicit NODE_BIN override wins over .nvmrc
     const pinnedNode = path.join(root, 'custom', 'node');
     makeFakeNode(pinnedNode, 'v22.20.0');
     res = runScript(['resolve-node', core], {

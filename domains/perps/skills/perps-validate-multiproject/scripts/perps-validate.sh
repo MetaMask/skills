@@ -417,6 +417,40 @@ _client_pinned_version() {
 
 _semver_major() {
   local raw="${1:-}"
+  raw="$(printf '%s' "$raw" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+
+  # Unwrap Yarn patch: locators such as:
+  #   patch:@metamask/perps-controller@npm%3A28.0.0#~/.yarn/patches/...
+  case "$raw" in
+    patch:*)
+      raw="${raw#patch:}"
+      raw="${raw%%#*}"
+      raw="$(printf '%s' "$raw" | sed -E 's/%3[aA]/:/g; s/%5[eE]/^/g; s/%7[eE]/~/g; s/%3[cC]/</g; s/%3[dD]/=/g; s/%3[eE]/>/g; s/%20/ /g')"
+      case "$raw" in
+        *@npm:*) raw="npm:${raw#*@npm:}" ;;
+        @*/*@*)  raw="${raw##*@}" ;;
+        @*)      return 0 ;;
+        *@*)     raw="${raw##*@}" ;;
+        *)       return 0 ;;
+      esac
+      ;;
+  esac
+
+  # Unwrap npm: alias or protocol specs such as:
+  #   npm:@metamask/perps-controller@^25.0.0
+  #   npm:other-pkg@~25.1.0
+  #   npm:^25.0.0
+  case "$raw" in
+    npm:*)
+      raw="${raw#npm:}"
+      case "$raw" in
+        @*/*@*) raw="${raw##*@}" ;;
+        @*)     return 0 ;;
+        *@*)    raw="${raw##*@}" ;;
+      esac
+      ;;
+  esac
+
   case "$raw" in
     ''|none|MISSING|'*'|latest|next|file:*|link:*|workspace:*) return 0 ;;
   esac
@@ -527,7 +561,7 @@ cmd_resolve_node() {
   if [ -n "$dir" ]; then
     dir="$(cd "$dir" && pwd)"
   fi
-  local nb; nb="$(resolve_node "$dir")" || exit 1
+  local nb; nb="$(resolve_node "$dir")" || return 1
   local nv; nv="$(_node_version_of "$nb")"
   local spec=""
   [ -n "$dir" ] && spec="$(_read_nvmrc "$dir" || true)"
@@ -539,7 +573,7 @@ cmd_resolve_node() {
 }
 
 cmd_resolve_yalc() {
-  local y; y="$(resolve_yalc)" || exit 1
+  local y; y="$(resolve_yalc)" || return 1
   echo "yalc => $y"
   run_yalc --version
 }
@@ -733,9 +767,9 @@ cmd_doctor() {
   echo "=== doctor ==="
   local cur_node; cur_node="$(resolve_node 2>/dev/null || true)"
   echo "node: ${cur_node:-MISSING} $([ -n "$cur_node" ] && _node_version_of "$cur_node" || true)"
-  echo -n "core node:   "; cmd_resolve_node "$core" || true
-  echo -n "client node: "; cmd_resolve_node "$client" || true
-  echo -n "yalc: "; cmd_resolve_yalc || true
+  echo -n "core node:   "; cmd_resolve_node "$core" || echo "MISSING"
+  echo -n "client node: "; cmd_resolve_node "$client" || echo "MISSING"
+  echo -n "yalc: "; cmd_resolve_yalc || echo "MISSING"
   echo "core:   $core ($(git -C "$core" rev-parse --abbrev-ref HEAD 2>/dev/null))"
   echo "client: $client ($(git -C "$client" rev-parse --abbrev-ref HEAD 2>/dev/null))"
   local pkgdir="$core/packages/$PKG_LEAF"
