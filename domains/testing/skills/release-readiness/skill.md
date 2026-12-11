@@ -7,10 +7,11 @@ description: >-
   measurement: the data that already exists, then a required session on a
   release build on a real device, which the agent drives and compares with the
   feature's flag off. Reports pass, warn, fail, or not checked per item, with
-  evidence and a verdict. Use when a team asks whether a feature is ready to
-  release, ready to turn its flag on, or ready to go live, or asks for a
-  pre-release, go-live, or release readiness audit of a feature or feature
-  folder. Not for reviewing a single pull request or branch diff: use
+  evidence and a verdict. Use it whenever someone asks whether a feature is
+  ready to release, ship, launch, or roll out, whether its flag can be turned
+  on in production, or asks for a pre-release, go-live, or release readiness
+  check of a feature or feature folder, even if they do not say "release
+  readiness". Not for reviewing a single pull request or branch diff: use
   mms-review-pr for that. Not for fixing what it finds.
 maturity: experimental
 ---
@@ -44,7 +45,7 @@ and tools to use, and how to run the device session.
 
 ## When to use
 
-- "Is `<feature>` ready to release?", "can we turn on `<flag>`?", "pre-release check for `<path>`"
+- "Is `<feature>` ready to release?", "can we ship `<feature>`?", "can we turn on `<flag>` in production?", "pre-release check for `<path>`", "go-live check before we roll out `<feature>`"
 - Before a feature's remote flag is turned on, or before the release that ships it unflagged
 
 Out of scope:

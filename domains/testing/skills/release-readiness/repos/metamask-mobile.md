@@ -16,14 +16,15 @@ before you send the set-up message, and follow it for every reading.
 
 ## Always read
 
-| Read                                                                                                                    | For                                                  |
-| ----------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `mms-performance`: `SKILL.md` and `references/mm-audit-playbook.md`                                                     | Part 1.1, performance                                |
-| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                        | Part 1.1, network                                    |
-| `mms-coding-guidelines` and `mms-mobile-testing`                                                                        | Part 1.1, code quality and test layers               |
-| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                 | Part 1.2, the Reassure test and the performance spec |
-| `mms-performance-testing`, when installed                                                                               | Part 1.2, the performance spec                       |
-| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md` | Part 2.2                                             |
+| Read                                                                                                                               | For                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `mms-performance`: `SKILL.md` and `references/mm-audit-playbook.md`                                                                | Part 1.1, performance                                |
+| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                   | Part 1.1, network                                    |
+| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                   | Part 1.1, code quality and test layers               |
+| `knowledge/testing-layers.md`, bundled with this skill: the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                       |
+| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                            | Part 1.2, the Reassure test and the performance spec |
+| `mms-performance-testing`, when installed                                                                                          | Part 1.2, the performance spec                       |
+| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`            | Part 2.2                                             |
 
 The catalog step adds the rest when the feature touches their area, for example
 `mms-device-capability`, `mms-feature-flags`, `mms-analytics`,

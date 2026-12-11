@@ -5,6 +5,29 @@ there, this file says how to take each reading. Work in a scratch folder
 outside the repository for scripts, recordings, frames, and profiles. When more
 than one device is connected, add `-s <serial>` to every `adb` command.
 
+## Contents
+
+Steps 1 to 4 prepare the session, 5 to 13 take the readings, and 14 and 15
+finish it.
+
+1. [Set-up message](#1-set-up-message): what to send the person, with the flow list
+2. [Preflight](#2-preflight): record the phone, check the build contains the feature, change settings
+3. [Script the flows](#3-script-the-flows): coordinates, flow scripts, the warm-up run
+4. [Switch the flag](#4-switch-the-flag): the override screen and the run order
+5. [A timed run](#5-a-timed-run): recording the open, shared, and action flows, and frame runs
+6. [Read a recording](#6-read-a-recording): masks, the tap frame, first change, content shown
+7. [Frames](#7-frames): `gfxinfo`, and Perfetto when available
+8. [Bytes and CPU](#8-bytes-and-cpu): `netstats` and `/proc/<pid>/stat`
+9. [Memory loops](#9-memory-loops): growth across loops, and the background reading
+10. [Polling, hidden screen, background, Basic functionality off](#10-polling-hidden-screen-background-basic-functionality-off)
+11. [Profiled runs](#11-profiled-runs): the release profiler, JS stalls, and heavy functions
+12. [Cold starts](#12-cold-starts): launch to the unlock screen
+13. [Errors](#13-errors): crash and ANR logs
+14. [Finish](#14-finish): restore the phone
+15. [Statistics](#15-statistics): medians and the regression rule
+
+[Troubleshooting](#troubleshooting) is at the end.
+
 ## 1. Set-up message
 
 Send this at the start of the check, filled in, before Part 1:
