@@ -34,7 +34,11 @@ EXCLUDE_FILTER=""
 DRY_RUN=false
 INCLUDE_USER=false
 PRUNE_STALE=false
+FORCE_OVERWRITE=false
 SOURCES=()
+# Paths whose installed copy has local changes. Populated by refuse_if_drifted;
+# reported at exit. An install that would destroy local edits fails instead.
+DRIFTED=()
 
 usage() {
   cat <<EOF
@@ -63,6 +67,9 @@ Optional:
   --include-user      Also install skills with \`scope: user\` (writes to
                       \$HOME/.claude/skills and \$HOME/.codex/skills, outside
                       the target repo). Off by default — warns + lists them.
+  --force             Overwrite installed files that differ from source.
+                      Without it, an install that would destroy local edits
+                      refuses those paths and exits non-zero.
   --prune-stale       Remove installed project-scope mms-* skills that are not
                       expected from this source/filter selection.
   --dry-run           Preview without writing files
@@ -89,6 +96,7 @@ while [[ $# -gt 0 ]]; do
     --exclude)       EXCLUDE_FILTER="${EXCLUDE_FILTER:+$EXCLUDE_FILTER,}$2"; shift 2 ;;
     --include-user)  INCLUDE_USER=true; shift ;;
     --prune-stale)   PRUNE_STALE=true; shift ;;
+    --force)         FORCE_OVERWRITE=true; shift ;;
     --dry-run)       DRY_RUN=true; shift ;;
     -h|--help)       usage 0 ;;
     *)               echo "Unknown arg: $1"; usage ;;
@@ -399,6 +407,54 @@ write_user_codex() {
   fi
 }
 
+# Each install records a content hash of what it wrote. A later run compares the install
+# against that record, not against source, so a routine update still applies however far
+# source has moved and only a local edit refuses. --force overwrites without comparing.
+MANIFEST_NAME=".mms-install-manifest"
+
+dir_hash() {
+  # Content hash of a directory: every file's path and bytes, order-stable.
+  # Excludes the manifest itself, which is written after the hash is taken.
+  [[ -d "$1" ]] || { echo "-"; return 0; }
+  (cd "$1" && find . -type f ! -name "$MANIFEST_NAME" -print0 \
+    | LC_ALL=C sort -z \
+    | xargs -0 -r sha256sum 2>/dev/null \
+    | sha256sum | cut -d' ' -f1)
+}
+
+record_install() {
+  local dest_dir="$1" bundle="$2"
+  local manifest="$dest_dir/$MANIFEST_NAME"
+  local h; h="$(dir_hash "$dest_dir/$bundle")"
+  [[ -f "$manifest" ]] && grep -v "^$bundle " "$manifest" > "$manifest.tmp" 2>/dev/null || : > "$manifest.tmp"
+  printf '%s %s\n' "$bundle" "$h" >> "$manifest.tmp"
+  mv "$manifest.tmp" "$manifest"
+}
+
+refuse_if_drifted() {
+  local src="$1" dest="$2" label="$3" dest_dir="$4" bundle="$5"
+  $FORCE_OVERWRITE && return 0
+  [[ -e "$dest" ]] || return 0
+
+  local manifest="$dest_dir/$MANIFEST_NAME" recorded=""
+  [[ -f "$manifest" ]] && recorded="$(awk -v b="$bundle" '$1==b {print $2}' "$manifest")"
+
+  if [[ -n "$recorded" ]]; then
+    # Unchanged since this installer wrote it — safe to replace.
+    [[ "$(dir_hash "$dest")" == "$recorded" ]] && return 0
+  else
+    # No record: predates the manifest. Compare against source instead, which
+    # cannot tell a local edit from source having moved ahead, so it refuses both.
+    # The refusal repeats on every run until `--force`: nothing records a manifest
+    # row for a path it refused, and clearing it by re-running would delete an edit.
+    diff -r -q "$src" "$dest" >/dev/null 2>&1 && return 0
+  fi
+
+  DRIFTED+=("$label")
+  echo "  REFUSED $label — installed copy has local changes" >&2
+  return 1
+}
+
 copy_bundle_dirs() {
   local skill_dir="$1" dest_dir="$2" label="$3"
   local bundle
@@ -406,28 +462,68 @@ copy_bundle_dirs() {
     if [[ -d "$skill_dir/$bundle" ]]; then
       action "$label/$bundle/"
       $DRY_RUN && continue
+      refuse_if_drifted "$skill_dir/$bundle" "$dest_dir/$bundle" "$label/$bundle/" \
+        "$dest_dir" "$bundle" || continue
       mkdir -p "$dest_dir"
       rm -rf "$dest_dir/$bundle"
       cp -R "$skill_dir/$bundle" "$dest_dir/$bundle"
+      record_install "$dest_dir" "$bundle"
     else
       if $DRY_RUN; then
         [[ -e "$dest_dir/$bundle" ]] && action "$label/$bundle/ (remove stale)"
         continue
       fi
-      # Remove stale bundles left by older versions of this skill.
+      # Remove stale bundles left by older versions of this skill. A bundle present
+      # here and absent from source may be unmanaged content that lives only here, so
+      # deleting it needs the same consent as overwriting.
+      if [[ -e "$dest_dir/$bundle" ]] && ! $FORCE_OVERWRITE && ! $PRUNE_STALE; then
+        DRIFTED+=("$label/$bundle/ (installed-only)")
+        echo "  REFUSED $label/$bundle/ — exists here, absent from source" >&2
+        continue
+      fi
       rm -rf "$dest_dir/$bundle"
     fi
   done
+}
+
+# Resolve a knowledge filename that the skill's own domain does not provide.
+#
+# A skill may cite another domain's knowledge file, so delivery resolves across domains.
+# Filenames are unique across domains. If that stops being true the reference is genuinely
+# ambiguous, so this fails loudly rather than picking one.
+resolve_foreign_knowledge() {
+  local domains_root="$1" want="$2" self_domain="$3"
+  local found=() candidate
+
+  while IFS= read -r candidate; do
+    [[ "$candidate" == "$domains_root/$self_domain/knowledge/$want" ]] && continue
+    found+=("$candidate")
+  done < <(find "$domains_root" -path "*/knowledge/$want" -type f 2>/dev/null | sort)
+
+  if (( ${#found[@]} > 1 )); then
+    echo "Error: knowledge file '$want' exists in more than one domain:" >&2
+    printf '  %s\n' "${found[@]}" >&2
+    echo "Cross-domain references resolve by filename, so this is ambiguous. Rename one." >&2
+    return 1
+  fi
+
+  (( ${#found[@]} == 1 )) && printf '%s' "${found[0]}"
+  return 0
 }
 
 copy_domain_knowledge() {
   local skill_dir="$1" dest_dir="$2" label="$3"
   local domain_dir; domain_dir=$(cd "$skill_dir/../.." && pwd)
   local knowledge_dir="$domain_dir/knowledge"
+  local domains_root; domains_root=$(cd "$domain_dir/.." && pwd)
+  local self_domain; self_domain=$(basename "$domain_dir")
 
   if [[ -d "$knowledge_dir" ]]; then
     action "$label/knowledge/"
     $DRY_RUN && return
+    # Same `rm -rf` then `cp -R` as the bundle directories, so the same guard applies.
+    refuse_if_drifted "$knowledge_dir" "$dest_dir/knowledge" "$label/knowledge/" \
+      "$dest_dir" knowledge || return 0
     mkdir -p "$dest_dir"
     rm -rf "$dest_dir/knowledge"
     cp -R "$knowledge_dir" "$dest_dir/knowledge"
@@ -436,7 +532,46 @@ copy_domain_knowledge() {
       [[ -e "$dest_dir/knowledge" ]] && action "$label/knowledge/ (remove stale)"
       return 0
     fi
+    # Delivered from another domain, so source has nothing to compare against and the
+    # manifest is the only thing that separates a redelivery from a local edit.
+    refuse_if_drifted "$knowledge_dir" "$dest_dir/knowledge" "$label/knowledge/" \
+      "$dest_dir" knowledge || return 0
     rm -rf "$dest_dir/knowledge"
+  fi
+
+  # Deliver knowledge cited from another domain, so the reference resolves where it is read.
+  # Scan the base skill AND the applicable repo overlay: the overlay is merged into the
+  # emitted body, so a citation there is just as load-bearing, and three of the four
+  # real cases live in an overlay rather than in skill.md.
+  local sources=("$skill_dir/skill.md")
+  [[ -f "$skill_dir/repos/${REPO}.md" ]] && sources+=("$skill_dir/repos/${REPO}.md")
+  local existing=()
+  local candidate_src
+  for candidate_src in "${sources[@]}"; do
+    [[ -f "$candidate_src" ]] && existing+=("$candidate_src")
+  done
+  # Not an early return: record_install below must run on every path that writes `knowledge/`.
+  if (( ${#existing[@]} > 0 )); then
+    local cited source_path
+    while IFS= read -r cited; do
+      [[ -n "$cited" ]] || continue
+      [[ -f "$dest_dir/knowledge/$cited" ]] && continue
+      source_path=$(resolve_foreign_knowledge "$domains_root" "$cited" "$self_domain") || return 1
+      [[ -n "$source_path" ]] || continue
+      if $DRY_RUN; then
+        action "$label/knowledge/$cited (cross-domain)"
+        continue
+      fi
+      mkdir -p "$dest_dir/knowledge"
+      cp "$source_path" "$dest_dir/knowledge/$cited"
+    done < <(grep -ohE 'knowledge/[A-Za-z0-9._-]+\.md' "${existing[@]}" 2>/dev/null | sed 's|^knowledge/||' | sort -u)
+  fi
+
+  # Recorded last, after the cross-domain deliveries above: the hash must cover `knowledge/`
+  # as it finally stands. Recorded mid-write, every later install would read the difference
+  # as a local edit and refuse.
+  if [[ -d "$dest_dir/knowledge" ]]; then
+    record_install "$dest_dir" knowledge
   fi
 }
 
@@ -769,6 +904,19 @@ $PRUNE_STALE && remove_stale_project_skills
 
 echo
 $DRY_RUN && echo "Dry run complete. No files written." || echo "Install complete."
+
+set +u
+DRIFTED_COUNT=${#DRIFTED[@]}
+set -u
+if (( DRIFTED_COUNT > 0 )); then
+  echo >&2
+  echo "Refused to overwrite $DRIFTED_COUNT path(s) whose installed copy has local changes:" >&2
+  for d in "${DRIFTED[@]}"; do echo "  - $d" >&2; done
+  echo >&2
+  echo "These were left untouched. Copy the changes back into the source skill and" >&2
+  echo "commit them, or re-run with --force to discard them." >&2
+  exit 1
+fi
 
 set +u
 SKIPPED_USER_COUNT=${#SKIPPED_USER_SKILLS[@]}

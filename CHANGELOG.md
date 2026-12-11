@@ -9,12 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Add `perps/perps-manual-cpu-profile-audit`: a step-by-step workflow that takes a Perps slowdown from complaint to proven fix using a Hermes CPU profile recorded by hand in the shake-menu profiler, with a MetaMask Mobile overlay and a standalone `.cpuprofile` analyzer script (fixed metric table, baseline noise band, capture check, time windows). ([#205](https://github.com/MetaMask/skills/pull/205))
 
 ### Changed
 
+- **BREAKING:** Refuse to overwrite an installed skill whose files no longer match what the installer last wrote. Each install records a content hash to `.mms-install-manifest` and a later run compares against that record, so a routine update still applies however far source has moved and only a local edit refuses. `--force` restores the previous behavior. An install predating the manifest compares against source instead, refusing one legitimate update until a manifest exists. ([#327](https://github.com/MetaMask/skills/pull/327))
+- **BREAKING:** Install skill content from the release tag matching the CLI's own package version, and resolve `tools/bootstrap` to the newest release tag, rather than tracking `main`. Both fail closed when no tag resolves instead of widening back to a branch, and `SKILLS_REF` still overrides. A skill merged today ships on the next tagged release rather than immediately; checkouts through `METAMASK_SKILLS_DIR` are unaffected. ([#327](https://github.com/MetaMask/skills/pull/327))
+- Ask a new skill's contributor for its **Domain** rather than a **Provider Name** in the pull request template, matching the `domains/<domain>/skills/<name>/` layout that `tools/install` addresses. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Update `testing/visual-testing` for `@metamask/client-mcp-core` 0.17.0. The CLI reference no longer calls session events (`mm events`, `mm logs`, `mm network`) browser only, since `mm events` and `mm logs` also run on mobile; Extension behaviour is unchanged. ([#349](https://github.com/MetaMask/skills/pull/349))
 - Update `testing/mobile-visual-testing` for `@metamask/client-mcp-core` 0.17.0 and `@metamask/device-mcp` 0.11.0. `--testid` and refs match the whole identifier, case-sensitively (Android: the whole `resource-id`), and fail instead of acting on a longer ID that contains the value. The skill explains the `warnings` field (`ax-tree-fallback`, `ax-tree-truncated`): the tree is partial, so confirm the screen with a control that is present and tap a missing element with `mm tap-coordinates`. Wallet home is confirmed with `account-picker` on both platforms. `mm events` and `mm logs` (Hermes console errors and uncaught JS errors) replace the console interceptor in `references/runtime-monitoring.md`; the fetch interceptor stays, because `mm network` is browser only. ([#350](https://github.com/MetaMask/skills/pull/350))
+
+### Fixed
+
+- Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 ## [0.6.0]
 

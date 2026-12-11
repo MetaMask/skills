@@ -11,6 +11,7 @@ const PUBLIC_REPO = 'https://github.com/MetaMask/skills.git';
 const CACHE_RELATIVE_DIR = path.join('.skills-cache', 'metamask-skills');
 const SOURCE_ENV_KEYS = ['METAMASK_SKILLS_DIR', 'CONSENSYS_SKILLS_DIR'];
 const TARGET_REPO_ENV_KEY = 'METAMASK_SKILLS_TARGET_REPO';
+const CONTENT_REF_ENV_KEY = 'SKILLS_REF';
 
 function usage(exitCode = 0) {
   const out = exitCode === 0 ? process.stdout : process.stderr;
@@ -363,16 +364,57 @@ function warn(message) {
   process.stderr.write(`metamask-skills: ${message}\n`);
 }
 
+/** The git ref skill CONTENT installs from: the release tag matching this package's version.
+ * Never widen to a branch when the tag is missing; `SKILLS_REF` is the only override. */
+function contentRef(env = process.env) {
+  const override = env[CONTENT_REF_ENV_KEY];
+  if (override) {
+    return { ref: override, pinned: false, why: `${CONTENT_REF_ENV_KEY}=${override}` };
+  }
+  try {
+    const { version } = JSON.parse(readFileSync(path.join(PACKAGE_ROOT, 'package.json'), 'utf8'));
+    if (version) {
+      return { ref: `v${version}`, pinned: true, why: `package version ${version}` };
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+// Only a cache sitting on the pinned ref may outrank the bundled `domains/`. A cache left
+// at an earlier tag still has `domains/`, so a content check alone cannot tell current from
+// stale, and the stale copy would win over the tarball that does match this version. An
+// explicit SKILLS_REF names a ref the tarball cannot supply, so that case keeps the old test.
+function cacheHoldsPinnedRef(cache) {
+  if (!hasSkillsSource(cache)) return false;
+  const selected = contentRef();
+  if (!selected) return false;
+  if (!selected.pinned) return true;
+  if (!isGitDir(cache)) return false;
+  const head = run('git', ['-C', cache, 'rev-parse', 'HEAD']);
+  const want = run('git', ['-C', cache, 'rev-parse', `${selected.ref}^{commit}`]);
+  return head.status === 0 && want.status === 0 && head.stdout.trim() === want.stdout.trim();
+}
+
 function ensurePublicSkillsCache(target) {
   const cache = cacheDir(target);
+  const selected = contentRef();
+  if (!selected) {
+    warn('could not determine the pinned content ref; set SKILLS_REF to install skills');
+    return false;
+  }
+  const { ref, pinned, why } = selected;
   try {
     if (isGitDir(cache)) {
-      const fetchResult = run('git', ['-C', cache, 'fetch', '--depth', '1', 'origin', 'main']);
+      const fetchResult = run('git', ['-C', cache, 'fetch', '--depth', '1', 'origin', ref]);
       if (fetchResult.status !== 0) {
-        warn('cache fetch failed (offline?)');
+        // Fail closed. A missing tag means this package version has no published content;
+        // widening to a branch here would reintroduce the unpinned channel.
+        warn(`cache fetch failed for ${ref} (${why}) — offline, or the ref does not exist`);
         return false;
       }
-      const resetResult = run('git', ['-C', cache, 'reset', '--hard', 'origin/main']);
+      const resetResult = run('git', ['-C', cache, 'reset', '--hard', 'FETCH_HEAD']);
       if (resetResult.status !== 0) {
         warn('cache reset failed');
         return false;
@@ -381,10 +423,21 @@ function ensurePublicSkillsCache(target) {
     }
 
     mkdirSync(path.dirname(cache), { recursive: true });
-    const cloneResult = run('git', ['clone', '--depth', '1', '--branch', 'main', PUBLIC_REPO, cache]);
+    const cloneResult = run('git', [
+      'clone',
+      '--depth',
+      '1',
+      '--branch',
+      ref,
+      PUBLIC_REPO,
+      cache,
+    ]);
     if (cloneResult.status !== 0) {
-      warn('cache clone failed (offline?)');
+      warn(`cache clone failed for ${ref} (${why}) — offline, or the ref does not exist`);
       return false;
+    }
+    if (!pinned) {
+      warn(`installing skills from ${why}, which is not a pinned release`);
     }
     return true;
   } catch (error) {
@@ -457,7 +510,7 @@ function buildDelegatedEnv(target) {
 
   if (!env.METAMASK_SKILLS_DIR) {
     const cache = cacheDir(target);
-    env.METAMASK_SKILLS_DIR = hasSkillsSource(cache) ? cache : PACKAGE_ROOT;
+    env.METAMASK_SKILLS_DIR = cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
   }
 
   return { env, localConfig };
@@ -907,6 +960,9 @@ export {
   inferRepoFromBasename,
   repoNameFromGitHubUrl,
   repoOverlays,
+  cacheHoldsPinnedRef,
+  contentRef,
+  ensurePublicSkillsCache,
   hasSkillsSource,
   shouldSkipPostinstall,
   splitList,
