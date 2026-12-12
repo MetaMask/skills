@@ -1,0 +1,194 @@
+---
+repo: metamask-mobile
+parent: release-readiness
+---
+
+# Release readiness — MetaMask Mobile
+
+Checklist: `docs/readme/release-readiness.md`. Read it at the frozen commit
+before Part 1. It holds every item, every default target with its basis, what
+is always a Fail, the device set-up for the person, and the report template.
+When it and this overlay disagree, the doc wins.
+
+The device session runs on Android. Read
+[references/mobile-android-build-session.md](references/mobile-android-build-session.md)
+before you send the set-up message, and follow it for every reading.
+
+## Always read
+
+| Read                                                                                                                               | For                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `mms-performance`: `SKILL.md` and `references/mm-audit-playbook.md`                                                                | Part 1.1, performance                                |
+| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                   | Part 1.1, network                                    |
+| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                   | Part 1.1, code quality and test layers               |
+| `knowledge/testing-layers.md`, bundled with this skill: the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                       |
+| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                            | Part 1.2, the Reassure test and the performance spec |
+| `mms-performance-testing`, when installed                                                                                          | Part 1.2, the performance spec                       |
+| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`            | Part 2.2                                             |
+
+The catalog step adds the rest when the feature touches their area, for example
+`mms-device-capability`, `mms-feature-flags`, `mms-analytics`,
+`mms-navigation`, `mms-content-guidelines`, `mms-ui-development`, and
+`mms-controller-integration`.
+
+Install a missing skill with `yarn skills --include <domain>/<skill> --save`,
+for example `yarn skills --include testing/performance-testing --save` or
+`yarn skills --include security/supply-chain-audit --save`. No stable security
+skill exists: the security and privacy items come from the checklist and the
+rules below. Say so in the report.
+
+## Surface map
+
+| Surface          | Where to look                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature code     | `app/components/UI/<Feature>/`, `app/components/Views/<Feature>/`                                                                           |
+| Selectors        | `app/selectors/`, plus selectors inside the feature folder                                                                                  |
+| Controllers      | `app/core/Engine/controllers/`, `app/core/Engine/messengers/`, `app/core/Engine/Engine.ts`, `app/core/Engine/wallet-init/instance-options/` |
+| Routes           | `app/constants/navigation/Routes.ts`                                                                                                        |
+| Deeplinks        | `app/core/DeeplinkManager/handlers/`                                                                                                        |
+| Remote flags     | `app/selectors/featureFlagController/`, `tests/feature-flags/feature-flag-registry.ts`                                                      |
+| Analytics events | `app/core/Analytics/`, feature-local `analytics/events.ts`                                                                                  |
+| Strings          | `locales/languages/en.json`                                                                                                                 |
+| Persisted state  | controller `metadata` with `persist: true`, `app/store/migrations/`                                                                         |
+| Network requests | React Query hooks (`useQuery`, `useInfiniteQuery`), controller fetches, `fetch` and `axios` calls, `WebSocket` and socket clients           |
+| Spans            | `TraceName` and `TraceOperation` in `app/util/trace.ts`, and `trace(` and `endTrace(` calls in the feature                                  |
+| Tests            | collocated `*.test.ts(x)`, `*.view.test.tsx`, `*.integration.test.ts`, `*.perf-test.tsx`; `tests/performance/`; `tests/smoke-appium/`       |
+
+## Flow sources
+
+Use these for step 5, after the planning spec or ticket.
+
+| To find           | Look at                                                                                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature screens   | `<Stack.Screen name={Routes.…}>` in the feature's `routes/` folder (for example `app/components/UI/Perps/routes/index.tsx`), and the feature's screens registered in `app/components/Nav/Main/MainNavigator.tsx` |
+| Entry points      | Calls outside the feature's folders that navigate to those routes: `git grep -nE "Routes\.<ROUTE>" -- app ':!<feature-path>'`                                                                                    |
+| Deeplinks         | Handlers in `app/core/DeeplinkManager/handlers/` that navigate to those routes                                                                                                                                   |
+| Shared screens    | Files outside the feature's folders that import from them: `git grep -lE "from '[^']*/<Feature>[/']" -- app ':!<feature-path>' ':!*.test.*'`, then the screens that render those files                           |
+| Spans             | `trace({ name: TraceName.…` in the feature. The call site is where the flow starts, and its `endTrace` is where the screen counts as loaded                                                                      |
+| Performance tests | Specs in `tests/performance/` with the feature's area tag. Each `TimerHelper` description is a flow, and the page objects in `tests/page-objects/` give the taps                                                 |
+| Main action       | The planning spec or ticket; otherwise the primary button on the feature's main screen. For a money feature, the button that leads to a confirmation                                                             |
+| Critical          | The checklist's rule: named critical in the plan, or on a money path (send, swap, buy, sell, sign, confirm)                                                                                                      |
+
+Reach each screen the way a user does, by taps from wallet home. Use a
+deeplink only when the plan names one as the entry point: deeplink handling
+adds its own time.
+
+A flow stops at a confirmation screen. Never submit a transaction, a
+signature, or a purchase on the device, even on a test wallet.
+
+## Commands
+
+Run them with `yarn` only. Never use `npm` or `npx`.
+
+```bash
+yarn oxlint <paths>
+yarn eslint <paths>
+yarn jest <paths>
+yarn test:view:coverage:folder <feature-path>
+yarn test:integration:coverage:folder <feature-path>
+yarn lint:tsc
+yarn circular:deps
+yarn knip:check
+yarn test:e2e:feature-flag:coverage
+yarn audit:ci
+```
+
+`yarn lint:tsc`, `yarn circular:deps`, `yarn knip:check`, and `yarn audit:ci`
+cover the whole app and take minutes. Run them in the background when the
+harness allows it.
+
+For Part 2.1:
+
+- **Reassure:** the baseline needs `main` checked out, and you may not switch
+  branches. Ask the person to run `yarn test:reassure:baseline` on `main` and
+  then `yarn test:reassure:branch` on the branch, or to tell you a
+  `.reassure/baseline.perf` from `main` already exists, in which case run
+  `yarn test:reassure:branch` yourself. Read `.reassure/output.json`, never the
+  exit code: the gate fails only on `significant` (durations), and render
+  counts sit in `countChanged`, `renderIssues`, and `added`.
+- **CI performance run:** you may not add labels. When the pull request has no
+  `run-performance-<area>-tests` label, ask the person to add it. The
+  performance workflow is reusable, so its results sit on the run that called
+  it. For the pull request, that is its `ci` run (job
+  `run-performance-tests-pr`): `gh run list --workflow ci.yml --branch <branch>`.
+  For the last four scheduled runs on `main`:
+  `gh run list --workflow run-performance-e2e-manual.yml --branch main --event schedule --status success -L 4`.
+  Download the results with `gh run download <id> -n aggregated-reports`.
+
+## The device session at a glance
+
+| Fact                 | Value                                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Package and activity | `io.metamask`, `io.metamask.MainActivity`                                                                                                                                                              |
+| Build                | `main-exp`: the nightly (`Nightly Build` workflow, Runway) or `Build Mobile App` on the branch. Artifacts `android-apk-main-exp` and `android-sourcemaps-main-exp`                                     |
+| Flag switch          | Settings → **Feature flag override**. Overrides are saved (`localOverrides` is persisted), so they hold across restarts                                                                                |
+| Release profiler     | Shake → Start. The panel sits top right and catches taps, so shake again to hide it while recording, then shake → Stop. The file lands in `/sdcard/Download/` as `sampling-profiler-trace*.cpuprofile` |
+| Build commit         | Nightly: `nightly-build-metadata` artifact of the `Nightly Build` run (7 days). `Build Mobile App`: `built_commit_sha` in the log of its **Emit build metadata** job. Not the run's `headSha`          |
+| Version codes        | `Build Mobile App` builds are 4532, nightlies are higher. `adb install -r` cannot go down a version code, and uninstalling erases the wallet                                                           |
+| Tap marker           | `pointer_location`. `show_touches` does not mark taps sent with `adb shell input`                                                                                                                      |
+| Sentry environment   | `main-exp`. It keeps every trace, including every `Cold Start To Unlock Ready` span                                                                                                                    |
+| Works on this build  | Screen recording, `dumpsys`, `/proc/<pid>/stat`, `am start -W`, `logcat`, Perfetto system traces, the release profiler                                                                                 |
+| Does not work        | Heap profilers, Android Studio profilers, and `simpleperf` (the app is not `profileable`); HTTPS proxies (no user certificates); React Native DevTools and the Perf Monitor (debug builds only)        |
+
+## Reading Sentry
+
+Optional: only for request detail, the span cross-check, iPhone times, and
+production data. Without the Sentry connector, those items are **Not checked**.
+
+- Organization `metamask`, project `metamask-mobile`.
+- Device session data: `environment:main-exp`, plus `device.model`, `release`,
+  and the time window of each run. Sentry times come from the phone's clock,
+  so log `adb shell date +%s.%N` at every tap and match runs on that. The
+  person must have agreed to share metrics on the test wallet, or nothing is
+  sent.
+- Use `search_traces` with a query, `fields`, and a `period`. Open one trace
+  with `get_trace_details` to see its child spans.
+- Requests are spans with `span.op:http.client`. Sentry records a request only
+  while a span is open, so requests outside a screen's transaction, and all
+  websocket traffic, are missing. Use the device counters for those.
+- Screen transactions come from React Navigation, named after the route, with
+  time to initial display, slow and frozen frames, and JS stalls.
+- No CPU profiles reach Sentry today. Use the release profiler on the device.
+- Wait a minute or two after a run before you query it. When a field name is
+  rejected, list the available fields with the connector's attribute search.
+
+## Mobile rules
+
+- **Spans (Part 1.2).** A screen span starts where the user taps, or in the
+  deeplink handler, and ends when the data the user came for is on screen,
+  never on mount or first render. It ends as `cancelled` when the user leaves
+  first, start and end use the same clock, and a unit test covers the end. The
+  model is Swaps: `startSwapBridgePageLoadTrace` in
+  `app/components/UI/Bridge/utils/swapBridgePageLoadTrace.ts` and
+  `useSwapBridgePageLoadTrace` in
+  `app/components/UI/Bridge/hooks/useSwapBridgePageLoadTrace/`. A span whose
+  duration differs from tap-to-content in the same run's recording by more
+  than 100 ms measures the wrong interval, and is a Fail.
+- **Performance spec (Part 1.2).** `@Performance` plus an area tag from
+  `tests/tags.performance.js`, `TimerHelper` timers with Android and iOS
+  thresholds, `testID`s and page objects. A new area needs an entry in
+  `PERFORMANCE_AREA_LABELS` in
+  `.github/scripts/qa-automation/e2e-ci-orchestration/run-compute-e2e-platform-flags.mjs`.
+  Specs read real remote flags from `fetchProductionFeatureFlags` (`rc` by
+  default), so the feature's flag must be on there.
+- **Polling.** `ReactQueryService` (`app/core/ReactQueryService/`) pauses React
+  Query when the app goes to the background, but a screen hidden behind another
+  screen stays mounted and keeps polling. `refetchIntervalInBackground: true`
+  needs a reason.
+- **Basic functionality.** When `selectBasicFunctionalityEnabled` is false,
+  the feature calls none of its external services; only the user's network
+  RPC may still be used. The app's own telemetry is not the feature's. In the
+  device session, a host the flag-off run did not contact is a Fail. Extra
+  bytes without Sentry data are a Warn: check the code for the request.
+- **Controller state privacy** is set by the `metadata` keys
+  `includeInDebugSnapshot` and `includeInStateLogs`. Identifying state
+  (addresses, balances, names) is `false` for both.
+- **Sentry state** is filtered by `sentryStateMask` in
+  `app/util/sentry/utils.ts`. A new identifying key there is a Fail.
+- **Migrations.** A persisted state shape change without a numbered migration
+  in `app/store/migrations/` is a Fail.
+- **Secrets.** A secret stored anywhere but `SecureKeychain` is a Fail.
+- **Kill switch.** The feature's remote flag. A flag that does not switch the
+  feature off cleanly, or leaves the app unusable when off, is a Fail. When no
+  flag gates the feature, the item is a Warn, unless the feature is already
+  released.
