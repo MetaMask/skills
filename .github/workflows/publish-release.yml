@@ -63,6 +63,6 @@ jobs:
         with:
           is-high-risk-environment: true
           ref: ${{ github.sha }}
-      - uses: MetaMask/action-publish-release@f01f1be110d60fb07d86c880ce3d6bdb353524d3 # v3.3.1
+      - uses: MetaMask/action-publish-release@79646c60bec1535eae86a452f48b250ad095495e # v3.3.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
