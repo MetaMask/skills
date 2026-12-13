@@ -2,12 +2,12 @@
 
 Use this path only for an explicitly standalone request with an installed CLI and a verified runtime. A retained task always uses its recorded wrapper, checklist and proof gates. The standalone path has no task directory or setup steps.
 
-For one observation of an open screen, run two commands from the initial working directory: one lookup, then one read. Start with `mm-harness actions <word> --json` using a single word from the screen name, not a phrase. Include any catalog flags as shown below. Use the runtime options as written, including quoted shell variables. Do not probe directories, setup logs, versions or environment variables before or between commands.
+For one observation of an open screen, run two commands from the initial working directory: one lookup, then one read. Start with `mm-harness actions <word> --json` using a single product or screen word, not a phrase. Include any catalog flags as shown below. Use the runtime options as written, including quoted shell variables. Do not probe directories, setup logs, versions or environment variables before or between commands.
 
-`[<catalog-options>]` means only the `--adapter`, `--target` and `--library name=path` flags in the request. If none were given, omit them. Never search for or invent flag values. Keep the same catalog options and library environment throughout. Use device or browser options only on the call.
+`[<catalog-options>]` means only the `--adapter`, `--target`, `--library name=path` and `--action-manifest <path>` flags in the request. If none were given, omit them. Never search for or invent flag values. Keep the same catalog options and library environment throughout. Use device or browser options only on the call.
 
 1. `mm-harness actions <word> [<catalog-options>] --json`
-   Check each lookup's exit status first. On failure, stop and report the original error, including stderr. Read raw JSON or optionally filter with `jq` only after exit 0 when `.actions` exists.
+   Check each lookup's exit status first. On failure, stop and report the original error from stdout JSON `.error` or stderr. Read raw JSON or optionally filter with `jq` only after exit 0 when `.actions` exists.
 
    Choose a read by name, description and fields. If no read fits, report the gap. When the request and description give the inputs, call the read next. Do not fetch its schema to confirm known inputs or inspect optional fields.
 2. `mm-harness call <name> <required-inputs> [<catalog-options>] --artifacts-dir <fresh-dir> <requested-runtime-options> --json`
