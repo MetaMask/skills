@@ -90,7 +90,7 @@ export async function recordedHarnessExecutable(task, lock) {
     'Selected harness launcher is inside the frozen task pin');
   const recommended = process.env.HARNESS_RECOMMENDED_VERSION;
   if (recommended && !meetsRecommended(manifest.version, recommended)) {
-    console.warn(`mm-harness ${manifest.version} is below the recommended version ${recommended}; upgrade with: npm i -g '${process.env.HARNESS_PACKAGE_SPEC}'`);
+    console.warn(`mm-harness ${manifest.version} is below the recommended version ${recommended}; upgrade with: ${process.env.HARNESS_INSTALL_COMMAND}`);
   }
   await access(executable, constants.X_OK);
   return executable;

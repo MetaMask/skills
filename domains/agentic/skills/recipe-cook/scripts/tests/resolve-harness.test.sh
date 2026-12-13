@@ -10,7 +10,7 @@ init="$skill/scripts/init-template"
 # shellcheck source=../../../recipe-setup/scripts/harness-package-policy
 source "$skill/../recipe-setup/scripts/harness-package-policy"
 [[ "$HARNESS_RECOMMENDED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-test "$HARNESS_PACKAGE_SPEC" = "@deeeed/metamask-harness@$HARNESS_RECOMMENDED_VERSION"
+test "$HARNESS_PACKAGE_SPEC" = "@metamask/metamask-harness@$HARNESS_RECOMMENDED_VERSION"
 real_node="$(command -v node)"
 mkdir -p "$root/clean-bin"
 ln -s "$real_node" "$root/clean-bin/node"
@@ -30,7 +30,7 @@ const [file, name, version] = process.argv.slice(2);
 fs.writeFileSync(file, `${JSON.stringify({
   name,
   version,
-  repository: { type: 'git', url: 'https://github.com/MetaMask/experimental-metamask-harness.git' },
+  repository: { type: 'git', url: 'https://github.com/MetaMask/metamask-harness.git' },
 })}\n`);
 NODE
   cat > "$dir/bin/mm-harness" <<'SH'
@@ -381,47 +381,47 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -n "$prefix" ]
-pkg="$prefix/node_modules/@deeeed/metamask-harness"
+pkg="$prefix/node_modules/@metamask/metamask-harness"
 mkdir -p "$pkg/bin" "$pkg/dist/engine/cli/harness" "$pkg/adapters" "$pkg/library" "$prefix/node_modules/.bin"
 node - "$pkg/package.json" "${FAKE_PACKAGE_VERSION:-$FAKE_INSTALL_VERSION}" <<'NODE'
 const fs = require('node:fs');
 const [file, version] = process.argv.slice(2);
-fs.writeFileSync(file, `${JSON.stringify({name:'@deeeed/metamask-harness', version, repository:'https://github.com/MetaMask/experimental-metamask-harness.git'})}\n`);
+fs.writeFileSync(file, `${JSON.stringify({name:'@metamask/metamask-harness', version, repository:'https://github.com/MetaMask/metamask-harness.git'})}\n`);
 NODE
 cat > "$pkg/bin/mm-harness" <<'BIN'
 #!/usr/bin/env bash
 exit 0
 BIN
 chmod +x "$pkg/bin/mm-harness"
-ln -s ../@deeeed/metamask-harness/bin/mm-harness "$prefix/node_modules/.bin/mm-harness"
+ln -s ../@metamask/metamask-harness/bin/mm-harness "$prefix/node_modules/.bin/mm-harness"
 printf '%s\n' 'export {};' > "$pkg/dist/engine/cli/harness/index.js"
 node - "$prefix/package.json" "$prefix/package-lock.json" "$FAKE_INSTALL_VERSION" <<'NODE'
 const fs = require('node:fs');
 const [manifest, lockfile, version] = process.argv.slice(2);
-fs.writeFileSync(manifest, `${JSON.stringify({private:true, dependencies:{'@deeeed/metamask-harness':version}})}\n`);
+fs.writeFileSync(manifest, `${JSON.stringify({private:true, dependencies:{'@metamask/metamask-harness':version}})}\n`);
 const entry = {
   version,
-  resolved:`https://registry.npmjs.org/@deeeed/metamask-harness/-/metamask-harness-${version}.tgz`,
+  resolved:`https://registry.npmjs.org/@metamask/metamask-harness/-/metamask-harness-${version}.tgz`,
   integrity:'sha512-Y29udHJhY3QtaW50ZWdyaXR5',
 };
 let lock;
 switch (process.env.FAKE_LOCK_MODE) {
   case 'v1':
-    lock = {lockfileVersion:1, dependencies:{'@deeeed/metamask-harness':entry}};
+    lock = {lockfileVersion:1, dependencies:{'@metamask/metamask-harness':entry}};
     break;
   case 'mismatch':
-    lock = {lockfileVersion:1, dependencies:{'@deeeed/metamask-harness':{...entry, version:'1.0.0'}}};
+    lock = {lockfileVersion:1, dependencies:{'@metamask/metamask-harness':{...entry, version:'0.0.1'}}};
     break;
   case 'malformed':
-    lock = {lockfileVersion:1, dependencies:{'@deeeed/metamask-harness':{version, resolved:entry.resolved}}};
+    lock = {lockfileVersion:1, dependencies:{'@metamask/metamask-harness':{version, resolved:entry.resolved}}};
     break;
   case 'bad-url':
-    lock = {lockfileVersion:1, dependencies:{'@deeeed/metamask-harness':{...entry, resolved:'not-a-url'}}};
+    lock = {lockfileVersion:1, dependencies:{'@metamask/metamask-harness':{...entry, resolved:'not-a-url'}}};
     break;
   default:
     lock = {packages:{
-      '': {dependencies:{'@deeeed/metamask-harness':version}},
-      '../../../../private/tmp/task/.mm-harness/node_modules/@deeeed/metamask-harness':entry,
+      '': {dependencies:{'@metamask/metamask-harness':version}},
+      '../../../../private/tmp/task/.mm-harness/node_modules/@metamask/metamask-harness':entry,
     }};
 }
 fs.writeFileSync(lockfile, `${JSON.stringify(lock)}\n`);
@@ -493,7 +493,7 @@ node -e 'if(require(process.argv[1]).source.kind!=="task-local-npm")process.exit
   "$below_task/artifacts/harness-provenance.json"
 
 # Without npm it still runs, with a warning that names the upgrade command.
-below_warning="mm-harness 0.94.6 is below the recommended version $HARNESS_RECOMMENDED_VERSION; upgrade with: npm i -g '$HARNESS_PACKAGE_SPEC'"
+below_warning="mm-harness 0.94.6 is below the recommended version $HARNESS_RECOMMENDED_VERSION; upgrade with: $HARNESS_INSTALL_COMMAND"
 no_npm_task="$root/below-no-npm-task"
 mkdir -p "$no_npm_task"
 no_npm_resolved="$(PATH="$below_minimum/bin:$clean_path" "$resolver" "$no_npm_task" 2> "$root/no-npm.err")"

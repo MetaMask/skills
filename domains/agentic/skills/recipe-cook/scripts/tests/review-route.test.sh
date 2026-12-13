@@ -39,7 +39,7 @@ minimum="$(sed -n 's/^HARNESS_RECOMMENDED_VERSION="\(.*\)"$/\1/p' "$policy")"
 [ -n "$minimum" ] || { echo "harness-package-policy has no resolvable recommended version" >&2; exit 1; }
 # shellcheck source=../../../recipe-setup/scripts/harness-package-policy
 source "$policy"
-test "$HARNESS_PACKAGE_SPEC" = "@deeeed/metamask-harness@$minimum"
+test "$HARNESS_PACKAGE_SPEC" = "@metamask/metamask-harness@$minimum"
 # One pin: no recipe skill writes a harness version anywhere but the policy file.
 if grep -rIlE "metamask-harness@[0-9]|recommended version [0-9]" "$skill_dir/.." --exclude=harness-package-policy --exclude-dir=tests >/dev/null; then
   echo 'A recipe skill hard-codes a harness version outside recipe-setup/scripts/harness-package-policy' >&2; exit 1
@@ -69,7 +69,7 @@ grep -Fq "✓ harness 99.0.0 (recommended $minimum or newer)" <<< "$setup_output
 sed 's/"version":"99.0.0"/"version":"0.1.0"/' "$work/setup-harness" > "$work/old-harness"
 chmod +x "$work/old-harness"
 old_output="$(MM_HARNESS_BIN="$work/old-harness" "$skill_dir/../recipe-setup/scripts/setup-check")"
-grep -Fq "! harness 0.1.0 is older than the recommended $minimum (npm i -g '$HARNESS_PACKAGE_SPEC')" <<< "$old_output"
+grep -Fq "! harness 0.1.0 is older than the recommended $minimum ($HARNESS_INSTALL_COMMAND)" <<< "$old_output"
 grep -Fq 'SETUP OK (warnings:' <<< "$old_output"
 
 # Execution requires an existing receipt and cannot resolve a new PATH binary.

@@ -39,7 +39,7 @@ mkdir -p "$artifacts"
 
 # Hosted receipts identify the task CLI; the selected runtime is a separate retained input.
 if [ -f "$receipt" ] && [ "$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).source?.kind || "")' "$receipt")" = task-retained ]; then
-  HARNESS_RECOMMENDED_VERSION="$HARNESS_RECOMMENDED_VERSION" HARNESS_PACKAGE_SPEC="$HARNESS_PACKAGE_SPEC" \
+  HARNESS_RECOMMENDED_VERSION="$HARNESS_RECOMMENDED_VERSION" HARNESS_INSTALL_COMMAND="$HARNESS_INSTALL_COMMAND" \
     HARNESS_ACCEPTED_PACKAGE_NAMES="${HARNESS_ACCEPTED_PACKAGE_NAMES:-$HARNESS_PACKAGE_NAME}" \
     exec node "$script_dir/verify-harness.mjs" "$task_dir" --runtime
 fi
@@ -372,7 +372,7 @@ meets_recommended() {
 }
 
 warn_below_recommended() {
-  echo "resolve-harness: mm-harness $1 is below the recommended version $HARNESS_RECOMMENDED_VERSION; upgrade with: npm i -g '$HARNESS_PACKAGE_SPEC'" >&2
+  echo "resolve-harness: mm-harness $1 is below the recommended version $HARNESS_RECOMMENDED_VERSION; upgrade with: $HARNESS_INSTALL_COMMAND" >&2
 }
 
 inspected_version() {
