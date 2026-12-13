@@ -31,6 +31,8 @@ At the recipe-authoring step for dev/fix-bug/QA, after the task's acceptance cri
 
 ## Start
 
+Only for an explicitly standalone observation of an already verified target, with no task directory or retained checklist, follow [standalone inspection](references/standalone-inspection.md) instead of materializing a task or running Finish. If a task directory or retained checklist exists, stay on its recorded wrapper, checklist and proof gates. A missing or broken wrapper never permits switching to standalone inspection.
+
 For a static `review-pr` request with no explicit `--template`, apply [review verdicts](references/team-libraries.md#review-verdicts), then invoke the selected team review skill directly and skip the numbered materialization steps below and Cook's Finish procedure. Use that skill's output and completion contract. If a parent task has frozen the source bundle, execute its shared skill and selected `repos/<repository>.md` as the parent's consecutive child checklists; the parent owns completion. If the requested skill is missing, report that gap instead of substituting runtime QA. An explicit `--template` keeps the catalog procedure below.
 
 Work directly in this checkout. Before materialization, limit work to reading the source task and its evidence, routing, and template selection. Do not inspect product code or launch subagents; generic batching or parallelism guidance does not override this order. Never delegate file, component, symbol, route, fixture, or recipe discovery; use bounded subagents only for genuinely cross-cutting synthesis described below.
@@ -79,6 +81,8 @@ Work directly in this checkout. Before materialization, limit work to reading th
 For dev/fix-bug, read `references/proof-rules.md` after materialization. Read `references/team-libraries.md` for library setup/customization or its domain-review section when the checklist requires it.
 
 For `qa`, read `references/qa.md` after materialization; read `references/qa-example.md` only when an example is useful. Do not load either for dev/fix-bug.
+
+For standalone observations that meet the [Start](#start) conditions, load only `references/standalone-inspection.md`.
 
 ## Mainnet rule
 
