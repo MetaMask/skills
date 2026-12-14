@@ -179,7 +179,7 @@ Add a one-line note under the video that says the walkthrough is AI-generated. A
 
 > 🤖 AI-generated walkthrough — script, animation, and voice made by an agent
 
-The description plays a video only from a GitHub-hosted attachment URL — a bare `https://github.com/user-attachments/assets/<id>` on its own line renders as an inline player; links hosted anywhere else do not. Attach it with the GitHub CLI in one step: reference the file in the body where the player should appear, alone in its own paragraph with the AI-generated note directly under it:
+The description plays a video only from a GitHub-hosted attachment URL — a bare GitHub `user-attachments` asset URL on its own line renders as an inline player; links hosted anywhere else do not. Attach it with the GitHub CLI in one step: reference the file in the body where the player should appear, alone in its own paragraph with the AI-generated note directly under it:
 
 ```markdown
 ![Walkthrough](./video.mp4)

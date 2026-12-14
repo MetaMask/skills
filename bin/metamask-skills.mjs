@@ -1033,5 +1033,7 @@ if (invokedDirectly()) {
     process.stderr.write(`metamask-skills: ${error instanceof Error ? error.message : String(error)}\n`);
     exitCode = 1;
   }
-  process.exit(exitCode);
+  // Set the code instead of calling process.exit(): exiting immediately truncates large
+  // piped stdout (such as `list --json`) at the 64 KiB pipe buffer.
+  process.exitCode = exitCode;
 }
