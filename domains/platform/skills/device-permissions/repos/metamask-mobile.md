@@ -12,7 +12,7 @@ parent: device-permissions
 - `requestDevicePermissions(permissions)` — requests a batch and returns `DevicePermissionsResult` (`{ allGranted, statuses }`). `allGranted` is `true` only when every requested key resolves to `RESULTS.GRANTED` (`[]` returns `{ allGranted: true, statuses: {} }`). Does not accept a `rationale`.
 - `RESULTS` and types `DevicePermission` (`'camera' | 'microphone' | 'bluetooth'`), `DevicePermissionsResult`, `PermissionStatus`, and `Rationale`.
 
-There is no `useDevicePermissions` hook and no `PERMISSIONS` constant export. Call the async functions directly from React handlers/hooks or non-React adapters/services.
+Call the async functions directly from React handlers/hooks or non-React adapters/services.
 
 ## Platform mapping and status reduction
 
