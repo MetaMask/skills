@@ -664,12 +664,16 @@ describe('corpus: content is safe to publish and links stay current', () => {
         .filter(Boolean)
         .map((src) => [new RegExp(src, 'u'), 'configured private identifier']),
     ];
+    // A public GitHub URL is a deliberate citation that check-public-refs already proves resolves
+    // anonymously, so your own handle as its owner is not a leak.
+    const PUBLIC_GITHUB_URL = /https?:\/\/(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\/[^\s)>"'`]+/gu;
     const hits = [];
     for (const { rel, body } of allSkillDocs()) {
       body.split('\n').forEach((line, i) => {
         for (const [re, label] of PERSONAL) {
           if (label === 'ssh remote' && KNOWN_FIXTURE_REMOTES.has(rel)) continue;
-          if (re.test(line)) hits.push(`${rel}:${i + 1} (${label})`);
+          const text = label === 'your own handle or identity' ? line.replace(PUBLIC_GITHUB_URL, '') : line;
+          if (re.test(text)) hits.push(`${rel}:${i + 1} (${label})`);
         }
       });
     }
