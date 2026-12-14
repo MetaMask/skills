@@ -6,5 +6,25 @@ task_dir="${1:?usage: acceptance-cli <task-dir> <command> [args...]}"
 shift
 
 harness="$("$script_dir/resolve-harness" "$task_dir" --verify-only)"
-cli="$(node -p 'require.resolve("@farmslot/agent-runtime/scripts/acceptance-cli.cjs", { paths: [require("fs").realpathSync(process.argv[1])] })' "$harness")"
+cli="$(node -e '
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const real = fs.realpathSync(process.argv[1]);
+  let dir = path.dirname(real);
+  let resolved = "";
+  while (true) {
+    const candidate = path.join(dir, "packages", "engine", "task", "task-runtime", "acceptance-cli.cjs");
+    if (fs.existsSync(candidate)) {
+      resolved = candidate;
+      break;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  if (!resolved) {
+    resolved = require.resolve("@farmslot/agent-runtime/scripts/acceptance-cli.cjs", { paths: [real] });
+  }
+  process.stdout.write(resolved);
+' "$harness")"
 exec node "$cli" "$@" --task-dir "$task_dir"
