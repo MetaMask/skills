@@ -27,6 +27,12 @@
 #                         'none' = base skills only, 'all' = every domain.
 #   SKILLS_DEFAULT_SCOPE  Set to 'base' to make the fallback base-only. Exported by
 #                         `metamask-skills postinstall`; not intended to be set by hand.
+#   SKILLS_MANAGED_SOURCE Source the CLI picked itself, which is never pulled. Set by the
+#                         CLI; not intended to be set by hand.
+#   SKILLS_PULL_MAX_AGE_MINUTES
+#                         Skip `git pull` for a source pulled successfully within this many
+#                         minutes. Exported by `metamask-skills postinstall`; unset, every
+#                         run pulls.
 #   SKILLS_MATURITY       Minimum maturity: experimental, stable, deprecated.
 #   SKILLS_INCLUDE        Comma-separated skill opt-ins (domain/skill or skill).
 #   SKILLS_EXCLUDE        Comma-separated skill opt-outs (domain/skill or skill).
@@ -221,12 +227,32 @@ pull_source() (
   trap 'exit 130' INT
   trap 'exit 143' TERM
   trap 'exit 129' HUP
-  git -C "$src" pull --ff-only
+  # Record only a successful pull. FETCH_HEAD cannot stand in: a failed fetch updates it too.
+  # `&&`, because the caller's `if !` turns off `set -e` in here.
+  # A stamp that cannot be written only means the next run pulls again.
+  git -C "$src" pull --ff-only && { touch "$git_dir/skills-sync.pulled" 2>/dev/null || true; }
 )
+
+pulled_recently() {
+  local git_dir
+  [[ -n "${SKILLS_PULL_MAX_AGE_MINUTES:-}" ]] || return 1
+  git_dir="$(git -C "$1" rev-parse --absolute-git-dir)" || return 1
+  [[ -n "$(find "$git_dir/skills-sync.pulled" -mmin "-$SKILLS_PULL_MAX_AGE_MINUTES" 2>/dev/null)" ]]
+}
 
 for src in "${SOURCES[@]}"; do
   if [[ ! -d "$src/.git" ]]; then
     echo "Using packaged skills source: $src"
+    continue
+  fi
+
+  if [[ "$src" == "${SKILLS_MANAGED_SOURCE:-}" ]]; then
+    echo "Using skills source: $src"
+    continue
+  fi
+
+  if pulled_recently "$src"; then
+    echo "Using $src (recently pulled; \`yarn skills\` pulls now)"
     continue
   fi
 
