@@ -35,7 +35,7 @@ Discover skills:
   describe <skill>  Show one skill; accepts skill, mms-skill, or domain/skill
 
 Common selection options:
-  --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --dry-run
+  --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --force --dry-run
 
 Repo inference:
   1. --repo <name>
@@ -44,8 +44,8 @@ Repo inference:
 
 Source order:
   1. METAMASK_SKILLS_DIR / CONSENSYS_SKILLS_DIR when configured
-  2. <target>/.skills-cache/metamask-skills
-  3. bundled @metamask/skills package snapshot
+  2. bundled @metamask/skills package content, which is this release
+     (or <target>/.skills-cache/metamask-skills when SKILLS_REF names another ref)
 `);
   process.exit(exitCode);
 }
@@ -278,7 +278,7 @@ function isGitDir(dir) {
 // enforce a performance budget — the slowest call is a shallow clone of the
 // skills repo, which is quick on a good connection but can take minutes on a
 // poor one or through a VPN. Cutting a legitimately slow clone short would drop
-// the engineer to the stale bundled snapshot, which is worse than waiting.
+// the engineer to the bundled release instead of the ref they asked for.
 // Override per call with an explicit `timeout`.
 const SPAWN_TIMEOUT_MS = 300_000;
 
@@ -288,6 +288,11 @@ const SPAWN_TIMEOUT_MS = 300_000;
 // legitimately slow clone from the outside, dropping the engineer to the stale
 // bundled snapshot. That is the exact outcome the cap above is written to avoid.
 const DELEGATE_TIMEOUT_MS = SPAWN_TIMEOUT_MS * 2;
+
+// How long an automatic install trusts the last successful `git pull` of a configured
+// checkout. `yarn install` reruns on every branch switch, and each pull costs about a second
+// per source. `yarn skills` always pulls.
+const AUTOMATIC_PULL_MAX_AGE_MINUTES = 24 * 60;
 
 function run(cmd, args, options = {}) {
   return spawnSync(cmd, args, {
@@ -395,6 +400,15 @@ function cacheHoldsPinnedRef(cache) {
   const head = run('git', ['-C', cache, 'rev-parse', 'HEAD']);
   const want = run('git', ['-C', cache, 'rev-parse', `${selected.ref}^{commit}`]);
   return head.status === 0 && want.status === 0 && head.stdout.trim() === want.stdout.trim();
+}
+
+// The installed package already holds the content of its own release tag, verified by the
+// consumer's lockfile. Only an explicit SKILLS_REF names content it cannot supply.
+function needsPublicSkillsCache(target) {
+  return (
+    contentRef()?.pinned === false &&
+    !getConfigValue(process.env, readSkillsLocal(target), 'METAMASK_SKILLS_DIR')
+  );
 }
 
 function ensurePublicSkillsCache(target) {
@@ -508,9 +522,13 @@ function buildDelegatedEnv(target) {
     }
   }
 
+  // Tells tools/sync which source the engineer did not configure, so it never pulls it: the
+  // cache is already on SKILLS_REF, and the package may be somebody's working checkout.
+  env.SKILLS_MANAGED_SOURCE = '';
   if (!env.METAMASK_SKILLS_DIR) {
     const cache = cacheDir(target);
-    env.METAMASK_SKILLS_DIR = cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
+    env.METAMASK_SKILLS_DIR = needsPublicSkillsCache(target) && cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
+    env.SKILLS_MANAGED_SOURCE = env.METAMASK_SKILLS_DIR;
   }
 
   return { env, localConfig };
@@ -525,6 +543,7 @@ function delegate(script, target, repo, args, options = {}) {
 
   const { env } = buildDelegatedEnv(target);
   env.PATH = `${path.dirname(bash)}${path.delimiter}${env.PATH ?? ''}`;
+  env.METAMASK_SKILLS_NODE = process.execPath;
 
   const delegatedArgs = [path.join(PACKAGE_ROOT, 'tools', script)];
   if (!hasArg(args, '--repo')) {
@@ -863,9 +882,9 @@ function describeSkill(args) {
 
 function sync(args) {
   const { target, repo: repoOverride, passthrough } = parseGlobalArgs(args);
-  const localConfig = readSkillsLocal(target);
-  if (!getConfigValue(process.env, localConfig, 'METAMASK_SKILLS_DIR')) {
-    ensurePublicSkillsCache(target);
+  // The cache may still hold an earlier ref, so a failed refresh must not install from it.
+  if (needsPublicSkillsCache(target) && !ensurePublicSkillsCache(target)) {
+    return 1;
   }
   const repo = resolveRepo(target, repoOverride);
   return delegate('sync', target, repo, passthrough);
@@ -906,14 +925,12 @@ function postinstall(args) {
     return 0;
   }
 
-  const cacheReady = ensurePublicSkillsCache(target);
+  if (needsPublicSkillsCache(target) && !ensurePublicSkillsCache(target)) {
+    warn(`auto-update skipped because ${CONTENT_REF_ENV_KEY} could not be fetched`);
+    return 0;
+  }
 
   try {
-    const { env } = buildDelegatedEnv(target);
-    if (!cacheReady && !env.METAMASK_SKILLS_DIR && !env.CONSENSYS_SKILLS_DIR) {
-      warn('auto-update skipped because no skills source is available');
-      return 0;
-    }
     const repo = resolveRepo(target, repoOverride);
     // An automatic install nobody asked for should be the minimum that works:
     // the base set. An explicit `yarn skills` still defaults to every domain,
@@ -923,7 +940,10 @@ function postinstall(args) {
     // or a --domain flag all still win, so an engineer who opted into a domain
     // does not silently lose it on their next install.
     const result = delegate('sync', target, repo, passthrough, {
-      env: { SKILLS_DEFAULT_SCOPE: 'base' },
+      env: {
+        SKILLS_DEFAULT_SCOPE: 'base',
+        SKILLS_PULL_MAX_AGE_MINUTES: String(AUTOMATIC_PULL_MAX_AGE_MINUTES),
+      },
     });
     // Still 0 — a skills failure must not fail `yarn install`, which is the whole
     // point of this being postinstall. But say so. Without the warning a sync that

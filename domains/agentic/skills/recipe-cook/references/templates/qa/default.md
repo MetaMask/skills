@@ -34,33 +34,38 @@ postRunDebrief: true
   Apply the approved ready-wallet fixture through `fixtures set`, or verify an existing matching wallet (rules: qa.md, Phase 2). Onboarding, migration and first-time criteria use their declared unfinished fixture; never substitute UI wallet import. Extension fixtures reset/relaunch the profile; pass frozen `--remote-flag <remoteFlagSpec>` to fixture commands. Fixture authority does not authorize financial actions.
   Reverify app/build/account/domain-network/flag identity and startup gates before smoke. After setup, read the tested checkout's `package.json` name/version, current branch (`detached HEAD` without one) and full HEAD; retain it with runtime evidence and pass it as `testedBuild` to the shared report renderer. Never infer the tested build from its directory name.
   Keep setup outside proof windows; a reseed closes the attempt and requires retained setup, identity checks and re-smoke before dependent cases. Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
-- [ ] 3. Compose and run the frozen baseline smoke
+- [ ] 3. Discover loaded harness recipes, actions and test accounts
+  Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
+  Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
+  Run `mm-harness help` (and `mm-harness fixtures balances` on wallet clients) to pick fixture accounts by intent instead of probing live RPCs.
+  Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+- [ ] 4. Compose and run the frozen baseline smoke
   Compose it in `artifacts/recipe.json` from discovered actions/recipes; pass assertion and proof preflight, execute within the two-attempt budget and inspect retained evidence.
   With a smoke-only package index, run `node .agents/skills/mms-recipe-qa/scripts/finalize-qa.mjs --task <TASK_DIR> --index <smoke-index.json> --check-only` to validate execution without finalizing a suite.
   Diagnose failure within budget or report the blocker; preserve every attempt and never broaden the suite.
-- [ ] 4. Plan the feature cases and register their checklist
+- [ ] 5. Plan the feature cases and register their checklist
   After validated smoke, compose the frozen risk-based plan for the requested assurance level (rules: qa.md, Phase 4): essential journeys, risky changes, cross-feature interactions and lower-risk exclusions with prior-evidence/risk rationale; keep every criterion.
   Map selected targets to user situations, reusable setup/actions, assertions and task-owned cleanup; group compatible setups. Create missing state within caller authority; compose supported primitives when no complete recipe exists. Record library digests, recipe rationale and observed prerequisite/capability failures.
   Pass assertion and proof preflight before each case's first attempt; preflight alone proves no runtime behavior. Preserve criteria and record later assertion changes as findings.
   Keep one flat `- [ ]` row per frozen feature case in `inputs/qa-cases.md`, in execution order, with readable case/PR names and criterion IDs. Keep smoke separate and deferred criteria in the plan/report outside this progress count.
-  Register before execution. For an explicitly smoke-only plan, explain why step 5 has no child; never create an empty unit.
+  Register before execution. For an explicitly smoke-only plan, explain why step 6 has no child; never create an empty unit.
 
   ```bash
-  "{{TASK_DIR}}/mark" sub start qa-cases --step 5 --from "{{TASK_DIR}}/inputs/qa-cases.md"
+  "{{TASK_DIR}}/mark" sub start qa-cases --step 6 --from "{{TASK_DIR}}/inputs/qa-cases.md"
   ```
-- [ ] 5. Execute and assess the selected cases through qa-cases
+- [ ] 6. Execute and assess the selected cases through qa-cases
   Execute attainable independent cases within budget, retaining immutable packages, failed attempts and teardown. Before claiming a blocker, attempt the smallest authorized setup/capability check and retain its failure. Do not stop at a passing subset.
   Distinguish not run, incomplete proof and observed blockers; record scope, prerequisite and budget limits. Diagnose failures through observed evidence as product, recipe, harness or environment, and preserve unexplained fail-then-pass outcomes as reliability findings. Inspect images for the asserted state; state assertions cannot certify stale screenshots.
-  For smoke-only scope, mark step 5 after confirming the plan. Otherwise run `{{TASK_DIR}}/mark sub qa-cases <n>` after retaining each case's attempts, evidence, outcome and cleanup. Checked means assessed, not passed; retain case blockers and continue independent cases. Never check unexecuted cases.
+  For smoke-only scope, mark step 6 after confirming the plan. Otherwise run `{{TASK_DIR}}/mark sub qa-cases <n>` after retaining each case's attempts, evidence, outcome and cleanup. Checked means assessed, not passed; retain case blockers and continue independent cases. Never check unexecuted cases.
   If the child cannot continue, retain partial HTML, retrospective and cause, then run `{{TASK_DIR}}/mark sub qa-cases blocked --reason "..."` and `{{TASK_DIR}}/mark blocked --reason "..."`.
-  After all cases are assessed, run `{{TASK_DIR}}/mark sub qa-cases complete`, which completes parent step 5. Do not mark the parent while its child owns it, edit `subtasks/`, or treat completion as proof/release approval.
+  After all cases are assessed, run `{{TASK_DIR}}/mark sub qa-cases complete`, which completes parent step 6. Do not mark the parent while its child owns it, edit `subtasks/`, or treat completion as proof/release approval.
 
 ## Finish
-- [ ] 6. Audit each frozen criterion and finalize the proven suite
+- [ ] 7. Audit each frozen criterion and finalize the proven suite
   Check executed assertions and reviewed evidence; write shared QA/evidence artifacts with explicit PASS, FAIL and UNTESTABLE boundaries, separating setup and static findings (rules: qa.md, Phase 6).
   Finalize with `node .agents/skills/mms-recipe-qa/scripts/finalize-qa.mjs --task <TASK_DIR> --index <index.json>`. The index is `{"packages":{"<case id>":"<package dir relative to artifacts/>"},"smoke":{"caseId":"<case id>","proofTarget":"<proof target id>"}}`.
   Never hand-author `qa-proof.json`, bound `qa-result.json` or their digests. Passing selected cases do not erase gaps in the requested scope.
-- [ ] 7. Complete through the task's mark wrapper
+- [ ] 8. Complete through the task's mark wrapper
   Render `artifacts/report.html` from structured evidence through `/mms-recipe-qa/references/html-report.md`; never duplicate it in Markdown. Headline frozen in-scope PRs/tickets with per-criterion verdicts/evidence; keep other observations supplementary.
   In `artifacts/retrospective.md`, record reused/new recipes, setup/first-smoke/authoring/execution time, failed attempts, assertion/selector changes with reasons, operator interventions and ranked improvements with owning layers. For each flake, retain earliest-failure evidence, diagnosed cause or explicit unknown, owner and fix PR/pending status. A passing retry is not a fix. Use native usage only when available.
   Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
