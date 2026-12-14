@@ -22,6 +22,8 @@ Callers do not branch on `Platform.OS` or Android API level to pick native const
 - **Android:** `camera` → `ANDROID.CAMERA`, `microphone` → `ANDROID.RECORD_AUDIO`, `bluetooth` → `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT` on API 31+ and `ACCESS_FINE_LOCATION` below API 31.
 - **Unsupported platforms:** resolve to `RESULTS.UNAVAILABLE` (`allGranted: false` for batch) without calling the native library.
 
+Legacy example: `ensureLedgerPermissions` (`app/core/HardwareWallet/adapters/shared/ledger-permissions.ts`) branches on `getSystemVersion() >= 12`, which is the same split as `Platform.Version >= 31`. Migrating it drops the version branch. Its `Linking.openSettings()` calls on failure stay caller-owned.
+
 A key is `granted` only when every underlying native requirement is `granted`; a missing native result counts as `unavailable`. Mixed non-granted statuses on a compound permission reduce in order: `unavailable`, `blocked`, `denied`, `limited`, `granted`. Native rejections propagate unchanged across all three functions.
 
 ## ESLint boundary
