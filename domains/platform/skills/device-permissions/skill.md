@@ -1,11 +1,13 @@
 ---
 name: device-permissions
 description: >-
-  Guides MetaMask Mobile device permission checks and requests through the
-  shared platform permissions API. Use when checking or requesting camera,
-  microphone, or Bluetooth access, editing an existing permission flow in React
-  or non-React code, or migrating direct react-native-permissions imports
-  (checkMultiple, request, requestDevicePermissions).
+  Guides MetaMask Mobile native device permission checks, requests, and
+  validation, including camera, microphone, Bluetooth, location, and other
+  react-native-permissions keys. Use when adding or editing any permission
+  request, prompt, status check, or grant handling in React or non-React code,
+  when migrating direct react-native-permissions imports, or when choosing
+  between checkMultiple, request, and requestDevicePermissions. Not for wallet
+  or dApp permissions, Vision Camera, or notification-specific flows.
 maturity: stable
 base: true
 ---
@@ -14,9 +16,9 @@ base: true
 
 ## When To Use
 
-Use for new and existing general device permission checks and requests (`camera`, `microphone`, `bluetooth`) in React and non-React code. Wallet and dApp permissions, Vision Camera permissions, and notification-specific flows keep their own APIs.
+Use for any native device permission check or request in React and non-React code, new or existing. Wallet and dApp permissions, Vision Camera permissions, and notification-specific flows keep their own APIs.
 
-If a flow needs a permission key outside `camera`, `microphone`, and `bluetooth` (for example location or notifications), do not extend the shared module inside a flow edit and do not add a direct `react-native-permissions` import to a file the lint rule covers. Keep the existing call where it is, and report the capability extension as a follow-up.
+Supported keys (`camera`, `microphone`, `bluetooth`) go through the shared capability. For any other react-native-permissions key (for example location), do not extend the shared module inside a flow edit and do not add a direct `react-native-permissions` import to a file the lint rule covers. Keep the existing call where it is, and report the capability extension as a follow-up.
 
 ## Workflow
 
