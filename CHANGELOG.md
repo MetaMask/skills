@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Accept `--force` in `yarn skills`. When an install refuses to overwrite local changes it says to re-run with `--force`, but `tools/sync` rejected the flag as unknown. ([#381](https://github.com/MetaMask/skills/pull/381))
 - Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
 
 ## [0.6.0]
