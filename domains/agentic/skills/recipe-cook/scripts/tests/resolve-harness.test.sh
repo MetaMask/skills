@@ -23,8 +23,7 @@ newer_version="7.4.3"
 make_harness() {
   local dir="$1"
   local version="${2:-$current_version}"
-  local validator="$dir/node_modules/@farmslot/recipe-cli"
-  mkdir -p "$dir/bin" "$dir/dist" "$dir/adapters" "$dir/library" "$validator/dist"
+  mkdir -p "$dir/bin" "$dir/dist/engine/cli/harness" "$dir/adapters" "$dir/library"
   node - "$dir/package.json" "$HARNESS_PACKAGE_NAME" "$version" <<'NODE'
 const fs = require('node:fs');
 const [file, name, version] = process.argv.slice(2);
@@ -137,8 +136,7 @@ fi
 SH
   chmod +x "$dir/bin/mm-harness"
   printf '%s\n' 'implementation-v1' > "$dir/library/implementation.js"
-  printf '%s\n' '{"name":"@farmslot/recipe-cli","version":"0.0.0","main":"dist/index.js"}' > "$validator/package.json"
-  printf '%s\n' 'export {};' > "$validator/dist/index.js"
+  printf '%s\n' 'export {};' > "$dir/dist/engine/cli/harness/index.js"
 }
 
 override="$root/override"
@@ -203,10 +201,9 @@ test "$verified" = "$(cd "$override/bin" && pwd)/mm-harness"
 tree_before="$(node -p 'require(process.argv[1]).packageTreeSha256' "$override_task/artifacts/harness-provenance.json")"
 entry_before="$(node -p 'require(process.argv[1]).entrySha256' "$override_task/artifacts/harness-provenance.json")"
 # Runner session bookkeeping must not invalidate a frozen executable tree.
-# The same exclusion applies to transitive validator packages.
-mkdir -p "$override/dist/.omc/state/sessions/test" "$override/node_modules/@farmslot/recipe-cli/dist/.omx/state"
+mkdir -p "$override/dist/.omc/state/sessions/test" "$override/dist/engine/.omx/state"
 printf '%s\n' '{"lastTool":"build"}' > "$override/dist/.omc/state/sessions/test/tool.json"
-printf '%s\n' '{"tick":1}' > "$override/node_modules/@farmslot/recipe-cli/dist/.omx/state/run.json"
+printf '%s\n' '{"tick":1}' > "$override/dist/engine/.omx/state/run.json"
 FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --verify-only >/dev/null
 printf '%s\n' '{"lastTool":"verify"}' > "$override/dist/.omc/state/sessions/test/tool.json"
 FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --verify-only >/dev/null
@@ -218,14 +215,14 @@ if FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --ve
   exit 1
 fi
 rm "$override/dist/new-code.js"
-printf '%s\n' '// validator drift' >> "$override/node_modules/@farmslot/recipe-cli/dist/index.js"
+printf '%s\n' '// validator drift' >> "$override/dist/engine/cli/harness/index.js"
 set +e
 validator_output="$(FAKE_UPDATE_MODE=offline PATH="$clean_path" "$resolver" "$override_task" --verify-only 2>&1)"
 validator_status=$?
 set -e
 test "$validator_status" -eq 1
 grep -q 'harness provenance is missing, stale, or invalid' <<< "$validator_output"
-printf '%s\n' 'export {};' > "$override/node_modules/@farmslot/recipe-cli/dist/index.js"
+printf '%s\n' 'export {};' > "$override/dist/engine/cli/harness/index.js"
 node - "$override_task/artifacts/harness-provenance.json" "$path_harness" "$override" <<'NODE'
 const fs = require('node:fs');
 const [receiptPath, wrongRoot, correctRoot] = process.argv.slice(2);
@@ -385,8 +382,7 @@ while [ "$#" -gt 0 ]; do
 done
 [ -n "$prefix" ]
 pkg="$prefix/node_modules/@deeeed/metamask-harness"
-validator="$prefix/node_modules/@farmslot/recipe-cli"
-mkdir -p "$pkg/bin" "$pkg/dist" "$pkg/adapters" "$pkg/library" "$prefix/node_modules/.bin" "$validator/dist"
+mkdir -p "$pkg/bin" "$pkg/dist/engine/cli/harness" "$pkg/adapters" "$pkg/library" "$prefix/node_modules/.bin"
 node - "$pkg/package.json" "${FAKE_PACKAGE_VERSION:-$FAKE_INSTALL_VERSION}" <<'NODE'
 const fs = require('node:fs');
 const [file, version] = process.argv.slice(2);
@@ -398,8 +394,7 @@ exit 0
 BIN
 chmod +x "$pkg/bin/mm-harness"
 ln -s ../@deeeed/metamask-harness/bin/mm-harness "$prefix/node_modules/.bin/mm-harness"
-printf '%s\n' '{"name":"@farmslot/recipe-cli","version":"0.0.0","main":"dist/index.js"}' > "$validator/package.json"
-printf '%s\n' 'export {};' > "$validator/dist/index.js"
+printf '%s\n' 'export {};' > "$pkg/dist/engine/cli/harness/index.js"
 node - "$prefix/package.json" "$prefix/package-lock.json" "$FAKE_INSTALL_VERSION" <<'NODE'
 const fs = require('node:fs');
 const [manifest, lockfile, version] = process.argv.slice(2);
@@ -665,5 +660,60 @@ set -e
 test "$tampered_mark_status" -ne 0
 grep -q 'harness provenance is missing, stale, or invalid' <<< "$tampered_mark_output"
 test ! -e "$root/tampered-mark.log"
+
+# Standalone MetaMask-scoped harness packages (@metamask/metamask-harness and
+# @metamask/experimental-metamask-harness) bundle their validator engine under
+# dist/engine/ and are accepted alongside @deeeed/metamask-harness, while
+# tampering with dist/engine/ or runtime engine dependencies still invalidates
+# verification.
+mkdir -p "$root/scoped-parent"
+for scoped_pkg in "@metamask/metamask-harness" "@metamask/experimental-metamask-harness"; do
+  scoped_slug="${scoped_pkg##*/}"
+  scoped_harness="$root/scoped-parent/scoped-$scoped_slug"
+  mkdir -p "$scoped_harness/bin" "$scoped_harness/dist/engine/cli/harness" "$scoped_harness/adapters" "$scoped_harness/library" "$scoped_harness/node_modules/commander"
+  printf '{"name":"%s","version":"0.100.0","bin":{"mm-harness":"bin/mm-harness"},"dependencies":{"commander":"^12.0.0"}}\n' "$scoped_pkg" > "$scoped_harness/package.json"
+  printf '%s\n' '{"name":"commander","version":"12.0.0","main":"index.js"}' > "$scoped_harness/node_modules/commander/package.json"
+  printf '%s\n' 'module.exports = { version: "12.0.0" };' > "$scoped_harness/node_modules/commander/index.js"
+  printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$scoped_harness/bin/mm-harness"
+  chmod +x "$scoped_harness/bin/mm-harness"
+  printf '%s\n' "import 'commander'; export function verifySelectedTask() {}" > "$scoped_harness/dist/engine/cli/harness/index.js"
+  scoped_task="$root/scoped-task-$scoped_slug"
+  mkdir -p "$scoped_task"
+  scoped_resolved="$(PATH="$clean_path" MM_HARNESS_BIN="$scoped_harness/bin/mm-harness" "$resolver" "$scoped_task")"
+  test "$scoped_resolved" = "$scoped_harness/bin/mm-harness"
+  node -e '
+    const j = require(process.argv[1]);
+    if (j.package.name !== process.argv[2] || j.package.version !== "0.100.0") process.exit(1);
+  ' "$scoped_task/artifacts/harness-provenance.json" "$scoped_pkg"
+  test "$(PATH="$clean_path" "$resolver" "$scoped_task" --verify-only)" = "$scoped_harness/bin/mm-harness"
+  test "$(PATH="$clean_path" node "$skill/scripts/verify-harness.mjs" "$scoped_task" --runtime)" = "$scoped_harness/bin/mm-harness"
+  # Tampering with a runtime dependency loaded by dist/engine invalidates verification.
+  printf '%s\n' '// dependency drift' >> "$scoped_harness/node_modules/commander/index.js"
+  if PATH="$clean_path" "$resolver" "$scoped_task" --verify-only >/dev/null 2>&1; then
+    echo "tampered standalone dependency ($scoped_pkg) unexpectedly passed provenance verification" >&2
+    exit 1
+  fi
+  printf '%s\n' 'module.exports = { version: "12.0.0" };' > "$scoped_harness/node_modules/commander/index.js"
+  test "$(PATH="$clean_path" "$resolver" "$scoped_task" --verify-only)" = "$scoped_harness/bin/mm-harness"
+  # Tampering with the bundled engine invalidates provenance verification.
+  printf '%s\n' '// bundled engine drift' >> "$scoped_harness/dist/engine/cli/harness/index.js"
+  if PATH="$clean_path" "$resolver" "$scoped_task" --verify-only >/dev/null 2>&1; then
+    echo "tampered standalone harness ($scoped_pkg) unexpectedly passed provenance verification" >&2
+    exit 1
+  fi
+done
+# An unbuilt standalone MetaMask-scoped package fails closed.
+unbuilt_scoped="$root/scoped-parent/unbuilt-scoped"
+mkdir -p "$unbuilt_scoped/bin" "$unbuilt_scoped/dist"
+printf '%s\n' '{"name":"@metamask/experimental-metamask-harness","version":"0.100.0","bin":{"mm-harness":"bin/mm-harness"}}' > "$unbuilt_scoped/package.json"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$unbuilt_scoped/bin/mm-harness"
+chmod +x "$unbuilt_scoped/bin/mm-harness"
+unbuilt_task="$root/unbuilt-task"
+mkdir -p "$unbuilt_task"
+if PATH="$clean_path" MM_HARNESS_BIN="$unbuilt_scoped/bin/mm-harness" "$resolver" "$unbuilt_task" >/dev/null 2>&1; then
+  echo 'unbuilt standalone harness unexpectedly passed provenance verification' >&2
+  exit 1
+fi
+test ! -e "$unbuilt_task/artifacts/harness-provenance.json"
 
 echo 'resolve-harness: exact receipt reuse, explicit override, PATH recording, and task-local lock passed'

@@ -43,7 +43,7 @@ A failed command prints **one JSON line on stdout** and exits non-zero:
 - `error.hint` is optional. `error.retryable` is always present and is `true` only when running the same command again, unchanged, is safe (reads and waits). It is `false` for click, type, queue and request timeouts, because the action state is unknown.
 - `meta` is present when the daemon answered. A usage error the CLI rejects before sending (exit 2) and a missing daemon (exit 3) have none; a daemon-side schema `VALIDATION_ERROR` does.
 - A successful result has **no** `ok` field. `mm stop` still prints plain text (`Daemon stopped (was PID <pid> on port <port>).`, or `No daemon is running.` on stderr with exit 0).
-- Without a daemon, an unknown command exits 3 (`MM_DAEMON_NOT_RUNNING`), not 2: the daemon check runs first.
+- An unknown command, or a bad `launch` value, exits 2 (`MM_INVALID_INPUT`) before any daemon starts. A non-integer numeric flag (`--timeout abc`) exits 2 once a daemon runs, and 3 (`MM_DAEMON_NOT_RUNNING`) with no daemon.
 
 | Exit | Meaning | Codes (examples) |
 | --- | --- | --- |
@@ -64,13 +64,13 @@ Launch errors use the core `ErrorCode` set. `launch` preserves any consumer-thro
 
 | Code | Exit | Meaning and recovery |
 | --- | --- | --- |
-| `MM_TARGET_NOT_FOUND` | 4 | The element is not in the UI tree, or the reference is stale or not targetable (`Unknown a11yRef`; for `scroll-to-element`: never found). Run `mm describe-screen` and target again; a conditionally rendered section can unmount a test ID that an earlier snapshot had. A message that says `Use device_snapshot` names an MCP tool; the CLI equivalent is `mm describe-screen`. |
+| `MM_TARGET_NOT_FOUND` | 4 | The element is not in the UI tree, or the reference is stale (`Unknown a11yRef`; for `scroll-to-element`: never found). A ref of a node with no test ID, label or text, or marked `ambiguous`, works only with `mm click`: other commands refuse it at once and send nothing (follow the `hint`), and a click fails when the element is no longer at its `bounds` (`not found at its snapshot bounds`; nothing was tapped). Run `mm describe-screen` and target again; a conditionally rendered section can unmount a test ID that an earlier snapshot had. A message that says `Use device_snapshot` names an MCP tool; the CLI equivalent is `mm describe-screen`. |
 | `MM_TARGET_NOT_VISIBLE` | 4 | The element was found but is outside the viewport: a tap on an off-screen element, or `scroll-to-element` that could not bring it into view. Run `mm scroll-to-element`, then tap. When the failing command **is** `scroll-to-element`, its hint is not useful: run `describe-screen`, check the element still exists and its `bounds`, try the other `--direction`, or tap the center of `bounds` with `mm tap-coordinates`. |
 | `MM_WAIT_TIMEOUT` | 5 | The element did not appear before the deadline. `retryable: true`. Verify the screen and increase `--timeout` if the app is still transitioning. |
 | `MM_TARGET_OBSCURED` | 4 | iOS and Android: another element (keyboard, sheet, overlay, the Expo "Tools" button of dev builds) covers the tap point, so nothing was tapped. The message names the cover. Close the keyboard with `mm click … --dismiss-keyboard`, or close or move the overlay first. |
 | `MM_CLICK_FAILED` | 4 | The click failed for another reason. On mobile a `--testid` that never appeared usually ends here (the driver's wait timed out) rather than in `MM_TARGET_NOT_FOUND` / `MM_CLICK_TIMEOUT`. Check the test ID with `list-testids`, then re-describe. |
 | `MM_CLICK_TIMEOUT` | 5 | The click hung after the element was found; the state is unknown. Describe the screen before retrying. |
-| `MM_TYPE_FAILED` | 4 | The target may not be editable. Verify the selected element and keyboard state. On iOS, `mm type <field> ""` ends here (`idb ui text` rejects empty text) after the field was cleared. |
+| `MM_TYPE_FAILED` | 4 | The target may not be editable. Verify the selected element and keyboard state. |
 | `MM_TYPE_TIMEOUT` | 5 | Input stalled; the state is unknown. Describe the screen, obtain a fresh target, and retry. |
 | `MM_GETTEXT_FAILED` | 4 | The target detached or does not expose text. Re-describe and re-target. |
 | `MM_GETTEXT_TIMEOUT` | 5 | Text retrieval exceeded the deadline. Retry with a fresh target or larger `--timeout`. |
@@ -111,10 +111,10 @@ On mobile the screenshot is written to device-mcp's own temporary directory (`�
 | --- | --- | --- |
 | `MM_HERMES_NOT_AVAILABLE` | 6 | `hermes-targets` was run on a session with no mobile driver, or Metro is not attached. Launch with `--metro-port <port>` (or `MM_METRO_PORT`) set and retry. |
 | `MM_HERMES_FAILED` | 6 | Hermes target discovery failed. Verify Metro is running, the app is a development build, and one device/one Metro process per worktree. |
-| `MM_CDP_BLOCKED` | 2 | The requested `cdp` method is blocked as destructive. Use a safe inspection method instead. |
+| `MM_CDP_BLOCKED` | 2 | The requested `cdp` method is blocked as destructive, or (`Runtime.disable`) would stop what `mm logs` records. Use a safe inspection method instead. |
 | `MM_CDP_FAILED` | 1 | `cdp` execution failed or timed out. The message names the port it used: `[HERMES_CONNECTION_FAILED] … fetch failed (Metro port 8081)` means Metro is not on that port. Launch with `--metro-port <port>` (cdp then reuses it), or pass `--metro-port` on the call. On Node 20 confirm `--experimental-websocket` was set at launch; inspect Metro and `.mm-daemon.log`. |
 | `MM_DEVICE_ACTION_FAILED` | 6 | A device action failed. Android `dismiss-keyboard` ends here when the keyboard is still shown after ESCAPE and BACK. Run `describe-screen`. |
-| `MM_TOOL_NOT_SUPPORTED_ON_PLATFORM` | 6 | The command is browser-only on this mobile session (`inspect`, `hover` / `unhover`, `set-viewport` / `reset-viewport`, `reload`, `navigate`, the tab commands, `clipboard`, `mock-network`, `events` / `logs` / `network`, `build`), or a mobile-only command ran without a mobile driver. The message names the tool and platform, for example `Tool "inspect" is not supported on ios platform`. Use visible mobile UI interactions instead. |
+| `MM_TOOL_NOT_SUPPORTED_ON_PLATFORM` | 6 | The command is browser-only on this mobile session (`inspect`, `hover` / `unhover`, `set-viewport` / `reset-viewport`, `reload`, `navigate`, the tab commands, `clipboard`, `mock-network`, `network`, `build`), or a mobile-only command ran without a mobile driver. The message names the tool and platform, for example `Tool "inspect" is not supported on ios platform`. Use visible mobile UI interactions instead. |
 
 ## Common Failures and Solutions
 
@@ -135,10 +135,11 @@ On mobile the screenshot is written to device-mcp's own temporary directory (`�
 | `MM_TARGET_NOT_VISIBLE` from `scroll-to-element` (exit 4) | The element is in the tree but never came into the viewport | `describe-screen`, check its `bounds`, try the other `--direction`, raise `--maxAttempts`, or tap the center of `bounds` with `mm tap-coordinates` |
 | `MM_TARGET_NOT_FOUND` from `scroll-to-element` (exit 4) | The element left the tree (conditionally rendered section) or the ID is wrong | `describe-screen` to confirm it still exists; re-open the screen that renders it |
 | `MM_TARGET_OBSCURED` (exit 4) | The keyboard, a sheet or an overlay covers the tap point; nothing was tapped | `mm click … --dismiss-keyboard`, or close the overlay first. In a dev build, the cover can be the Expo "Tools" button; see the overlay's Gotchas |
-| The tap opened another screen than expected | A ref that is `ambiguous` or has no test ID matched another element with the same identity | Go back without acting on the new screen; tap by a unique `--testid` |
+| The tap opened another screen than expected | A stale ref (taken before the last observation, or after `--observe none`) | Go back without acting on the new screen; run `describe-screen` and tap by a unique `--testid` |
+| `wait-for` / `click` on a test ID times out, but the element is on screen | The value is not the whole, case-sensitive ID (Android: the whole `resource-id`), or the response has `warnings` (the tree is partial) | Copy the ID from `list-testids`. With `warnings`, confirm the screen with a control that is present, and tap a missing element with `mm tap-coordinates` from `mm screenshot` |
 | `observations: {"timedOut": true}` | The observation took longer than 8 s; the action itself succeeded | `mm describe-screen` before you use refs |
 | `MM_TOOL_NOT_SUPPORTED_ON_PLATFORM` (exit 6) | A browser-only command on a mobile session | Use visible mobile UI interactions; see [cli-reference.md](cli-reference.md#browser-only) |
-| Interaction timeout | Animation, overlay, or stale/ambiguous target | Re-`describe-screen`, target by a unique test ID or fresh a11y ref (no `--within` on mobile), and increase `--timeout` only when appropriate |
+| Interaction timeout | Animation, overlay, or stale target | Re-`describe-screen`, target by a unique test ID or fresh a11y ref (no `--within` on mobile), and increase `--timeout` only when appropriate |
 | `--testId` times out | Incorrect capitalization | Use `--testid` in lowercase |
 | Daemon address already in use | Stale daemon state (`MM_PORT_IN_USE`) | Run `mm stop --force`, then `mm launch` |
 
@@ -159,7 +160,7 @@ If the CLI hangs or returns connection errors:
 
 1. Check status: `mm status`.
 2. Stop stale state: `mm stop --force`.
-3. Inspect `.mm-daemon.log`. Every request line ends with the outcome, for example `POST /tool/scroll_to_element 200 ok=false code=MM_TARGET_NOT_VISIBLE 15957ms`; `grep ok=false .mm-daemon.log` lists the failed calls of a run.
+3. Inspect `.mm-daemon.log`. Every request line has the outcome and what the call acted on (`testid=`, `ref=`, `direction=`, …), for example `POST /tool/scroll_to_element 200 ok=false code=MM_TARGET_NOT_VISIBLE testid=import-token-button 15957ms`; `grep ok=false .mm-daemon.log` lists the failed calls of a run.
 4. Restart with `mm launch`.
 
 The daemon shuts down after 30 minutes of inactivity. Its state is stored in `.mm-server` at the project root, isolated per worktree.

@@ -679,7 +679,7 @@ Before submitting any test file, verify:
 - [ ] **Assertions are specific**
 - [ ] **Elements selected by `testID`** - NOT fragile text queries
 - [ ] **Test names are descriptive**
-- [ ] **No test duplication**
+- [ ] **No test duplication** — copied `it` blocks become `it.each`; no hand-rolled module mock that `app/__mocks__/` already provides (extend it instead); no unit test kept for a press → navigation / UI behavior a CV test now covers ([`reuse.md`](reuse.md))
 - [ ] **Async operations wrapped in act()** when they trigger state updates
 
 # Common Mistakes to AVOID - CRITICAL
@@ -766,9 +766,9 @@ it('renders the button', () => {
 ```ts
 it('displays error message when API fails', async () => {
   mockApi.failOnce();
-  const { findByText } = render(<MyComponent />);
+  const { getByText } = render(<MyComponent />);
 
-  expect(await findByText('Something went wrong')).toBeOnTheScreen();
+  await waitFor(() => expect(getByText('Something went wrong')).toBeOnTheScreen());
 });
 ```
 

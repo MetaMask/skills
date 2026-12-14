@@ -7,11 +7,9 @@ refute() { if "$@"; then echo "unexpected match: $*" >&2; exit 1; fi; }
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
 bin="$root/bin"
-validator="$root/node_modules/@farmslot/recipe-cli"
-mkdir -p "$bin" "$validator/bin" "$validator/dist"
-printf '%s\n' '{"name":"@deeeed/metamask-harness","version":"7.4.2","bin":{"mm-harness":"bin/mm-harness"}}' > "$root/package.json"
-printf '%s\n' '{"name":"@farmslot/recipe-cli","version":"0.0.0","main":"dist/index.js"}' > "$validator/package.json"
-printf '%s\n' 'export {};' > "$validator/dist/index.js"
+mkdir -p "$bin" "$root/dist/engine/cli/harness"
+printf '%s\n' '{"name":"@metamask/experimental-metamask-harness","version":"7.4.2","bin":{"mm-harness":"bin/mm-harness"}}' > "$root/package.json"
+printf '%s\n' 'export {};' > "$root/dist/engine/cli/harness/index.js"
 
 cat >"$bin/mm-harness" <<'FAKE'
 #!/usr/bin/env bash

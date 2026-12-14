@@ -53,8 +53,8 @@ Or use the installer to drop all `web3-tools/` skills at once:
 metamask-skills list          # discover installable skills for the current repo
 metamask-skills search test   # search skill names and descriptions
 metamask-skills describe testing/mobile-testing
-metamask-skills sync          # infer repo + target, refresh cache, install skills
-metamask-skills postinstall   # refresh cache; sync by default (SKILLS_AUTO_UPDATE=0 opts out)
+metamask-skills sync          # infer repo + target, pull configured checkouts, install skills
+metamask-skills postinstall   # same, base skills only by default (SKILLS_AUTO_UPDATE=0 opts out)
 metamask-skills install       # lower-level installer wrapper
 ```
 
@@ -89,13 +89,16 @@ yarn skills --domain agentic --maturity experimental
 
 The integrated consumer script is intentionally small: `yarn skills` calls the
 published `@metamask/skills` CLI. The CLI infers the current repo from git
-remote/package metadata, keeps a public `MetaMask/skills` checkout in
-`.skills-cache/metamask-skills`, and falls back to the package's bundled skills
-snapshot when offline. It writes managed skills into `.claude/skills/`,
-`.cursor/rules/`, and `.agents/skills/`.
+remote/package metadata and installs the skills bundled in the package, which are
+the ones from that release, so it needs no network. It writes managed skills into
+`.claude/skills/`, `.cursor/rules/`, and `.agents/skills/`.
 
 Optional: set `METAMASK_SKILLS_DIR=~/dev/metamask/skills` in `.skills.local` or
-your shell if you want to use a separate local checkout instead of the cache.
+your shell if you want to use a separate local checkout instead of the package.
+`yarn skills` pulls configured standalone Git checkouts every time. The automatic
+install after `yarn install` pulls each one at most once a day, so run `yarn skills`
+to pick up a newer commit sooner. Linked Git worktrees are used as they are and never
+pulled.
 
 ### For cloud agents (Cursor cloud, Codex cloud, etc.)
 
@@ -137,6 +140,30 @@ tools/
 .targets.local.example          # template for maintainer config
 ```
 
+### Referring to domain knowledge from a skill
+
+`knowledge/` is copied **beside every skill in the domain**, so the installed tree is
+flatter than this repo's:
+
+```
+repo        domains/<area>/knowledge/x.md          domains/<area>/skills/<s>/skill.md
+installed   .claude/skills/mms-<s>/knowledge/x.md  .claude/skills/mms-<s>/SKILL.md
+```
+
+A skill body therefore reaches its knowledge as **`knowledge/x.md`** once installed, but as
+`../../knowledge/x.md` in the repo — and from a `references/` file the installed-relative form
+is `../knowledge/x.md` and the repo-relative form is `../../../knowledge/x.md`. **A repo-relative
+path is broken in the delivered output.** Cite by name, or by the installed-relative form:
+
+```markdown
+See the `selector-anti-patterns` knowledge file.        <!-- safe anywhere -->
+See [x](knowledge/selector-anti-patterns.md)            <!-- correct from an installed skill body -->
+See [x](../../knowledge/selector-anti-patterns.md)      <!-- repo-relative: 404 once installed -->
+```
+
+`test/cli.test.mjs` guards this: every `knowledge/…` reference in an emitted skill must
+resolve on disk after install.
+
 ## Domains today
 
 | Domain         | Audience          | Examples                                    |
@@ -146,9 +173,10 @@ tools/
 | `platform`     | MM product eng    | Product analytics and other platform skills  |
 | `agentic`      | MM product eng    | Experimental recipe workflows and runtime proof tools |
 | `assets`       | MM product eng    | Assets domain skills |
+| `ci`           | MM product eng    | `ci-run-triage`, `workflow-fork-testing`, `pr-comment-workflows` |
 | `general`      | All agents        | `codex`, `gemini` CLI usage guides           |
-| `observability` | MM product eng   | Sentry/Grafana telemetry: instrumentation, queries, quota, local Spotlight |
-| `performance`  | MM product eng    | React rendering, hooks, state perf          |
+| `observability` | MM product eng   | Sentry/Grafana telemetry: spans, queries, quota, local Spotlight |
+| `performance`  | MM product eng    | React rendering, hooks, state perf, benchmark design and admission |
 | `perps`        | MM product eng    | Perps feature dev + review                  |
 | `pr-workflow`  | MM product eng    | PR title, description, changelog            |
 | `swaps`        | MM product eng    | EVM and non-EVM network integration         |
@@ -221,11 +249,12 @@ overrides/debugging.
 Source selection is centralized for consistency across org packages:
 
 1. `METAMASK_SKILLS_DIR` / `CONSENSYS_SKILLS_DIR` when configured.
-2. The repo-local `.skills-cache/metamask-skills` checkout maintained by the CLI.
-3. The bundled skills snapshot inside the installed `@metamask/skills` package.
+2. The skills bundled in the installed `@metamask/skills` package. If `SKILLS_REF` names
+   another git ref, the CLI fetches it into `.skills-cache/metamask-skills` and installs
+   from there instead.
 
 `tools/sync` then delegates to `tools/install` with the selected sources. This
-keeps every consumer repo on the same parser, cache refresh, maturity filter,
+keeps every consumer repo on the same parser, source refresh, maturity filter,
 and `SKILLS_AUTO_UPDATE` behavior instead of duplicating setup scripts.
 
 ## Manual install (the primitive)
@@ -255,6 +284,7 @@ tools/install \
 | `--save`         | off | Persist CLI domain/maturity/include/exclude choices to `.skills.local`. CLI flags are one-off unless this is passed. |
 | `--include-user` | off      | Also install `scope: user` skills (writes to `$HOME` — outside the target repo). Default skips them with a warning. |
 | `--prune-stale`  | off      | Remove installed project-scope `mms-*` skills that are outside the resolved source/filter selection. |
+| `--force`        | off      | Overwrite installed files that have local changes. Without it, those paths are refused and the command exits non-zero. |
 | `--dry-run`      | off      | Preview without writing                                                          |
 
 **Install-all default with granular overrides.** Stable skills install for every
@@ -325,7 +355,8 @@ Happy path for this lower-level rollout: clear task + acceptance criteria → `/
 Per consuming repo, the CLI writes:
 
 - `.claude/skills/mms-<name>/SKILL.md` — Claude Code, OpenCode
-- `.cursor/rules/mms-<name>/RULE.md` — Cursor
+- `.cursor/rules/mms-<name>/RULE.mdc` — Cursor, or `mms-<name>.mdc` for an
+  explicit-only skill. Cursor reads only `.mdc` under `.cursor/rules`.
 - `.agents/skills/mms-<name>/SKILL.md` + `agents/openai.yaml` — Codex, OpenCode
 
 When a source skill includes bundled resources, `references/`, `scripts/`,
@@ -394,7 +425,7 @@ homepage) are preserved through install — only `name`, `description`,
 `--exclude` / `SKILLS_EXCLUDE` still wins. The maturity filter runs before the
 base bypass, so `--maturity stable` drops a `base: true` experimental skill.
 A skill with a `repos/` directory and no overlay for `--repo` is skipped
-(this `analytics` skill installs for Mobile and is skipped for Extension).
+(the `navigation` skill installs for Mobile and is skipped for Extension).
 
 The 1,024-character ceiling tracks the strictest operator rather than an opinion
 about ideal length — descriptions well over 1,024 install and load in Claude Code,
