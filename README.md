@@ -95,9 +95,10 @@ the ones from that release, so it needs no network. It writes managed skills int
 
 Optional: set `METAMASK_SKILLS_DIR=~/dev/metamask/skills` in `.skills.local` or
 your shell if you want to use a separate local checkout instead of the package.
-`yarn skills` pulls configured checkouts every time. The automatic install after
-`yarn install` pulls each one at most once a day, so run `yarn skills` to pick up
-a newer commit sooner.
+`yarn skills` pulls configured standalone Git checkouts every time. The automatic
+install after `yarn install` pulls each one at most once a day, so run `yarn skills`
+to pick up a newer commit sooner. Linked Git worktrees are used as they are and never
+pulled.
 
 ### For cloud agents (Cursor cloud, Codex cloud, etc.)
 

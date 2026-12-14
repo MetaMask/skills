@@ -156,6 +156,7 @@ describe('schema tracks the installer', () => {
 
   test('the installer copies the directories BUNDLE_DIRS declares', () => {
     assert.match(INSTALL, /for \(const name of BUNDLE_DIRS\)/u, 'the installer no longer loops over BUNDLE_DIRS');
+    // Regression guard: dropping a directory from BUNDLE_DIRS would silently stop shipping it.
     for (const dir of ['references', 'scripts', 'assets', 'adapters', 'workflows']) {
       assert.ok(BUNDLE_DIRS.includes(dir), `${dir}/ is no longer shipped`);
     }

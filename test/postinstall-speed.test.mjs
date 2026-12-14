@@ -111,7 +111,7 @@ test('postinstall pulls a configured checkout once a day; sync always pulls', (t
   f.publish('two');
   const repeat = f.run('postinstall', env);
   assert.deepEqual(repeat.network, []);
-  assert.match(repeat.output, /pulled within the last day/u);
+  assert.match(repeat.output, /recently pulled/u);
   assert.match(f.read(), /Revision one\./u);
 
   assert.ok(f.run('sync', env).network.includes('pull'));

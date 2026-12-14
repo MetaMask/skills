@@ -247,7 +247,7 @@ for src in "${SOURCES[@]}"; do
   fi
 
   if pulled_recently "$src"; then
-    echo "Using $src (pulled within the last day; \`yarn skills\` pulls now)"
+    echo "Using $src (recently pulled; \`yarn skills\` pulls now)"
     continue
   fi
 
