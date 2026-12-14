@@ -86,6 +86,7 @@ const MANAGED_BANNER =
 // against that record, not against source, so a routine update still applies however far
 // source has moved and only a local edit refuses. --force overwrites without comparing.
 const MANIFEST_NAME = '.mms-install-manifest';
+const SHEBANG = Buffer.from('#!');
 
 // Skills renamed or folded into another. Hand-authored skills under these names are left alone.
 const RETIRED_SKILLS = [
@@ -179,8 +180,14 @@ function sameContent(a, b) {
   return true;
 }
 
-function sameExecutableBits(a, b) {
-  return [...a].every(([relative, { mode = 0 }]) => (mode & 0o100) === ((b.get(relative).mode ?? 0) & 0o100));
+// The mode to install a source file with. Packing for npm drops the executable bit from
+// everything but the declared bin, so a script is recognised by its `#!` as well.
+function installMode({ mode = 0, data }) {
+  return data?.subarray(0, 2).equals(SHEBANG) ? mode | 0o111 : mode;
+}
+
+function sameExecutableBits(source, current) {
+  return [...source].every(([relative, entry]) => (installMode(entry) & 0o100) === ((current.get(relative).mode ?? 0) & 0o100));
 }
 
 const leftovers = (dest) => [`${dest}.tmp`, `${dest}.old`];
@@ -195,7 +202,7 @@ function replaceTree(dest, tree) {
     const full = `${tmp}/${relative}`;
     if (entry.type === 'dir') mkdirSync(full);
     else if (entry.type === 'link') symlinkSync(entry.link, full);
-    else writeFileSync(full, entry.data, { mode: entry.mode });
+    else writeFileSync(full, entry.data, { mode: installMode(entry) });
   }
   if (lstatSync(dest, { throwIfNoEntry: false })) renameSync(dest, old);
   renameSync(tmp, dest);
@@ -501,8 +508,11 @@ class Installer {
   installTree(destDir, name, tree, current) {
     for (const leftover of leftovers(`${destDir}/${name}`)) rmSync(leftover, { recursive: true, force: true });
     if (!sameContent(tree, current) || !sameExecutableBits(tree, current)) replaceTree(`${destDir}/${name}`, tree);
-    const rows = this.manifestRows(destDir).filter((row) => !row.startsWith(`${name} `));
-    writeIfChanged(`${destDir}/${MANIFEST_NAME}`, `${[...rows, `${name} ${hashTree(tree)}`].join('\n')}\n`);
+    // Update the row where it is: moving it would rewrite the manifest on every run.
+    const rows = this.manifestRows(destDir);
+    const index = rows.findIndex((row) => row.startsWith(`${name} `));
+    rows[index === -1 ? rows.length : index] = `${name} ${hashTree(tree)}`;
+    writeIfChanged(`${destDir}/${MANIFEST_NAME}`, `${rows.join('\n')}\n`);
   }
 
   // Problems that must stop the install before anything is written.

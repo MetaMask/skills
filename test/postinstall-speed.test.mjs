@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
+  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -184,6 +184,68 @@ test('a repeat install writes nothing, and still catches an edit that keeps size
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /REFUSED \.claude\/skills\/mms-fresh\/references\//u);
   assert.equal(readFileSync(guide, 'utf8'), 'GUIDE one\n');
+});
+
+test('a script that lost its executable bit in the npm package is installed executable', (t) => {
+  const f = fixture(t);
+  // The package as Yarn packs it: every file but the declared bin is 0644.
+  const packaged = path.join(f.directory, 'package');
+  for (const name of ['bin', 'tools', 'package.json']) cpSync(path.join(root, name), path.join(packaged, name), { recursive: true });
+  cpSync(path.join(f.upstream, 'domains'), path.join(packaged, 'domains'), { recursive: true });
+  const scripts = path.join(packaged, 'domains', 'testing', 'skills', 'fresh', 'scripts');
+  mkdirSync(scripts);
+  writeFileSync(path.join(scripts, 'helper'), '#!/bin/sh\necho ran\n');
+  writeFileSync(path.join(scripts, 'data.txt'), 'no shebang\n');
+  for (const file of readdirSync(scripts)) chmodSync(path.join(scripts, file), 0o644);
+  const install = () => {
+    const result = f.run('postinstall', {}, path.join(packaged, 'bin', 'metamask-skills.mjs'));
+    assert.equal(result.status, 0, result.output);
+    assert.doesNotMatch(result.output, /auto-update failed/u);
+  };
+
+  install();
+  const helper = f.installed('scripts/helper');
+  assert.equal(execFileSync(helper, { encoding: 'utf8' }), 'ran\n');
+  assert.equal(statSync(f.installed('scripts/data.txt')).mode & 0o111, 0);
+
+  const before = treeTimes(f.target);
+  install();
+  assert.deepEqual(treeTimes(f.target), before);
+
+  chmodSync(helper, 0o644);
+  install();
+  assert.equal(execFileSync(helper, { encoding: 'utf8' }), 'ran\n', 'a copy installed without the bit is repaired');
+});
+
+test('every executable skill file starts with #!, which is what survives packing', () => {
+  const executables = readdirSync(path.join(root, 'domains'), { recursive: true })
+    .map((file) => path.join(root, 'domains', file))
+    .filter((file) => statSync(file).isFile() && statSync(file).mode & 0o100);
+  assert.ok(executables.length > 0);
+  assert.deepEqual(executables.filter((file) => !readFileSync(file, 'latin1').startsWith('#!')), []);
+});
+
+test('a repeat install of a skill with several bundles writes nothing', (t) => {
+  const f = fixture(t);
+  const skill = path.join(f.upstream, 'domains', 'testing', 'skills', 'fresh');
+  mkdirSync(path.join(skill, 'scripts'));
+  writeFileSync(path.join(skill, 'scripts', 'run.sh'), '#!/bin/sh\necho one\n');
+  const install = () =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+  const bundles = () => readFileSync(f.installed('.mms-install-manifest'), 'utf8').trim().split('\n').map((row) => row.split(' ')[0]);
+  assert.equal(install().status, 0);
+  assert.deepEqual(bundles(), ['references', 'scripts']);
+
+  const before = treeTimes(f.target);
+  assert.equal(install().status, 0);
+  assert.deepEqual(treeTimes(f.target), before);
+
+  f.publish('two');
+  assert.equal(install().status, 0);
+  assert.deepEqual(bundles(), ['references', 'scripts'], 'an updated row keeps its place');
+  const updated = treeTimes(f.target);
+  assert.equal(install().status, 0);
+  assert.deepEqual(treeTimes(f.target), updated);
 });
 
 test('an interrupted install is finished by the next one, not refused as a local edit', (t) => {
