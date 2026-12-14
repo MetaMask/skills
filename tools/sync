@@ -27,6 +27,10 @@
 #                         'none' = base skills only, 'all' = every domain.
 #   SKILLS_DEFAULT_SCOPE  Set to 'base' to make the fallback base-only. Exported by
 #                         `metamask-skills postinstall`; not intended to be set by hand.
+#   SKILLS_PULL_MAX_AGE_MINUTES
+#                         Skip `git pull` for a source pulled successfully within this many
+#                         minutes. Exported by `metamask-skills postinstall`; unset, every
+#                         run pulls.
 #   SKILLS_MATURITY       Minimum maturity: experimental, stable, deprecated.
 #   SKILLS_INCLUDE        Comma-separated skill opt-ins (domain/skill or skill).
 #   SKILLS_EXCLUDE        Comma-separated skill opt-outs (domain/skill or skill).
@@ -217,12 +221,33 @@ pull_source() (
   trap 'exit 130' INT
   trap 'exit 143' TERM
   trap 'exit 129' HUP
-  git -C "$src" pull --ff-only
+  # Record only a successful pull. FETCH_HEAD cannot stand in: a failed fetch updates it too.
+  # `&&`, because the caller's `if !` turns off `set -e` in here.
+  git -C "$src" pull --ff-only && touch "$git_dir/skills-sync.pulled"
 )
+
+pulled_recently() {
+  local git_dir
+  [[ -n "${SKILLS_PULL_MAX_AGE_MINUTES:-}" ]] || return 1
+  git_dir="$(git -C "$1" rev-parse --absolute-git-dir)" || return 1
+  [[ -n "$(find "$git_dir/skills-sync.pulled" -mmin "-$SKILLS_PULL_MAX_AGE_MINUTES" 2>/dev/null)" ]]
+}
 
 for src in "${SOURCES[@]}"; do
   if [[ ! -d "$src/.git" ]]; then
     echo "Using packaged skills source: $src"
+    continue
+  fi
+
+  # The CLI has just reset this cache to SKILLS_REF. A pull would merge the ref it was first
+  # cloned from, which fails as soon as the two differ.
+  if [[ -n "${SKILLS_REF:-}" && "$src" -ef "$TARGET/.skills-cache/metamask-skills" ]]; then
+    echo "Using skills cache: $src"
+    continue
+  fi
+
+  if pulled_recently "$src"; then
+    echo "Using $src (pulled within the last day; \`yarn skills\` pulls now)"
     continue
   fi
 
