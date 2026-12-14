@@ -48,24 +48,21 @@ Do not use for:
    `idb_companion`, and a booted simulator pass.
 4. Confirm a development build is installed. Do not install or reset the app
    unless the user explicitly requests it.
-5. Ensure the installed wallet is on Login or unlocked on the Wallet view.
-   Ethereum must have been selected before locking or starting the scenario.
+5. Use an existing disposable development wallet with Ethereum Mainnet
+   selected. The scenario starts on the unlocked Wallet view.
 6. If Metro is already running, stop it before preparing instrumentation so it
    cannot bundle an intermediate source state.
 
 Tell the user before preparing temporary source instrumentation or pausing for
 a manual prerequisite.
 
-If automatic unlock may be needed, confirm `SWAPS_PERF_WALLET_PASSWORD` is set
-in the agent shell without printing its value
-(`test -n "${SWAPS_PERF_WALLET_PASSWORD-}"`). If it is missing, ask the user
-to send a **dummy development password only** so the agent can export it.
-Do not accept or use a real wallet password, seed phrase, or production
-credential. Example of what the agent then runs:
-
-```bash
-export SWAPS_PERF_WALLET_PASSWORD='dummy-dev-password'
-```
+For repeated runs, use Mobile's built-in dev auto-unlock. Before starting
+Metro, have the user configure `DEV_AUTO_UNLOCK_PASSWORD` in the Git-ignored
+`.js.env` for the disposable wallet, with `METAMASK_ENVIRONMENT=dev`. Do not
+read or print the value, ask for it in chat, or type the password with `mm`.
+Metro can inline the value into the dev bundle. If `.js.env` changes, restart
+Metro and relaunch the app. If auto-unlock is not configured or the app stays
+on Login, have the user unlock manually.
 
 ### 2. Prepare temporary render logs
 
@@ -100,10 +97,15 @@ existing artifacts without the user's approval; if the folder is not empty,
 explain that the comparison would include those runs and ask whether to include
 them.
 
-For each run:
+Before each run, launch a fresh session:
 
 ```bash
 yarn mm launch --metro-port 8081
+```
+
+Wait for the unlocked Wallet view on Ethereum. Then run:
+
+```bash
 yarn performance:swaps run --scenario 001 --metro-port 8081
 ```
 
@@ -114,11 +116,10 @@ launch attempts; it usually connects on the second. If all three fail, stop
 and report the last error. Do not start `performance:swaps run` until launch
 succeeds.
 
-The runner reuses the session just launched, unlocks from Login when
-`SWAPS_PERF_WALLET_PASSWORD` is set, measures the scenario, writes the JSON
-and Markdown pair, restores Wallet, and calls `mm cleanup`. The next
-iteration must `mm launch` again. If an attempt fails before runner cleanup,
-run `yarn mm cleanup` before relaunching.
+The runner reuses the session just launched, waits for Wallet before measuring,
+writes the JSON and Markdown pair, restores Wallet, and calls `mm cleanup`.
+It does not unlock the app itself. Run `mm launch` again for the next iteration.
+If an attempt fails before runner cleanup, run `yarn mm cleanup` before relaunching.
 
 Count an iteration only after the runner reports a passed artifact. Do not
 silently retry a deterministic scenario or precondition failure. Diagnose it and
@@ -211,9 +212,8 @@ fails, stop, preserve the working tree, and report the marked files to the user.
 
 ## Guardrails
 
-- Use only a dummy development password. Never ask for, accept, or store a
-  real wallet password, seed phrase, or production credential. Do not write
-  `SWAPS_PERF_WALLET_PASSWORD` into artifacts or reports.
+- Use only a dummy development password in local dev configuration. Never
+  ask for credentials in chat or include them in artifacts or reports.
 - Never submit the swap; this scenario ends when a quote appears.
 - Never use reinstall, reset-app-data, or destructive launch options.
 - Preserve unrelated working-tree changes before, during, and after cleanup.
