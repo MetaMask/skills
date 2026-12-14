@@ -50,19 +50,18 @@ Do not use for:
    unless the user explicitly requests it.
 5. Use an existing disposable development wallet with Ethereum Mainnet
    selected. The scenario starts on the unlocked Wallet view.
-6. If Metro is already running, stop it before preparing instrumentation so it
-   cannot bundle an intermediate source state.
+6. Require Mobile's built-in dev auto-unlock before preparing instrumentation.
+   Confirm `DEV_AUTO_UNLOCK_PASSWORD` is configured in the Git-ignored `.js.env`
+   for that disposable wallet, with `METAMASK_ENVIRONMENT=dev`. If it is not
+   configured, pause and have the user configure it locally. Do not read or
+   print the password, ask for it in chat, or type it with `mm`. Metro can
+   inline the value into the dev bundle.
+7. If Metro is already running, stop it before preparing instrumentation so it
+   cannot bundle an intermediate source state. Restart Metro and relaunch the
+   app after any `.js.env` change.
 
 Tell the user before preparing temporary source instrumentation or pausing for
 a manual prerequisite.
-
-For repeated runs, use Mobile's built-in dev auto-unlock. Before starting
-Metro, have the user configure `DEV_AUTO_UNLOCK_PASSWORD` in the Git-ignored
-`.js.env` for the disposable wallet, with `METAMASK_ENVIRONMENT=dev`. Do not
-read or print the value, ask for it in chat, or type the password with `mm`.
-Metro can inline the value into the dev bundle. If `.js.env` changes, restart
-Metro and relaunch the app. If auto-unlock is not configured or the app stays
-on Login, have the user unlock manually.
 
 ### 2. Prepare temporary render logs
 
@@ -103,7 +102,9 @@ Before each run, launch a fresh session:
 yarn mm launch --metro-port 8081
 ```
 
-Wait for the unlocked Wallet view on Ethereum. Then run:
+Wait for Mobile to auto-unlock to the Wallet view on Ethereum. If the app
+stays on Login, pause the audit and troubleshoot the auto-unlock setup before
+collecting a run. Do not fall back to manual unlock. Once Wallet is visible, run:
 
 ```bash
 yarn performance:swaps run --scenario 001 --metro-port 8081
