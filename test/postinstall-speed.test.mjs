@@ -186,6 +186,96 @@ test('a repeat install writes nothing, and still catches an edit that keeps size
   assert.equal(readFileSync(guide, 'utf8'), 'GUIDE one\n');
 });
 
+test('an interrupted install is finished by the next one, not refused as a local edit', (t) => {
+  const f = fixture(t);
+  const install = () =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+  assert.equal(install().status, 0);
+  f.publish('two');
+
+  // Stopped while deleting the old bundle: the new one is in place, the old one set aside.
+  const setAside = f.installed('references.old');
+  mkdirSync(setAside);
+
+  // Stopped while writing the new bundle: the old one is still in place.
+  const partial = f.installed('references.tmp');
+  mkdirSync(partial);
+  writeFileSync(path.join(partial, 'guide.md'), 'gui');
+  const resumed = install();
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.equal(readFileSync(f.installed('references/guide.md'), 'utf8'), 'guide two\n');
+  assert.equal(existsSync(partial), false);
+  assert.equal(existsSync(setAside), false);
+
+  // Stopped after the new bundle landed but before its hash was recorded.
+  f.publish('three');
+  writeFileSync(f.installed('references/guide.md'), 'guide three\n');
+  const recorded = install();
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.equal(install().status, 0);
+});
+
+test('an interrupted delivery of another domain\'s knowledge is not refused', (t) => {
+  const f = fixture(t);
+  const install = () =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+  const shared = path.join(f.upstream, 'domains', 'other', 'knowledge', 'shared.md');
+  mkdirSync(path.dirname(shared), { recursive: true });
+  writeFileSync(shared, 'one\n');
+  writeFileSync(
+    path.join(f.upstream, 'domains', 'testing', 'skills', 'fresh', 'skill.md'),
+    '---\nname: fresh\ndescription: Fixture skill\n---\nRead knowledge/shared.md.\n',
+  );
+  assert.equal(install().status, 0);
+  writeFileSync(shared, 'two\n');
+  writeFileSync(f.installed('knowledge/shared.md'), 'two\n');
+  const resumed = install();
+  assert.equal(resumed.status, 0, resumed.stderr);
+});
+
+test('a source skill cannot write or link outside its own directory', (t) => {
+  const f = fixture(t);
+  const install = () =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+  const skill = path.join(f.upstream, 'domains', 'testing', 'skills', 'fresh');
+  const original = readFileSync(path.join(skill, 'skill.md'), 'utf8');
+
+  writeFileSync(path.join(skill, 'skill.md'), original.replace('name: fresh', 'name: x/../../../../escaped'));
+  const badName = install();
+  assert.equal(badName.status, 1);
+  assert.match(badName.stderr, /invalid name 'x\/\.\.\/\.\.\/\.\.\/\.\.\/escaped'/u);
+  writeFileSync(path.join(skill, 'skill.md'), original);
+
+  const link = path.join(skill, 'references', 'link.md');
+  for (const target of ['../skill.md', path.join(skill, 'references', 'guide.md'), 'missing.md']) {
+    symlinkSync(target, link);
+    const badLink = install();
+    assert.equal(badLink.status, 1, target);
+    assert.match(badLink.stderr, /references\/link\.md links outside its directory or to a missing file/u);
+    rmSync(link);
+  }
+  assert.deepEqual(readdirSync(f.target), [], 'nothing may be written before the source is checked');
+
+  symlinkSync('guide.md', link);
+  assert.equal(install().status, 0);
+  rmSync(f.installed('references/link.md'));
+  symlinkSync('../SKILL.md', f.installed('references/link.md'));
+  const edited = install();
+  assert.equal(edited.status, 1, 'a changed link is a local edit');
+  assert.match(edited.stderr, /REFUSED \.claude\/skills\/mms-fresh\/references\//u);
+});
+
+test('a pull that cannot be recorded still counts as an update', (t) => {
+  const f = fixture(t);
+  const source = path.join(f.directory, 'source');
+  f.git(f.directory, 'clone', '-q', f.upstream, source);
+  symlinkSync(path.join(f.directory, 'missing', 'stamp'), path.join(source, '.git', 'skills-sync.pulled'));
+  f.publish('two');
+  const result = f.run('sync', { METAMASK_SKILLS_DIR: source });
+  assert.equal(result.status, 0, result.output);
+  assert.match(f.read(), /Revision two\./u);
+});
+
 test('tools/install runs through a symlink', (t) => {
   const f = fixture(t);
   const link = path.join(f.directory, 'linked-install');

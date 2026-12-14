@@ -225,7 +225,8 @@ pull_source() (
   trap 'exit 129' HUP
   # Record only a successful pull. FETCH_HEAD cannot stand in: a failed fetch updates it too.
   # `&&`, because the caller's `if !` turns off `set -e` in here.
-  git -C "$src" pull --ff-only && touch "$git_dir/skills-sync.pulled"
+  # A stamp that cannot be written only means the next run pulls again.
+  git -C "$src" pull --ff-only && { touch "$git_dir/skills-sync.pulled" 2>/dev/null || true; }
 )
 
 pulled_recently() {

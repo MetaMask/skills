@@ -19,10 +19,13 @@
 import { createHash } from 'node:crypto';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -32,7 +35,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BUNDLE_DIRS, INSTALLED_PREFIX, MATURITY_VALUES } from './skill-schema.mjs';
+import { BUNDLE_DIRS, INSTALLED_PREFIX, MATURITY_VALUES, NAME_PATTERN } from './skill-schema.mjs';
 
 const USAGE = `Usage: install --repo <repo-name> --target <repo-path> [options]
 
@@ -132,7 +135,8 @@ function subdirectories(dir) {
 function writeIfChanged(file, content) {
   if (isFile(file) && readFileSync(file, 'utf8') === content) return;
   mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, content);
+  writeFileSync(`${file}.tmp`, content);
+  renameSync(`${file}.tmp`, file);
 }
 
 function hasManagedLine(file, banner = MANAGED_BANNER) {
@@ -179,26 +183,54 @@ function sameExecutableBits(a, b) {
   return [...a].every(([relative, { mode = 0 }]) => (mode & 0o100) === ((b.get(relative).mode ?? 0) & 0o100));
 }
 
+const leftovers = (dest) => [`${dest}.tmp`, `${dest}.old`];
+
+// Writing and deleting a directory both take many steps, so do them beside `dest` and only
+// rename in place. An interrupted install then leaves the old bundle, the new one or none,
+// never a partial one that the next run would take for a local edit.
 function replaceTree(dest, tree) {
-  rmSync(dest, { recursive: true, force: true });
-  mkdirSync(dest, { recursive: true });
+  const [tmp, old] = leftovers(dest);
+  mkdirSync(tmp, { recursive: true });
   for (const [relative, entry] of tree) {
-    const full = `${dest}/${relative}`;
+    const full = `${tmp}/${relative}`;
     if (entry.type === 'dir') mkdirSync(full);
     else if (entry.type === 'link') symlinkSync(entry.link, full);
     else writeFileSync(full, entry.data, { mode: entry.mode });
   }
+  if (lstatSync(dest, { throwIfNoEntry: false })) renameSync(dest, old);
+  renameSync(tmp, dest);
+  rmSync(old, { recursive: true, force: true });
 }
 
 const sha256 = (data) => createHash('sha256').update(data).digest('hex');
 
-// Equals `find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum`, the format earlier
-// installers recorded, so their manifests stay valid.
+// Without symlinks this equals `find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum`,
+// the format earlier installers recorded, so their manifests stay valid.
 function hashTree(tree) {
   const files = [...(tree ?? [])]
-    .filter(([relative, { type }]) => type === 'file' && path.basename(relative) !== MANIFEST_NAME)
+    .filter(([relative, { type }]) => type !== 'dir' && path.basename(relative) !== MANIFEST_NAME)
     .sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
-  return sha256(files.map(([relative, { data }]) => `${sha256(data)}  ${relative}\n`).join(''));
+  return sha256(
+    files.map(([relative, { type, data, link }]) => `${type === 'link' ? `link ${link}` : sha256(data)}  ${relative}\n`).join(''),
+  );
+}
+
+// Links are copied as they are, so one that is absolute, dangling or leaves `dir` would point
+// somewhere else, or nowhere, once installed.
+function unsafeLinks(dir, tree) {
+  return [...(tree ?? [])]
+    .filter(([, { type }]) => type === 'link')
+    .map(([relative, { link }]) => ({ file: path.join(dir, relative), link }))
+    .filter(({ file, link }) => path.isAbsolute(link) || !resolvesInside(file, dir))
+    .map(({ file }) => file);
+}
+
+function resolvesInside(file, dir) {
+  try {
+    return realpathSync(file).startsWith(`${realpathSync(dir)}${path.sep}`);
+  } catch {
+    return false;
+  }
 }
 
 // ---- skill parsing ----
@@ -440,7 +472,7 @@ class Installer {
   }
 
   // Reports and returns true when `current`, the installed copy, holds local changes.
-  refuseIfDrifted({ destDir, name, label, source, current }) {
+  refuseIfDrifted({ destDir, name, label, source, tree = source, current }) {
     if (this.options.force || !existsSync(`${destDir}/${name}`)) return false;
     const recorded = this.manifestRows(destDir)
       .map((row) => row.split(' '))
@@ -449,7 +481,11 @@ class Installer {
     // which cannot tell a local edit from source having moved ahead, so it refuses both.
     // The refusal repeats on every run until `--force`: nothing records a manifest row for a
     // path it refused, and clearing it by re-running would delete an edit.
-    const unchanged = recorded ? current !== undefined && hashTree(current) === recorded : sameContent(source, current);
+    // Content this run would write anyway is never an edit, whatever the record says: an
+    // install can stop after writing a bundle and before recording it.
+    const unchanged =
+      sameContent(tree, current) ||
+      (recorded ? current !== undefined && hashTree(current) === recorded : sameContent(source, current));
     if (unchanged) return false;
     this.drifted.push(`${label}/${name}/`);
     printError(`  REFUSED ${label}/${name}/ — installed copy has local changes`);
@@ -463,9 +499,21 @@ class Installer {
 
   // Makes `destDir/name` match `tree` and records its hash.
   installTree(destDir, name, tree, current) {
+    for (const leftover of leftovers(`${destDir}/${name}`)) rmSync(leftover, { recursive: true, force: true });
     if (!sameContent(tree, current) || !sameExecutableBits(tree, current)) replaceTree(`${destDir}/${name}`, tree);
     const rows = this.manifestRows(destDir).filter((row) => !row.startsWith(`${name} `));
     writeIfChanged(`${destDir}/${MANIFEST_NAME}`, `${[...rows, `${name} ${hashTree(tree)}`].join('\n')}\n`);
+  }
+
+  // Problems that must stop the install before anything is written.
+  sourceProblems(skill) {
+    const missing = ['name', 'description'].filter((key) => !skill[key]).map((key) => `${skill.file} missing ${key}`);
+    // The name becomes part of every path written for this skill.
+    const invalid = skill.name && !NAME_PATTERN.test(skill.name) ? [`${skill.file} has an invalid name '${skill.name}'`] : [];
+    const links = [...BUNDLE_DIRS.map((name) => `${skill.dir}/${name}`), `${skill.source}/domains/${skill.domain}/knowledge`]
+      .flatMap((dir) => unsafeLinks(dir, this.sourceTree(dir)))
+      .map((file) => `${file} links outside its directory or to a missing file`);
+    return [...missing, ...invalid, ...links];
   }
 
   copyBundles(skill, destDir, label) {
@@ -526,7 +574,7 @@ class Installer {
 
   // The domain's own knowledge/ plus every file the skill cites from another domain, so each
   // reference resolves where it is read. The repo overlay is merged into the emitted body, so
-  // a citation there counts as much as one in skill.md.
+  // a citation there counts as much as one in skill.md. User scope has no overlay.
   knowledgeTree(skill, own) {
     const tree = new Map(own);
     const text = `${skill.text}\n${skill.overlayText ?? ''}`;
@@ -548,8 +596,8 @@ class Installer {
       return;
     }
     const current = readTree(dest);
-    if (this.refuseIfDrifted({ destDir, name, label, source, current })) return;
     const tree = this.knowledgeTree(skill, source);
+    if (this.refuseIfDrifted({ destDir, name, label, source, tree, current })) return;
     if (source || tree.size > 0) this.installTree(destDir, name, tree, current);
     else rmSync(dest, { recursive: true, force: true });
   }
@@ -668,18 +716,17 @@ function main(argv) {
   print(`  dry-run:  ${options.dryRun}`);
 
   const skills = resolveSkills(options.sources).map((skill) => loadSkill(skill, options));
-  const malformed = skills
-    .filter(({ selected }) => selected)
-    .flatMap((skill) => ['name', 'description'].filter((key) => !skill[key]).map((key) => `${skill.file} missing ${key}`));
+  const installer = new Installer(options);
+  // A Set, because skills in one domain share its knowledge/ directory.
+  const malformed = [...new Set(skills.filter(({ selected }) => selected).flatMap((skill) => installer.sourceProblems(skill)))];
   if (malformed.length > 0) {
     print();
-    printError(`Error: ${malformed.length} malformed skill(s) encountered before install:`);
+    printError(`Error: ${malformed.length} problem(s) found in the source skills before install:`);
     for (const problem of malformed) printError(`  - ${problem}`);
     printError('No target files were written.');
     return 1;
   }
 
-  const installer = new Installer(options);
   // Prune before install so removed names never shadow a rename this run.
   installer.removeRetiredSkills();
 
