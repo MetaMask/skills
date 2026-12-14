@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Accept `--force` in `yarn skills`. When an install refuses to overwrite local changes it says to re-run with `--force`, but `tools/sync` rejected the flag as unknown. ([#381](https://github.com/MetaMask/skills/pull/381))
 - Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Let `SKILLS_REF` change between runs. The CLI moved the cache to the new ref, then `tools/sync` pulled the ref it was first cloned from and stopped with an error. A ref that cannot be fetched now stops the install rather than installing whatever the cache held. ([#380](https://github.com/MetaMask/skills/pull/380))
 - Finish an interrupted install on the next run. Bundles and generated files are now renamed into place, so a half-written bundle is no longer refused as a local edit. ([#380](https://github.com/MetaMask/skills/pull/380))

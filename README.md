@@ -283,6 +283,7 @@ tools/install \
 | `--save`         | off | Persist CLI domain/maturity/include/exclude choices to `.skills.local`. CLI flags are one-off unless this is passed. |
 | `--include-user` | off      | Also install `scope: user` skills (writes to `$HOME` — outside the target repo). Default skips them with a warning. |
 | `--prune-stale`  | off      | Remove installed project-scope `mms-*` skills that are outside the resolved source/filter selection. |
+| `--force`        | off      | Overwrite installed files that have local changes. Without it, those paths are refused and the command exits non-zero. |
 | `--dry-run`      | off      | Preview without writing                                                          |
 
 **Install-all default with granular overrides.** Stable skills install for every
