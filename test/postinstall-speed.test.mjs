@@ -186,91 +186,6 @@ test('a repeat install writes nothing, and still catches an edit that keeps size
   assert.equal(readFileSync(guide, 'utf8'), 'GUIDE one\n');
 });
 
-// What 0.6.0 left behind: its depth-1 clone of `main`, and plain copies of the skill's
-// directories with no manifest.
-function installLike060(f) {
-  const cache = path.join(f.target, '.skills-cache', 'metamask-skills');
-  mkdirSync(path.dirname(cache), { recursive: true });
-  f.git(f.directory, 'clone', '-q', '--depth', '1', `file://${f.upstream}`, cache);
-  for (const destination of ['.claude/skills', '.cursor/rules', '.agents/skills']) {
-    const installed = path.join(f.target, destination, 'mms-fresh');
-    cpSync(path.join(cache, 'domains', 'testing', 'skills', 'fresh', 'references'), path.join(installed, 'references'), { recursive: true });
-    cpSync(path.join(cache, 'domains', 'testing', 'knowledge'), path.join(installed, 'knowledge'), { recursive: true });
-  }
-  return cache;
-}
-
-function publishKnowledge(f, revision) {
-  mkdirSync(path.join(f.upstream, 'domains', 'testing', 'knowledge'), { recursive: true });
-  writeFileSync(path.join(f.upstream, 'domains', 'testing', 'knowledge', 'topic.md'), `topic ${revision}\n`);
-  if (revision !== 'one') writeFileSync(path.join(f.upstream, 'domains', 'testing', 'knowledge', `added-${revision}.md`), 'new\n');
-  f.publish(revision);
-}
-
-test('an unedited 0.6.0 install upgrades without --force', (t) => {
-  for (const source of ['package', 'checkout']) {
-    const f = fixture(t);
-    publishKnowledge(f, 'one');
-    const cache = installLike060(f);
-    // A later 0.6.0 run moved the cache on but, with a narrower --domain, left this skill alone.
-    publishKnowledge(f, 'two');
-    f.git(cache, 'fetch', '-q', '--depth', '1', 'origin', 'main');
-    f.git(cache, 'reset', '-q', '--hard', 'origin/main');
-    publishKnowledge(f, 'three');
-
-    let directory = f.upstream;
-    if (source === 'package') {
-      directory = path.join(f.directory, 'package');
-      cpSync(path.join(f.upstream, 'domains'), path.join(directory, 'domains'), { recursive: true });
-    } else {
-      rmSync(path.dirname(cache), { recursive: true });
-    }
-    const install = () =>
-      spawnSync('/bin/bash', [installer, '--source', directory, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
-    const upgrade = install();
-    assert.equal(upgrade.status, 0, `${source}: ${upgrade.stderr}`);
-    assert.equal(readFileSync(f.installed('knowledge/topic.md'), 'utf8'), 'topic three\n');
-    assert.equal(readFileSync(f.installed('references/guide.md'), 'utf8'), 'guide three\n');
-    assert.equal(install().status, 0);
-  }
-});
-
-test('an edited 0.6.0 install is still refused without --force', (t) => {
-  const f = fixture(t);
-  publishKnowledge(f, 'one');
-  installLike060(f);
-  publishKnowledge(f, 'two');
-  const install = (...args) =>
-    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core', ...args], { encoding: 'utf8' });
-  const topic = f.installed('knowledge/topic.md');
-  writeFileSync(topic, 'topic one, edited\n');
-  const note = path.join(f.target, '.agents', 'skills', 'mms-fresh', 'references', 'note.md');
-  writeFileSync(note, 'mine\n');
-
-  const refused = install();
-  assert.equal(refused.status, 1);
-  assert.deepEqual(refused.stderr.match(/REFUSED \S+/gu), [
-    'REFUSED .claude/skills/mms-fresh/knowledge/',
-    'REFUSED .agents/skills/mms-fresh/references/',
-  ]);
-  assert.equal(readFileSync(topic, 'utf8'), 'topic one, edited\n');
-  assert.equal(readFileSync(note, 'utf8'), 'mine\n');
-
-  assert.equal(install('--force').status, 0);
-  assert.equal(readFileSync(topic, 'utf8'), 'topic two\n');
-  assert.equal(existsSync(note), false);
-});
-
-test('--help says which installed files are protected from being overwritten', () => {
-  for (const tool of ['install', 'sync']) {
-    const help = spawnSync('/bin/bash', [path.join(root, 'tools', tool), '--help'], { encoding: 'utf8' });
-    assert.equal(help.status, 0);
-    const text = help.stdout.replace(/\s+/gu, ' ');
-    assert.match(text, /--force Overwrite edited files in an installed skill's knowledge\/ and bundled directories/u);
-    assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
-  }
-});
-
 test('an interrupted install is finished by the next one, not refused as a local edit', (t) => {
   const f = fixture(t);
   const install = () =>
@@ -368,4 +283,89 @@ test('tools/install runs through a symlink', (t) => {
   const result = spawnSync('/bin/bash', [link, '--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^Usage: install/u);
+});
+
+// What 0.6.0 left behind: its depth-1 clone of `main`, and plain copies of the skill's
+// directories with no manifest.
+function installLike060(f) {
+  const cache = path.join(f.target, '.skills-cache', 'metamask-skills');
+  mkdirSync(path.dirname(cache), { recursive: true });
+  f.git(f.directory, 'clone', '-q', '--depth', '1', `file://${f.upstream}`, cache);
+  for (const destination of ['.claude/skills', '.cursor/rules', '.agents/skills']) {
+    const installed = path.join(f.target, destination, 'mms-fresh');
+    cpSync(path.join(cache, 'domains', 'testing', 'skills', 'fresh', 'references'), path.join(installed, 'references'), { recursive: true });
+    cpSync(path.join(cache, 'domains', 'testing', 'knowledge'), path.join(installed, 'knowledge'), { recursive: true });
+  }
+  return cache;
+}
+
+function publishKnowledge(f, revision) {
+  mkdirSync(path.join(f.upstream, 'domains', 'testing', 'knowledge'), { recursive: true });
+  writeFileSync(path.join(f.upstream, 'domains', 'testing', 'knowledge', 'topic.md'), `topic ${revision}\n`);
+  if (revision !== 'one') writeFileSync(path.join(f.upstream, 'domains', 'testing', 'knowledge', `added-${revision}.md`), 'new\n');
+  f.publish(revision);
+}
+
+test('an unedited 0.6.0 install upgrades without --force', (t) => {
+  for (const source of ['package', 'checkout']) {
+    const f = fixture(t);
+    publishKnowledge(f, 'one');
+    const cache = installLike060(f);
+    // A later 0.6.0 run moved the cache on but, with a narrower --domain, left this skill alone.
+    publishKnowledge(f, 'two');
+    f.git(cache, 'fetch', '-q', '--depth', '1', 'origin', 'main');
+    f.git(cache, 'reset', '-q', '--hard', 'origin/main');
+    publishKnowledge(f, 'three');
+
+    let directory = f.upstream;
+    if (source === 'package') {
+      directory = path.join(f.directory, 'package');
+      cpSync(path.join(f.upstream, 'domains'), path.join(directory, 'domains'), { recursive: true });
+    } else {
+      rmSync(path.dirname(cache), { recursive: true });
+    }
+    const install = () =>
+      spawnSync('/bin/bash', [installer, '--source', directory, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+    const upgrade = install();
+    assert.equal(upgrade.status, 0, `${source}: ${upgrade.stderr}`);
+    assert.equal(readFileSync(f.installed('knowledge/topic.md'), 'utf8'), 'topic three\n');
+    assert.equal(readFileSync(f.installed('references/guide.md'), 'utf8'), 'guide three\n');
+    assert.equal(install().status, 0);
+  }
+});
+
+test('an edited 0.6.0 install is still refused without --force', (t) => {
+  const f = fixture(t);
+  publishKnowledge(f, 'one');
+  installLike060(f);
+  publishKnowledge(f, 'two');
+  const install = (...args) =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core', ...args], { encoding: 'utf8' });
+  const topic = f.installed('knowledge/topic.md');
+  writeFileSync(topic, 'topic one, edited\n');
+  const note = path.join(f.target, '.agents', 'skills', 'mms-fresh', 'references', 'note.md');
+  writeFileSync(note, 'mine\n');
+
+  const refused = install();
+  assert.equal(refused.status, 1);
+  assert.deepEqual(refused.stderr.match(/REFUSED \S+/gu), [
+    'REFUSED .claude/skills/mms-fresh/knowledge/',
+    'REFUSED .agents/skills/mms-fresh/references/',
+  ]);
+  assert.equal(readFileSync(topic, 'utf8'), 'topic one, edited\n');
+  assert.equal(readFileSync(note, 'utf8'), 'mine\n');
+
+  assert.equal(install('--force').status, 0);
+  assert.equal(readFileSync(topic, 'utf8'), 'topic two\n');
+  assert.equal(existsSync(note), false);
+});
+
+test('--help says which installed files are protected from being overwritten', () => {
+  for (const tool of ['install', 'sync']) {
+    const help = spawnSync('/bin/bash', [path.join(root, 'tools', tool), '--help'], { encoding: 'utf8' });
+    assert.equal(help.status, 0);
+    const text = help.stdout.replace(/\s+/gu, ' ');
+    assert.match(text, /--force Overwrite edited files in an installed skill's knowledge\/ and bundled directories/u);
+    assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
+  }
 });
