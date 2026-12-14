@@ -18,7 +18,7 @@ base: true
 
 Use for any native device permission check or request in React and non-React code, new or existing. Wallet and dApp permissions, Vision Camera permissions, and notification-specific flows keep their own APIs.
 
-Supported keys (`camera`, `microphone`, `bluetooth`) go through the shared capability. For any other react-native-permissions key (for example location), do not extend the shared module inside a flow edit and do not add a direct `react-native-permissions` import to a file the lint rule covers. Keep the existing call where it is, and report the capability extension as a follow-up.
+Supported keys (`camera`, `microphone`, `bluetooth`) go through the shared capability. For any other `react-native-permissions` key (for example location), extend the shared capability (`DevicePermission`, its iOS/Android mappings, and any required native iOS handler or `Info.plist` usage description) instead of adding a direct `react-native-permissions` import.
 
 ## Workflow
 
