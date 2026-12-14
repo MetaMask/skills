@@ -7,7 +7,7 @@ parent: device-permissions
 
 `#app/platform/permissions` (`app/platform/permissions`) exports:
 
-- `checkMultiple(permissions)` — checks statuses without prompting; returns `Record<Permission, PermissionStatus>`. Android checks cannot report `blocked`. An empty array returns `{}` without calling the native library.
+- `checkMultiple(permissions)` — checks statuses without prompting; returns `Record<Permission, PermissionStatus>`. Android checks cannot report `blocked`: the native library derives it only from a request result (denied without rationale), so checks never see it. An empty array returns `{}` without calling the native library.
 - `request(permission, rationale?)` — requests a single `DevicePermission` and returns `PermissionStatus`. With a `rationale` on a compound permission (Android 12+ `bluetooth`), native requirements are requested in order and stop at the first non-granted status.
 - `requestDevicePermissions(permissions)` — requests a batch and returns `DevicePermissionsResult` (`{ allGranted, statuses }`). `allGranted` is `true` only when every requested key resolves to `RESULTS.GRANTED` (`[]` returns `{ allGranted: true, statuses: {} }`). Does not accept a `rationale`.
 - `RESULTS` and types `DevicePermission` (`'camera' | 'microphone' | 'bluetooth'`), `DevicePermissionsResult`, `PermissionStatus`, and `Rationale`.
