@@ -52,6 +52,7 @@ EXCLUDE_FILTER=""
 EXCLUDE_SOURCE=""
 DRY_RUN=false
 PRUNE_STALE=false
+FORCE=false
 RESET=false
 SAVE=true
 SAVE_REQUESTED=false
@@ -82,6 +83,8 @@ Options:
                        \$HOME — outside this repo). Off by default.
   --prune-stale        Remove installed project-scope mms-* skills that are not
                        expected from the resolved source/filter selection.
+  --force              Overwrite installed files that have local changes. Without
+                       it, sync refuses those paths and exits non-zero.
   --dry-run            Preview without writing
   --reset              Forget saved selection in <target>/.skills.local
   --no-save            Don't persist selection to .skills.local
@@ -112,6 +115,7 @@ while [[ $# -gt 0 ]]; do
     --select)        SELECT=true; shift ;;
     --include-user)  INCLUDE_USER=true; shift ;;
     --prune-stale)   PRUNE_STALE=true; shift ;;
+    --force)         FORCE=true; shift ;;
     --dry-run)       DRY_RUN=true; shift ;;
     --reset)         RESET=true; shift ;;
     --no-save)       SAVE=false; shift ;;
@@ -520,6 +524,7 @@ INSTALL_ARGS+=(--maturity "$MATURITY_FILTER")
 [[ -n "$EXCLUDE_FILTER" ]] && INSTALL_ARGS+=(--exclude "$EXCLUDE_FILTER")
 $INCLUDE_USER && INSTALL_ARGS+=(--include-user)
 $PRUNE_STALE && INSTALL_ARGS+=(--prune-stale)
+$FORCE && INSTALL_ARGS+=(--force)
 $DRY_RUN && INSTALL_ARGS+=(--dry-run)
 
 INSTALL_BIN=""

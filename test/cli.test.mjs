@@ -923,6 +923,36 @@ describe('a refusal is not cleared by re-running', () => {
   });
 });
 
+describe('yarn skills --force discards a refused edit', () => {
+  test('sync refuses without the flag and overwrites with it', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'mms-sync-force-'));
+    const source = path.join(root, 'source');
+    const skillDir = path.join(source, 'domains', 'coding', 'skills', 'guidelines');
+    const target = path.join(root, 'target');
+    mkdirSync(path.join(skillDir, 'references'), { recursive: true });
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    mkdirSync(target, { recursive: true });
+    writeFileSync(path.join(skillDir, 'skill.md'), '---\nname: guidelines\ndescription: guidelines\n---\nBody.\n');
+    writeFileSync(path.join(skillDir, 'references', 'a.md'), 'source\n');
+    const installed = path.join(target, '.claude/skills', 'mms-guidelines', 'references', 'a.md');
+    const sync = (...extra) =>
+      runCli(['sync', '--target', target, '--repo', 'core', ...extra], { METAMASK_SKILLS_DIR: source });
+
+    assert.equal(sync().status, 0);
+    writeFileSync(installed, 'edited by hand\n');
+    const refused = sync();
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /re-run with --force/u);
+    assert.equal(readFileSync(installed, 'utf8'), 'edited by hand\n');
+
+    const forced = sync('--force');
+    assert.equal(forced.status, 0, `${forced.stdout}\n${forced.stderr}`);
+    assert.equal(readFileSync(installed, 'utf8'), 'source\n');
+    assert.equal(sync().status, 0, 'the refusal must not come back');
+    rmSync(root, { recursive: true, force: true });
+  });
+});
+
 describe('a local edit to delivered foreign knowledge is protected', () => {
   let root;
   let source;
