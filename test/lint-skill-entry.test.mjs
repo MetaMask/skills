@@ -143,36 +143,33 @@ describe('lint-skill-entry', () => {
 });
 
 describe('schema tracks the installer', () => {
-  // The schema and tools/install (Bash) describe the same facts in two languages. The
-  // comment in skill-schema.mjs asks a human to keep them in sync; these check it.
+  // The installer takes its bundle list from the schema. The frontmatter keys it reads are
+  // literals, so the second test checks them.
   //
   // Drift here is not cosmetic. `workflows/` existed in two web3-tools skills, was
   // referenced 17 times from their bodies, and was absent from the installer's bundle
   // list — so every installed copy carried 17 dangling links, and nothing reported it.
   const INSTALL = readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'install'),
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'install.mjs'),
     'utf8',
   );
 
-  test('BUNDLE_DIRS matches the directories tools/install copies', () => {
-    const m = /for bundle in ([\w\s]+); do/u.exec(INSTALL);
-    assert.ok(m, 'could not find the bundle loop in tools/install');
-    const shipped = m[1].trim().split(/\s+/u);
-    assert.deepEqual(
-      [...shipped].sort(),
-      [...BUNDLE_DIRS].sort(),
-      'tools/install ships a different set of directories than BUNDLE_DIRS declares',
-    );
+  test('the installer copies the directories BUNDLE_DIRS declares', () => {
+    assert.match(INSTALL, /for \(const name of BUNDLE_DIRS\)/u, 'the installer no longer loops over BUNDLE_DIRS');
+    // Regression guard: dropping a directory from BUNDLE_DIRS would silently stop shipping it.
+    for (const dir of ['references', 'scripts', 'assets', 'adapters', 'workflows']) {
+      assert.ok(BUNDLE_DIRS.includes(dir), `${dir}/ is no longer shipped`);
+    }
   });
 
   test('the schema declares every frontmatter key tools/install reads', () => {
-    const read = [...INSTALL.matchAll(/frontmatter_value\s+"\$\w+"\s+"([\w-]+)"/gu)].map((x) => x[1]);
-    assert.ok(read.length > 0, 'expected frontmatter_value calls in tools/install');
+    const read = [...INSTALL.matchAll(/frontmatterValue\(frontmatter, '([\w-]+)'\)/gu)].map((x) => x[1]);
+    assert.ok(read.length > 0, 'expected frontmatterValue calls in tools/install.mjs');
     const known = new Set([...KNOWN_FRONTMATTER, ...KNOWN_KNOWLEDGE_FRONTMATTER]);
     assert.deepEqual(
       [...new Set(read)].filter((k) => !known.has(k)),
       [],
-      'tools/install reads a frontmatter key the schema does not declare',
+      'tools/install.mjs reads a frontmatter key the schema does not declare',
     );
   });
 });

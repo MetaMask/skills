@@ -53,8 +53,8 @@ Or use the installer to drop all `web3-tools/` skills at once:
 metamask-skills list          # discover installable skills for the current repo
 metamask-skills search test   # search skill names and descriptions
 metamask-skills describe testing/mobile-testing
-metamask-skills sync          # infer repo + target, refresh cache, install skills
-metamask-skills postinstall   # refresh cache; sync by default (SKILLS_AUTO_UPDATE=0 opts out)
+metamask-skills sync          # infer repo + target, pull configured checkouts, install skills
+metamask-skills postinstall   # same, base skills only by default (SKILLS_AUTO_UPDATE=0 opts out)
 metamask-skills install       # lower-level installer wrapper
 ```
 
@@ -89,13 +89,16 @@ yarn skills --domain agentic --maturity experimental
 
 The integrated consumer script is intentionally small: `yarn skills` calls the
 published `@metamask/skills` CLI. The CLI infers the current repo from git
-remote/package metadata, keeps a public `MetaMask/skills` checkout in
-`.skills-cache/metamask-skills`, and falls back to the package's bundled skills
-snapshot when offline. It writes managed skills into `.claude/skills/`,
-`.cursor/rules/`, and `.agents/skills/`.
+remote/package metadata and installs the skills bundled in the package, which are
+the ones from that release, so it needs no network. It writes managed skills into
+`.claude/skills/`, `.cursor/rules/`, and `.agents/skills/`.
 
 Optional: set `METAMASK_SKILLS_DIR=~/dev/metamask/skills` in `.skills.local` or
-your shell if you want to use a separate local checkout instead of the cache.
+your shell if you want to use a separate local checkout instead of the package.
+`yarn skills` pulls configured standalone Git checkouts every time. The automatic
+install after `yarn install` pulls each one at most once a day, so run `yarn skills`
+to pick up a newer commit sooner. Linked Git worktrees are used as they are and never
+pulled.
 
 ### For cloud agents (Cursor cloud, Codex cloud, etc.)
 
@@ -246,11 +249,12 @@ overrides/debugging.
 Source selection is centralized for consistency across org packages:
 
 1. `METAMASK_SKILLS_DIR` / `CONSENSYS_SKILLS_DIR` when configured.
-2. The repo-local `.skills-cache/metamask-skills` checkout maintained by the CLI.
-3. The bundled skills snapshot inside the installed `@metamask/skills` package.
+2. The skills bundled in the installed `@metamask/skills` package. If `SKILLS_REF` names
+   another git ref, the CLI fetches it into `.skills-cache/metamask-skills` and installs
+   from there instead.
 
 `tools/sync` then delegates to `tools/install` with the selected sources. This
-keeps every consumer repo on the same parser, cache refresh, maturity filter,
+keeps every consumer repo on the same parser, source refresh, maturity filter,
 and `SKILLS_AUTO_UPDATE` behavior instead of duplicating setup scripts.
 
 ## Manual install (the primitive)
@@ -280,6 +284,7 @@ tools/install \
 | `--save`         | off | Persist CLI domain/maturity/include/exclude choices to `.skills.local`. CLI flags are one-off unless this is passed. |
 | `--include-user` | off      | Also install `scope: user` skills (writes to `$HOME` — outside the target repo). Default skips them with a warning. |
 | `--prune-stale`  | off      | Remove installed project-scope `mms-*` skills that are outside the resolved source/filter selection. |
+| `--force`        | off      | Overwrite installed files that have local changes. Without it, those paths are refused and the command exits non-zero. |
 | `--dry-run`      | off      | Preview without writing                                                          |
 
 **Install-all default with granular overrides.** Stable skills install for every
