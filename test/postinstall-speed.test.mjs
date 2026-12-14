@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
-  existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
+  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,9 +56,9 @@ function fixture(t) {
   git(upstream, 'init', '-b', 'main');
   publish('one', 'one');
 
-  const run = (command, extra = {}) => {
+  const run = (command, extra = {}, cli = bin) => {
     rmSync(trace, { force: true });
-    const result = spawnSync(process.execPath, [bin, command, '--target', target, '--repo', 'core'], {
+    const result = spawnSync(process.execPath, [cli, command, '--target', target, '--repo', 'core'], {
       encoding: 'utf8',
       env: { ...env, ...extra, GIT_TRACE2_EVENT: trace },
     });
@@ -84,6 +84,21 @@ test('a default postinstall installs the bundled release without the network', (
   assert.deepEqual(result.network, []);
   assert.equal(existsSync(path.join(f.target, '.skills-cache')), false);
   assert.ok(readdirSync(path.join(f.target, '.claude', 'skills')).length > 0);
+});
+
+test('running the CLI from a git clone never pulls that clone', (t) => {
+  const f = fixture(t);
+  for (const name of ['bin', 'tools', 'package.json']) cpSync(path.join(root, name), path.join(f.upstream, name), { recursive: true });
+  f.publish('two');
+  const clone = path.join(f.directory, 'clone');
+  f.git(f.directory, 'clone', '-q', f.upstream, clone);
+  f.publish('three');
+  for (const command of ['postinstall', 'sync']) {
+    const result = f.run(command, {}, path.join(clone, 'bin', 'metamask-skills.mjs'));
+    assert.equal(result.status, 0, result.output);
+    assert.deepEqual(result.network, []);
+    assert.match(f.read(), /Revision two\./u);
+  }
 });
 
 test('postinstall pulls a configured checkout once a day; sync always pulls', (t) => {

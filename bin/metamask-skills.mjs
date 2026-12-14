@@ -522,9 +522,13 @@ function buildDelegatedEnv(target) {
     }
   }
 
+  // Tells tools/sync which source the engineer did not configure, so it never pulls it: the
+  // cache is already on SKILLS_REF, and the package may be somebody's working checkout.
+  env.SKILLS_MANAGED_SOURCE = '';
   if (!env.METAMASK_SKILLS_DIR) {
     const cache = cacheDir(target);
     env.METAMASK_SKILLS_DIR = needsPublicSkillsCache(target) && cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
+    env.SKILLS_MANAGED_SOURCE = env.METAMASK_SKILLS_DIR;
   }
 
   return { env, localConfig };
