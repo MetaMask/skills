@@ -38,5 +38,5 @@ Use the existing `ClipboardManager` for clipboard code, new and existing.
 Migrate direct imports only for clipboard callers already in scope. Move
 `hasString`, `getString`, `addListener`, and `setString` to the same methods on
 `ClipboardManager`. `setString` also increments the manager revision.
-Preserve listener cleanup, write handling, and clipboard lifetime.
+Preserve listener cleanup and clipboard lifetime. `await` migrated writes and handle rejections.
 Leave untouched callers, the manager's native import, and shared native mocks in place.
