@@ -332,13 +332,14 @@ function resolvesInside(file, dir) {
 
 // ---- skill parsing ----
 
+// A Windows checkout with core.autocrlf=true ends each line with \r\n.
 function toLines(text) {
-  const lines = text.split('\n');
+  const lines = text.split(/\r?\n/u);
   if (lines.at(-1) === '') lines.pop();
   return lines;
 }
 
-const trimTrailingNewlines = (text) => text.replace(/\n+$/u, '');
+const trimTrailingNewlines = (text) => text.replace(/(?:\r?\n)+$/u, '');
 
 function splitSkill(text) {
   const lines = toLines(text);

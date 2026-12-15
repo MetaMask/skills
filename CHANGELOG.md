@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `recipe-setup`: recommend harness 0.101.25, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385))
 
+### Fixed
+
+- Recognize unedited 0.6.0 installs when the skills source is a Windows checkout with `core.autocrlf=true`, explain `--force` in `metamask-skills --help`, and stop cutting `metamask-skills list --json` off at 64 KiB when it is piped on macOS. ([#387](https://github.com/MetaMask/skills/pull/387))
+
 ## [0.7.0]
 
 ### Added

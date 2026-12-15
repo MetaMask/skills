@@ -37,6 +37,13 @@ Discover skills:
 Common selection options:
   --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --force --dry-run
 
+  --force overwrites edited files in an installed skill's knowledge/ and bundled
+  directories (references/, scripts/, assets/, adapters/, workflows/). Without it,
+  an edited directory is refused: sync and install exit non-zero, and postinstall
+  warns and exits 0 so \`yarn install\` still succeeds. Generated files such as
+  SKILL.md and RULE.mdc are not protected: every install rewrites them.
+  Run \`metamask-skills sync --help\` or \`metamask-skills install --help\` for every option.
+
 Repo inference:
   1. --repo <name>
   2. METAMASK_SKILLS_TARGET_REPO from env or .skills.local
@@ -1074,5 +1081,7 @@ if (invokedDirectly()) {
     process.stderr.write(`metamask-skills: ${error instanceof Error ? error.message : String(error)}\n`);
     exitCode = 1;
   }
-  process.exit(exitCode);
+  // Not process.exit(): on macOS a write to a pipe is asynchronous, and exiting
+  // here would cut `list --json | jq` off at 64 KiB.
+  process.exitCode = exitCode;
 }
