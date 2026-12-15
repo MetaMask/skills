@@ -93,7 +93,7 @@ Build from MMDS primitives when no primitive covers the use case.
 <Box className="px-4 pb-6 w-full rounded-xl bg-muted" />
 ```
 
-Use for: width/height, borders, rounded corners, shadows, opacity, overflow, z-index, absolute positioning, background colours via semantic tokens (`bg-default`, `bg-muted`, `bg-pressed`). Check the installed types before passing `className`: some MMDS components, such as `Switch`, do not accept it.
+Use for: width/height, borders, rounded corners, shadows, opacity, overflow, z-index, absolute positioning, background colours via semantic tokens (`bg-default`, `bg-muted`, `bg-pressed`). Check the installed types before passing `className`.
 
 ### `Box` utility props
 
