@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `recipe-setup`: recommend harness 0.101.25, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385))
+
 ## [0.7.0]
 
 ### Added
