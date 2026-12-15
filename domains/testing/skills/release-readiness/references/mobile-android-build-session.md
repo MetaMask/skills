@@ -7,7 +7,7 @@ than one device is connected, add `-s <serial>` to every `adb` command.
 
 ## Contents
 
-Steps 1 to 4 prepare the session, 5 to 13 take the readings, and 14 and 15
+Steps 1 to 4 prepare the session, 5 to 14 take the readings, and 15 and 16
 finish it.
 
 1. [Set-up message](#1-set-up-message): what to send the person, with the flow list
@@ -20,11 +20,12 @@ finish it.
 8. [Bytes and CPU](#8-bytes-and-cpu): `netstats` and `/proc/<pid>/stat`
 9. [Memory loops](#9-memory-loops): growth across loops, and the background reading
 10. [Polling, hidden screen, background, Basic functionality off](#10-polling-hidden-screen-background-basic-functionality-off)
-11. [Profiled runs](#11-profiled-runs): the release profiler, JS stalls, and heavy functions
-12. [Cold starts](#12-cold-starts): launch to the unlock screen
-13. [Errors](#13-errors): crash and ANR logs
-14. [Finish](#14-finish): restore the phone
-15. [Statistics](#15-statistics): medians and the regression rule
+11. [Bad network](#11-bad-network): offline, no internet behind Wi-Fi, and a slow connection
+12. [Profiled runs](#12-profiled-runs): the release profiler, JS stalls, and heavy functions
+13. [Cold starts](#13-cold-starts): launch to the unlock screen
+14. [Errors](#14-errors): crash and ANR logs
+15. [Finish](#15-finish): restore the phone
+16. [Statistics](#16-statistics): medians and the regression rule
 
 [Troubleshooting](#troubleshooting) is at the end.
 
@@ -68,9 +69,15 @@ Send this at the start of the check, filled in, before Part 1:
 >
 >    <Anything you assumed, such as which button is the main action.>
 >
+> 8. **Slow network (optional).** If you can shape the phone's connection, for
+>    example with Network Link Conditioner on a Mac that shares its connection
+>    with the phone, tell me. Otherwise the slow-connection run is skipped.
+>
 > During the session I will ask you to unlock the app after restarts, to start
-> and stop the profiler, and to switch Basic functionality off and on. Money
-> flows stop at the confirmation screen: nothing is ever submitted.
+> and stop the profiler, and to switch Basic functionality off and on. I will
+> turn airplane mode on for a minute at a time, and block the app's own network
+> for a minute. Money flows stop at the confirmation screen: nothing is ever
+> submitted.
 
 Find the flag from the feature's selectors: the remote flag name passed to
 `validatedVersionGatedFeatureFlag`, or the key read from `remoteFeatureFlags`.
@@ -101,7 +108,7 @@ adb shell wm size
     is not merged.
   - `gh api repos/MetaMask/metamask-mobile/compare/<feature-commit>...<build-commit> --jq .status`
     must print `ahead` or `identical`.
-- **Change these settings**, noting the old values so [step 14](#14-finish)
+- **Change these settings**, noting the old values so [step 15](#15-finish)
   restores them:
 
   ```bash
@@ -308,7 +315,62 @@ use the checklist's tolerance.
   other than the user's network RPC, is a **Fail**. Without Sentry, extra bytes
   beyond the tolerance are a **Warn**. Ask the person to turn it back on.
 
-## 11. Profiled runs
+## 11. Bad network
+
+Run each of the feature's screens with the flag on, and each shared screen
+with the flag off and on. Start from a settled wallet home. Record every run
+as in step 5, for 30 s, and read bytes before and after it. Times come from
+the recording, as in step 6. `mms-network-requests` says which states each
+screen must show. Its `references/simulating-bad-networks.md` covers the same
+runs on an iPhone, an emulator and a simulator.
+
+1. **Offline.** Airplane mode cuts the phone's calls too: tell the person
+   before, and turn it off right after.
+
+   ```bash
+   adb shell cmd connectivity airplane-mode enable
+   # wait 5 s, then open the screen while recording
+   adb shell cmd connectivity airplane-mode disable
+   # keep recording 30 s more
+   ```
+
+   Report what the screen shows (an offline state, cached data, an error, or a
+   spinner), when it shows it, and whether the content comes back without a
+   restart.
+
+2. **No internet behind Wi-Fi** (Android 14 and later). The phone keeps its
+   Wi-Fi, so the transport tier stays `WIFI` while every request from the app
+   fails, like a VPN or a captive portal that drops traffic:
+
+   ```bash
+   adb shell cmd connectivity set-chain3-enabled true
+   adb shell cmd connectivity set-package-networking-enabled false io.metamask
+   # open the screen while recording
+   adb shell cmd connectivity set-package-networking-enabled true io.metamask
+   adb shell cmd connectivity set-chain3-enabled false
+   ```
+
+   Report when an error shows, whether it offers a retry, and whether the
+   content comes back within 30 s of the block lifting without leaving the
+   screen. A screen that still fails after that points to a data service whose
+   circuit stayed open. Read bytes for 30 s after the block lifts: a burst far
+   above a normal open of the screen is a retry storm. `get-package-networking-enabled io.metamask` must print
+   `true` at the end.
+
+3. **Slow connection.** Only when the person can shape the phone's connection:
+   Network Link Conditioner on a Mac that shares its connection with the phone,
+   or a router or hotspot that shapes traffic. Open each screen with the 3G
+   profile, then with Very Bad Network, which behaves like a poor VPN. Report
+   when the skeleton shows, when the content or a slow-connection message
+   shows, and the bytes against a normal open. Without a shaper, this row is
+   **Not checked**.
+
+A screen that stays blank or spins for the whole 30 s is a **Fail**. Say which
+of these signals the screen reacted to: offline (`useNetworkTier()` is
+`'NONE'`), a failed request, or a slow connection (`useNetworkLatency()` is
+`'SLOW'`).
+
+## 12. Profiled runs
 
 Two per flag state, after the timed runs, because profiling slows the app.
 
@@ -342,7 +404,7 @@ Read the raw file for time and the converted one for names:
   the ones that appear with the flag on and are absent or much smaller with
   the flag off.
 
-## 12. Cold starts
+## 13. Cold starts
 
 Last, because they need no unlock. Run them in blocks: 5 with the flag off, 10
 with it on, then 5 with it off. That needs only two flag switches.
@@ -370,7 +432,7 @@ span (`environment:main-exp`, the phone's `device.model`, and the logged
 time). Its `startup.stage.*_ms` and `startup.engine.controller.*_ms`
 attributes say which stage grew.
 
-## 13. Errors
+## 14. Errors
 
 After each block of runs, and once at the end:
 
@@ -382,7 +444,7 @@ adb logcat -b events -d | grep -E 'am_crash|am_anr' | grep -i 'io.metamask'
 With the Sentry connector, also search for errors in `environment:main-exp`
 from the phone's `device.model` during the session.
 
-## 14. Finish
+## 15. Finish
 
 ```bash
 adb shell settings put system pointer_location 0
@@ -390,12 +452,15 @@ adb shell settings put global stay_on_while_plugged_in <old value>
 adb shell dumpsys battery reset
 adb logcat -G <old main buffer size>
 adb shell rm -r /sdcard/rr
+adb shell cmd connectivity airplane-mode disable
+adb shell cmd connectivity set-package-networking-enabled true io.metamask
+adb shell cmd connectivity set-chain3-enabled false
 ```
 
 Keep the recordings and profiles in the scratch folder, and list their paths in
 the report. Tell the person they can set Auto-lock back.
 
-## 15. Statistics
+## 16. Statistics
 
 - Report the median of each side, the number of runs, and the comparison
   value U.
@@ -409,19 +474,22 @@ the report. Tell the person they can set Auto-lock back.
 
 ## Troubleshooting
 
-| Problem                                    | Fix                                                                                                                 |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `adb devices` shows `unauthorized`         | Ask the person to accept the USB debugging prompt on the phone                                                      |
-| `adb install -r` fails as a downgrade      | The phone has a higher version code. Ask the person to uninstall and set the wallet up again                        |
-| `uiautomator dump` fails                   | Use a screenshot and read the coordinates from it                                                                   |
-| `screenrecord` fails at full resolution    | Add `--size 1280x720`, keeping the phone's aspect ratio                                                             |
-| No tap marker in the recording             | Check `pointer_location` is `1`. When it still does not show, times are **Not checked**                             |
-| `gfxinfo` shows 0 frames                   | Check the package name and that the app was in the foreground                                                       |
-| Bytes do not move                          | Check the uid and the `tag=0x0` entries. Otherwise bytes are **Not checked**                                        |
-| `batterystats` is empty                    | Run `dumpsys battery unplug` before the reset                                                                       |
-| The screen turned off or locked mid-run    | Check `stayon true` is set, wake the phone, and repeat the run                                                      |
-| No profile in Downloads                    | The profiler was not started. List `/sdcard/Download/` and ask the person to run it again                           |
-| The profile conversion crashes             | Run it from the repository root, with absolute paths                                                                |
-| Nothing in Sentry                          | Check that sharing metrics is on, and the environment, release, and model filters. Wait two minutes and query again |
-| The app crashed or was killed during a run | Record it under errors, then repeat the run                                                                         |
-| The phone heats up                         | Pause until the thermal status is `0`, and note the pause                                                           |
+| Problem                                     | Fix                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `adb devices` shows `unauthorized`          | Ask the person to accept the USB debugging prompt on the phone                                                      |
+| `adb install -r` fails as a downgrade       | The phone has a higher version code. Ask the person to uninstall and set the wallet up again                        |
+| `uiautomator dump` fails                    | Use a screenshot and read the coordinates from it                                                                   |
+| `screenrecord` fails at full resolution     | Add `--size 1280x720`, keeping the phone's aspect ratio                                                             |
+| No tap marker in the recording              | Check `pointer_location` is `1`. When it still does not show, times are **Not checked**                             |
+| `gfxinfo` shows 0 frames                    | Check the package name and that the app was in the foreground                                                       |
+| Bytes do not move                           | Check the uid and the `tag=0x0` entries. Otherwise bytes are **Not checked**                                        |
+| `batterystats` is empty                     | Run `dumpsys battery unplug` before the reset                                                                       |
+| The screen turned off or locked mid-run     | Check `stayon true` is set, wake the phone, and repeat the run                                                      |
+| No profile in Downloads                     | The profiler was not started. List `/sdcard/Download/` and ask the person to run it again                           |
+| The profile conversion crashes              | Run it from the repository root, with absolute paths                                                                |
+| Nothing in Sentry                           | Check that sharing metrics is on, and the environment, release, and model filters. Wait two minutes and query again |
+| The app crashed or was killed during a run  | Record it under errors, then repeat the run                                                                         |
+| The phone heats up                          | Pause until the thermal status is `0`, and note the pause                                                           |
+| `cmd connectivity airplane-mode` is refused | Ask the person to switch airplane mode from quick settings                                                          |
+| `set-chain3-enabled` is unknown             | The phone is older than Android 14: the no-internet run is **Not checked**                                          |
+| The app stays offline after a network run   | Check `airplane-mode` prints `disabled` and `get-package-networking-enabled io.metamask` prints `true`              |

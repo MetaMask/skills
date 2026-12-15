@@ -140,7 +140,10 @@ report.
    whole-repository ones in the background when the harness allows it.
 2. **Review the code** for each area in the checklist: performance, network,
    security and privacy, and code quality. Apply the rules of the skills you
-   read in step 3, not a summary from memory.
+   read in step 3, not a summary from memory. For network, follow every call
+   past the fast path: what the user sees while it loads, when it fails or
+   times out, when the device is offline, and when the connection is slow or
+   behind a bad VPN. The `network-requests` skill holds the rules.
 3. **Check the measurements the feature must have.** For each one, check it
    exists and is placed correctly. For each missing or misplaced one, say
    exactly what to add or move: the name, the file, and where it starts and
@@ -166,6 +169,10 @@ report.
      **Not checked**, never a pass.
    - **Check your own picks.** Open the frames you picked from a recording and
      the functions you named from a profile, and confirm them by eye.
+   - **Break the network on purpose.** Open the feature's screens offline,
+     with requests failing behind a working connection, and on a slow
+     connection, as the overlay says. A screen that stays blank or spins
+     without end is a **Fail**. Restore the connection after each run.
    - **Keep runs clean.** Alternate flag-off and flag-on runs, check the
      device is not hot before each run, and repeat a run that was disturbed by
      a notification, a dialog, or a touch. Say which runs you repeated and why.

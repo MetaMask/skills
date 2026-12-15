@@ -16,18 +16,20 @@ before you send the set-up message, and follow it for every reading.
 
 ## Always read
 
-| Read                                                                                                                               | For                                                  |
-| ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `mms-performance`: `SKILL.md` and `references/mm-audit-playbook.md`                                                                | Part 1.1, performance                                |
-| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                   | Part 1.1, network                                    |
-| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                   | Part 1.1, code quality and test layers               |
-| `knowledge/testing-layers.md`, bundled with this skill: the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                       |
-| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                            | Part 1.2, the Reassure test and the performance spec |
-| `mms-performance-testing`, when installed                                                                                          | Part 1.2, the performance spec                       |
-| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`            | Part 2.2                                             |
+| Read                                                                                                                               | For                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `mms-performance`: `SKILL.md` and `references/mm-audit-playbook.md`                                                                | Part 1.1, performance                                     |
+| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                   | Part 1.1, network                                         |
+| `mms-network-requests`: `SKILL.md` and `references/simulating-bad-networks.md`                                                     | Part 1.1, network: slow, failing, and missing connections |
+| `mms-device-capability`, and `app/util/deviceCapability/README.md` in the repo                                                     | Part 1.1, network: slow, failing, and missing connections |
+| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                   | Part 1.1, code quality and test layers                    |
+| `knowledge/testing-layers.md`, bundled with this skill: the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                            |
+| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                            | Part 1.2, the Reassure test and the performance spec      |
+| `mms-performance-testing`, when installed                                                                                          | Part 1.2, the performance spec                            |
+| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`            | Part 2.2                                                  |
 
 The catalog step adds the rest when the feature touches their area, for example
-`mms-device-capability`, `mms-feature-flags`, `mms-analytics`,
+`mms-feature-flags`, `mms-analytics`,
 `mms-navigation`, `mms-content-guidelines`, `mms-ui-development`, and
 `mms-controller-integration`.
 
@@ -39,20 +41,20 @@ rules below. Say so in the report.
 
 ## Surface map
 
-| Surface          | Where to look                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature code     | `app/components/UI/<Feature>/`, `app/components/Views/<Feature>/`                                                                           |
-| Selectors        | `app/selectors/`, plus selectors inside the feature folder                                                                                  |
-| Controllers      | `app/core/Engine/controllers/`, `app/core/Engine/messengers/`, `app/core/Engine/Engine.ts`, `app/core/Engine/wallet-init/instance-options/` |
-| Routes           | `app/constants/navigation/Routes.ts`                                                                                                        |
-| Deeplinks        | `app/core/DeeplinkManager/handlers/`                                                                                                        |
-| Remote flags     | `app/selectors/featureFlagController/`, `tests/feature-flags/feature-flag-registry.ts`                                                      |
-| Analytics events | `app/core/Analytics/`, feature-local `analytics/events.ts`                                                                                  |
-| Strings          | `locales/languages/en.json`                                                                                                                 |
-| Persisted state  | controller `metadata` with `persist: true`, `app/store/migrations/`                                                                         |
-| Network requests | React Query hooks (`useQuery`, `useInfiniteQuery`), controller fetches, `fetch` and `axios` calls, `WebSocket` and socket clients           |
-| Spans            | `TraceName` and `TraceOperation` in `app/util/trace.ts`, and `trace(` and `endTrace(` calls in the feature                                  |
-| Tests            | collocated `*.test.ts(x)`, `*.view.test.tsx`, `*.integration.test.ts`, `*.perf-test.tsx`; `tests/performance/`; `tests/smoke-appium/`       |
+| Surface          | Where to look                                                                                                                                                                   |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature code     | `app/components/UI/<Feature>/`, `app/components/Views/<Feature>/`                                                                                                               |
+| Selectors        | `app/selectors/`, plus selectors inside the feature folder                                                                                                                      |
+| Controllers      | `app/core/Engine/controllers/`, `app/core/Engine/messengers/`, `app/core/Engine/Engine.ts`, `app/core/Engine/wallet-init/instance-options/`                                     |
+| Routes           | `app/constants/navigation/Routes.ts`                                                                                                                                            |
+| Deeplinks        | `app/core/DeeplinkManager/handlers/`                                                                                                                                            |
+| Remote flags     | `app/selectors/featureFlagController/`, `tests/feature-flags/feature-flag-registry.ts`                                                                                          |
+| Analytics events | `app/core/Analytics/`, feature-local `analytics/events.ts`                                                                                                                      |
+| Strings          | `locales/languages/en.json`                                                                                                                                                     |
+| Persisted state  | controller `metadata` with `persist: true`, `app/store/migrations/`                                                                                                             |
+| Network requests | Data services (`BaseDataService` subclasses), React Query hooks (`useQuery`, `useInfiniteQuery`), controller fetches, `fetch` and `axios` calls, `WebSocket` and socket clients |
+| Spans            | `TraceName` and `TraceOperation` in `app/util/trace.ts`, and `trace(` and `endTrace(` calls in the feature                                                                      |
+| Tests            | collocated `*.test.ts(x)`, `*.view.test.tsx`, `*.integration.test.ts`, `*.perf-test.tsx`; `tests/performance/`; `tests/smoke-appium/`                                           |
 
 ## Flow sources
 
@@ -171,6 +173,14 @@ production data. Without the Sentry connector, those items are **Not checked**.
   `.github/scripts/qa-automation/e2e-ci-orchestration/run-compute-e2e-platform-flags.mjs`.
   Specs read real remote flags from `fetchProductionFeatureFlags` (`rc` by
   default), so the feature's flag must be on there.
+- **Network calls.** Review every call with `mms-network-requests` in review
+  mode, and its Mobile section: the data service and the `useQuery` import,
+  the time limit, the attempts on a dead connection, the service's
+  `policyOptions`, and the four states for each screen that waits. A screen
+  that stays blank or spins without end when offline or after a failed request
+  is a **Fail**. Any other miss is a **Warn**. The device session's step 11
+  shows it on the phone. Without the skill installed, use the checklist's
+  network items and say so in the report.
 - **Polling.** `ReactQueryService` (`app/core/ReactQueryService/`) pauses React
   Query when the app goes to the background, but a screen hidden behind another
   screen stays mounted and keeps polling. `refetchIntervalInBackground: true`
