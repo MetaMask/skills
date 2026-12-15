@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0]
+
+### Uncategorized
+
+- docs(visual-testing): add one-time screen reset recipe ([#366](https://github.com/MetaMask/skills/pull/366))
+- chore(agentic): bump recommended mm-harness pin to 0.101.4 ([#367](https://github.com/MetaMask/skills/pull/367))
+- chore: add codeowners for repo overlays and `analytics` domain ([#332](https://github.com/MetaMask/skills/pull/332))
+- content-guidelines: add MetaMask Money earnings wording, mUSD back, and a read-first note ([#347](https://github.com/MetaMask/skills/pull/347))
+
 ### Added
 
+- feat(recipe-cook): add harness discovery step across execution templates ([#371](https://github.com/MetaMask/skills/pull/371))
+- feat(observability): update Sentry skills to cover spans and error reports outside `trace()` calls ([#320](https://github.com/MetaMask/skills/pull/320))
+- feat(agentic,perps): standalone MetaMask harness, Learnings v1 templates, and preflight diff scanner ([#363](https://github.com/MetaMask/skills/pull/363))
+- feat(security): add `security` domain with `supply-chain-audit` and `lavamoat-policy` skills ([#330](https://github.com/MetaMask/skills/pull/330))
+- feat(feature-flags): add extension repo overlay ([#324](https://github.com/MetaMask/skills/pull/324))
+- feat(stability): add `stability` domain with `memory-leak` and `race-condition` skills ([#323](https://github.com/MetaMask/skills/pull/323))
+- feat(performance): add `benchmark-design` and `benchmark-admission` skills ([#321](https://github.com/MetaMask/skills/pull/321))
+- feat(pr-guidelines): add rules for resolving review threads to core and Extension repo overlays ([#340](https://github.com/MetaMask/skills/pull/340))
+- feat(avoid-widening): narrow immutable values and literal arguments ([#355](https://github.com/MetaMask/skills/pull/355))
 - Validate cross-skill references in `lint-skill-entry`, and fail the `Lint skill entries` workflow when a repository named anywhere in the tree does not resolve for an anonymous reader. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Add `perps/perps-manual-cpu-profile-audit`: a step-by-step workflow that takes a Perps slowdown from complaint to proven fix using a Hermes CPU profile recorded by hand in the shake-menu profiler, with a MetaMask Mobile overlay and a standalone `.cpuprofile` analyzer script (fixed metric table, baseline noise band, capture check, time windows). ([#205](https://github.com/MetaMask/skills/pull/205))
 - Add a `ci` domain with `pr-comment-workflows` (build and test `issue_comment` command workflows, and read bot review threads), `ci-run-triage` (watch a GitHub Actions run and find why it failed with `gh`, including paginated job lists and log filtering) and `workflow-fork-testing` (test a workflow or action change on a fork by running the committed file with minimal fork-only edits, using control and fixed runs and reporting what was not covered). ([#373](https://github.com/MetaMask/skills/pull/373))
@@ -29,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- fix(cli): install packaged scripts as executable and keep manifest order ([#382](https://github.com/MetaMask/skills/pull/382))
+- fix(recipe-cook): add standalone inspection checklist and resolve bundled acceptance-cli ([#378](https://github.com/MetaMask/skills/pull/378))
+- fix(perps): update perps-validate for ESM output, version diff warnings, and .nvmrc LTS aliases ([#369](https://github.com/MetaMask/skills/pull/369))
+- fix(agentic): resolve standalone engine modules on task-retained QA pins ([#365](https://github.com/MetaMask/skills/pull/365))
+- fix: add When To Use cues to nine skill descriptions ([#322](https://github.com/MetaMask/skills/pull/322))
+- fix(ab-testing): use `FixtureBuilderV2` in the Extension repo overlay ([#339](https://github.com/MetaMask/skills/pull/339))
+- fix(perps-review-pr,recipe-cook): consume frozen ticket context, calibrate review convergence, and clarify headless Core proof ([#352](https://github.com/MetaMask/skills/pull/352))
 - Accept `--force` in `yarn skills`. When an install refuses to overwrite local changes it says to re-run with `--force`, but `tools/sync` rejected the flag as unknown. ([#381](https://github.com/MetaMask/skills/pull/381))
 - Resolve every `knowledge/…` citation in an installed skill on disk. The installer scans each emitted skill body and its `repos/…` overlay and copies in a cited file the skill's own domain does not ship, failing on an ambiguous filename rather than choosing one. Previously a repo-relative citation resolved in this repository and 404'd once installed, and a skill citing another domain's file received nothing at all. ([#327](https://github.com/MetaMask/skills/pull/327))
 - Let `SKILLS_REF` change between runs. The CLI moved the cache to the new ref, then `tools/sync` pulled the ref it was first cloned from and stopped with an error. A ref that cannot be fetched now stops the install rather than installing whatever the cache held. ([#380](https://github.com/MetaMask/skills/pull/380))
@@ -238,7 +263,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `metamask-skills` CLI with `sync`, `postinstall`, and `install` commands
 - Add repo inference, repo-local skills cache support, bundled package fallback, and `SKILLS_AUTO_UPDATE=1` handling for consumer repos
 
-[Unreleased]: https://github.com/MetaMask/skills/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/MetaMask/skills/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/MetaMask/skills/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/MetaMask/skills/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/MetaMask/skills/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/MetaMask/skills/compare/v0.3.1...v0.4.0
