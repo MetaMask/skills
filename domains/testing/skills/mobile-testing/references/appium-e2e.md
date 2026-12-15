@@ -35,7 +35,7 @@ Bugbot in `metamask-mobile` reviews with a condensed copy of these rules in
    or mock ([`reuse.md`](reuse.md)).
 3. Prefer shared `Gestures` / `Assertions` / `Matchers` — avoid
    raw `device.*` calls and never import `AppiumMatchers`, `AppiumGestures`,
-   `AppiumAssertions`, or `AppiumWebMatchers` (ESLint does not catch these).
+   `AppiumAssertions`, or `AppiumWebMatchers`.
 4. POM methods must **not** use `try/catch`.
 5. When a tap, list, toggle, or alert flakes, apply
    [Stabilize interactions](#stabilize-interactions) in the shared page object
