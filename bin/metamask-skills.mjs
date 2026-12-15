@@ -37,6 +37,12 @@ Discover skills:
 Common selection options:
   --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --force --dry-run
 
+  --force overwrites edited files in an installed skill's knowledge/ and bundled
+  directories (references/, scripts/, assets/, adapters/, workflows/). Without it,
+  an edited directory is refused and the command exits non-zero. Generated files
+  such as SKILL.md and RULE.mdc are not protected: every install rewrites them.
+  Run \`metamask-skills sync --help\` or \`metamask-skills install --help\` for every option.
+
 Repo inference:
   1. --repo <name>
   2. METAMASK_SKILLS_TARGET_REPO from env or .skills.local

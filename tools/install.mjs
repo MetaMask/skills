@@ -250,7 +250,10 @@ const baselineDigest = (relative, version) => sha256(`${relative}\n${version}`).
 
 let baseline;
 function inBaseline(relative, version) {
-  baseline ??= new Set(isFile(BASELINE_FILE) ? toLines(readFileSync(BASELINE_FILE, 'utf8')) : []);
+  // A Windows checkout with core.autocrlf=true ends each line with \r.
+  baseline ??= new Set(
+    isFile(BASELINE_FILE) ? toLines(readFileSync(BASELINE_FILE, 'utf8')).map((line) => line.replace(/\r$/u, '')) : [],
+  );
   return baseline.has(baselineDigest(relative, version));
 }
 
