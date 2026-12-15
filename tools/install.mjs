@@ -235,30 +235,74 @@ function treeVersion(tree) {
   );
 }
 
-// The versions of the directory `relative` in the history of the checkout `repo`, newest first.
-// The reflog counts, because .skills-cache is a depth-1 clone that was reset to each new commit.
+// 0.6.0 installed from its own npm package when it had no .skills-cache, and a package has no
+// Git history. This lists every directory that package shipped, as `baselineDigest` values.
+const BASELINE_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'manifest-baseline-0.6.0.txt');
+
+const baselineDigest = (relative, version) => sha256(`${relative}\n${version}`).slice(0, 32);
+
+let baseline;
+function inBaseline(relative, version) {
+  baseline ??= new Set(isFile(BASELINE_FILE) ? toLines(readFileSync(BASELINE_FILE, 'utf8')) : []);
+  return baseline.has(baselineDigest(relative, version));
+}
+
+// The versions of the directory `relative` in the history of the checkout `repo`, read with three
+// or four Git commands however long the history is. The reflog counts, because .skills-cache is
+// a depth-1 clone that was reset to each new commit. `error` says why the history is unknown.
 function publishedVersions(repo, relative) {
   // Without this check Git would search the consumer repo around an installed package.
-  if (!existsSync(`${repo}/.git`)) return { has: () => false };
-  const git = (...args) =>
-    spawnSync('git', ['-C', repo, '--git-dir=.git', ...args], { encoding: 'utf8', maxBuffer: 2 ** 28 }).stdout ?? '';
-  const commits = git('rev-list', '--reflog', 'HEAD', '--', relative).split('\n').filter(Boolean);
-  const seen = new Set();
-  const readNext = () =>
-    seen.add(
-      versionKey(
-        git('ls-tree', '-r', '-z', `${commits.shift()}:${relative}`)
-          .split('\0')
-          .filter(Boolean)
-          .map((row) => row.replace(/^(\d+) \w+ (\w+)\t/u, (_, mode, id) => `${mode === '120000' ? 'link' : 'file'} ${id} `)),
-      ),
-    );
-  return {
-    has(version) {
-      while (!seen.has(version) && commits.length > 0) readNext();
-      return seen.has(version);
-    },
+  if (!existsSync(`${repo}/.git`)) return { versions: new Set() };
+  const git = (args, input) => {
+    const result = spawnSync('git', ['-C', repo, '--git-dir=.git', ...args], { input, maxBuffer: 2 ** 28 });
+    if (result.status !== 0) {
+      throw new Error(`git ${args[0]} failed in ${repo}: ${String(result.stderr || result.error).trim()}`);
+    }
+    return result.stdout;
   };
+  try {
+    const commits = git(['rev-list', '--reflog', 'HEAD', '--', relative]).toString().split('\n').filter(Boolean);
+    const roots = new Set(
+      git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], commits.map((commit) => `${commit}:${relative}\n`).join(''))
+        .toString()
+        .split('\n')
+        .filter((line) => line.endsWith(' tree'))
+        .map((line) => line.split(' ')[0]),
+    );
+    // Each tree object is `<mode> <name>\0<20-byte id>` repeated; subtrees are read a level later.
+    const trees = new Map();
+    const queued = new Set(roots);
+    for (let pending = [...roots]; pending.length > 0; ) {
+      const output = git(['cat-file', '--batch'], pending.map((id) => `${id}\n`).join(''));
+      pending = [];
+      for (let at = 0; at < output.length; ) {
+        const header = output.indexOf(0x0a, at);
+        const [id, , size] = output.subarray(at, header).toString().split(' ');
+        const end = header + 1 + Number(size);
+        const entries = [];
+        for (let entry = header + 1; entry < end; ) {
+          const nul = output.indexOf(0, entry);
+          const [mode, name] = output.subarray(entry, nul).toString().split(/ (.*)/su);
+          const child = output.subarray(nul + 1, nul + 21).toString('hex');
+          entries.push({ mode, name, child });
+          if (mode === '40000' && !queued.has(child)) {
+            queued.add(child);
+            pending.push(child);
+          }
+          entry = nul + 21;
+        }
+        trees.set(id, entries);
+        at = end + 1;
+      }
+    }
+    const files = (id, prefix) =>
+      trees.get(id).flatMap(({ mode, name, child }) =>
+        mode === '40000' ? files(child, `${prefix}${name}/`) : [`${mode === '120000' ? 'link' : 'file'} ${child} ${prefix}${name}`],
+      );
+    return { versions: new Set([...roots].map((id) => versionKey(files(id, '')))) };
+  } catch (error) {
+    return { versions: new Set(), error: error.message };
+  }
 }
 
 // Links are copied as they are, so one that is absolute, dangling or leaves `dir` would point
@@ -526,7 +570,8 @@ class Installer {
       .map((row) => row.split(' '))
       .find(([bundle]) => bundle === name)?.[1];
     // Without a record the install predates the manifest (0.6.0 and older). It is unedited if it
-    // equals the source, or any version the source or the old installer's cache ever held.
+    // equals the source, what the 0.6.0 package shipped, or any version the source or the old
+    // installer's cache ever held.
     // The refusal repeats on every run until `--force`: nothing records a manifest row for a
     // path it refused, and clearing it by re-running would delete an edit.
     // Content this run would write anyway is never an edit, whatever the record says: an
@@ -538,7 +583,12 @@ class Installer {
         : sameContent(source, current) || this.wasPublished(skill, dir, current));
     if (unchanged) return false;
     this.drifted.push(`${label}/${name}/`);
-    printError(`  REFUSED ${label}/${name}/ — installed copy has local changes`);
+    const unread = recorded ? [] : this.historyErrors(skill, dir);
+    printError(
+      unread.length === 0
+        ? `  REFUSED ${label}/${name}/ — installed copy has local changes`
+        : `  REFUSED ${label}/${name}/ — no record of what was installed, and Git history could not be read: ${unread.join('; ')}`,
+    );
     return true;
   }
 
@@ -547,11 +597,20 @@ class Installer {
     if (!current) return false;
     const relative = dir.slice(skill.source.length + 1);
     const version = treeVersion(current);
-    return [skill.source, `${this.options.target}/${CACHE_DIR}`].some((repo) => {
+    return inBaseline(relative, version) || this.histories(skill, dir).some(({ versions }) => versions.has(version));
+  }
+
+  histories(skill, dir) {
+    const relative = dir.slice(skill.source.length + 1);
+    return [skill.source, `${this.options.target}/${CACHE_DIR}`].map((repo) => {
       const key = `${repo}:${relative}`;
       if (!this.#published.has(key)) this.#published.set(key, publishedVersions(repo, relative));
-      return this.#published.get(key).has(version);
+      return this.#published.get(key);
     });
+  }
+
+  historyErrors(skill, dir) {
+    return this.histories(skill, dir).flatMap(({ error }) => (error ? [error] : []));
   }
 
   manifestRows(destDir) {
