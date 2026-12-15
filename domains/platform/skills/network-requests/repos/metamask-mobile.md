@@ -7,15 +7,16 @@ parent: network-requests
 
 ## Where things live
 
-| What                                      | Where                                                                                                                                                |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Shared UI query client                    | `app/core/ReactQueryService/ReactQueryService.ts` (`createUIQueryClient`)                                                                            |
-| Data services the UI may query            | `app/constants/data-services.ts` (`DATA_SERVICES`). Add a new service here.                                                                          |
-| A service set up for user-triggered reads | `app/core/Engine/controllers/social-service-init.ts` (`SOCIAL_SERVICE_POLICY_OPTIONS`)                                                               |
-| Data services                             | `app/components/UI/Bridge/services/LimitOrdersDataService.ts`, `app/components/UI/Collectibles/services/data-services/CollectiblesApiDataService.ts` |
-| Query descriptors                         | `app/components/UI/Bridge/queries/limitOrders.ts`, `app/components/UI/PredictNext/queries/marketDataQueries.ts`                                      |
-| Connection signals                        | `device-capability`, and `app/util/deviceCapability/README.md`                                                                                       |
-| Mocked API responses for end-to-end tests | `tests/api-mocking/` (a mock with `responseCode: 500` shows the failed state)                                                                        |
+| What                                      | Where                                                                                                                                                      |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shared UI query client                    | `app/core/ReactQueryService/ReactQueryService.ts` (`createUIQueryClient`)                                                                                  |
+| Data services the UI may query            | `app/constants/data-services.ts` (`DATA_SERVICES`). Add a new service here.                                                                                |
+| A service set up for user-triggered reads | `app/core/Engine/controllers/social-service-init.ts` (`SOCIAL_SERVICE_POLICY_OPTIONS`)                                                                     |
+| Services with a policy per read           | `app/components/UI/PredictNext/services/PredictPortfolioService.ts`, `app/components/UI/Collectibles/services/data-services/CollectiblesApiDataService.ts` |
+| Data services                             | `app/components/UI/Bridge/services/LimitOrdersDataService.ts`, `app/components/UI/Collectibles/services/data-services/CollectiblesApiDataService.ts`       |
+| Query descriptors                         | `app/components/UI/Bridge/queries/limitOrders.ts`, `app/components/UI/PredictNext/queries/marketDataQueries.ts`                                            |
+| Connection signals                        | `device-capability`, and `app/util/deviceCapability/README.md`                                                                                             |
+| Mocked API responses for end-to-end tests | `tests/api-mocking/` (a mock with `responseCode: 500` shows the failed state)                                                                              |
 
 ## Reading a data service
 
@@ -32,7 +33,7 @@ parent: network-requests
 - The circuit opens after 12 failed attempts in a row (`maxConsecutiveFailures`), and every attempt counts, retries included. It stays open for 30 minutes (`circuitBreakDuration`). While it is open, every call to the service fails at once and sends no request.
 - `onDegraded` fires when a call succeeds after more than 5 s (`degradedThreshold`) or when the retries give up.
 
-One policy serves every query of a service. A screen that makes three queries to one service on a dead connection reaches 12 failed attempts on its first open. The service then fails every call until 30 minutes after that, even once the connection is back. For data a user waits on, pass `policyOptions` when the service is created: `SOCIAL_SERVICE_POLICY_OPTIONS` retries once and never opens the circuit, so "Try again" always sends a new request. A short `circuitBreakDuration` is the other choice. Name the choice in the service's init file.
+One policy serves every query of a service. A screen that makes three queries to one service on a dead connection reaches 12 failed attempts on its first open. The service then fails every call until 30 minutes after that, even once the connection is back. For data a user waits on, pass `policyOptions` when the service is created: `SOCIAL_SERVICE_POLICY_OPTIONS` retries once and never opens the circuit, so "Try again" always sends a new request. A short `circuitBreakDuration` is another choice. A third is a policy per read, as `PredictPortfolioService` and `CollectiblesApiDataService` do: the service policy passes calls through, and each read has its own, so one failing endpoint cannot open the circuit for the others. A per-read policy still keeps the 30-minute break unless it sets one. Name the choice where the service is created.
 
 ## Timeouts
 
@@ -43,18 +44,19 @@ One policy serves every query of a service. A screen that makes three queries to
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const onAbort = () => controller.abort();
-  signal.addEventListener("abort", onAbort);
+  signal.addEventListener('abort', onAbort);
   try {
     return await fetch(url, { signal: controller.signal });
   } finally {
     clearTimeout(timer);
-    signal.removeEventListener("abort", onAbort);
+    signal.removeEventListener('abort', onAbort);
   }
   ```
 
 ## Offline and no internet
 
 - The shared client's `onlineManager` follows NetInfo `isConnected`. Offline, queries pause: `fetchStatus` is `'paused'`, `isPending` stays true and `isLoading` is false. A screen that checks only `isLoading` and `data` renders nothing, and one that checks only `isPending` shows its skeleton forever. Treat `fetchStatus === 'paused'`, or `useNetworkTier()` returning `'NONE'`, as the offline state.
+- A data service's own query client is never mounted, so a fetch it pauses offline may never resume. `CollectiblesApiDataService` sets `networkMode: 'always'` on it, so offline requests fail at once and its read policies retry them.
 - Behind Wi-Fi with no internet, such as a captive portal or a dead VPN, NetInfo still reports connected, so queries run and fail. The time limit and the attempt count decide how long the user waits for the failed state.
 - `focusManager` follows `AppState`, so queries refetch when the app returns to the foreground.
 
