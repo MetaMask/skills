@@ -7,12 +7,12 @@ parent: device-permissions
 
 `#app/platform/permissions` (`app/platform/permissions`) exports:
 
-- `checkMultiple(permissions)` — checks statuses without prompting; returns `Record<Permission, PermissionStatus>`. Android checks cannot report `blocked`: the native library derives it only from a request result (denied without rationale), so checks never see it. An empty array returns `{}` without calling the native library.
-- `request(permission, rationale?)` — requests a single `DevicePermission` and returns `PermissionStatus`. With a `rationale` on a compound permission (Android 12+ `bluetooth`), native requirements are requested in order and stop at the first non-granted status.
-- `requestDevicePermissions(permissions)` — requests a batch and returns `DevicePermissionsResult` (`{ allGranted, statuses }`). `allGranted` is `true` only when every requested key resolves to `RESULTS.GRANTED` (`[]` returns `{ allGranted: true, statuses: {} }`). Does not accept a `rationale`.
+- `checkDevicePermissions(permissions)` — checks without prompting. Android checks cannot report `blocked`.
+- `requestDevicePermission(permission, rationale?)` — requests one `DevicePermission` and returns `PermissionStatus`. With a rationale on a compound permission (Android 12+ `bluetooth`), requests native requirements in order and stops at the first non-granted status.
+- `requestDevicePermissions(permissions)` — requests a batch. Does not accept a rationale.
 - `RESULTS` and types `DevicePermission` (`'camera' | 'microphone' | 'bluetooth'`), `DevicePermissionsResult`, `PermissionStatus`, and `Rationale`.
 
-Call the async functions directly from React handlers/hooks or non-React adapters/services.
+Both batch operations return `DevicePermissionsResult<Permission>`: `{ allGranted, statuses }` keyed by the supplied device permissions. `allGranted` is `true` only when every requested key is granted. For `[]`, both return `{ allGranted: true, statuses: {} }` without calling native code. Call the async functions directly from React handlers or hooks, adapters, and services.
 
 ## Platform mapping and status reduction
 
@@ -22,13 +22,13 @@ Callers do not branch on `Platform.OS` or Android API level to pick native const
 - **Android:** `camera` → `ANDROID.CAMERA`, `microphone` → `ANDROID.RECORD_AUDIO`, `bluetooth` → `BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT` on API 31+ and `ACCESS_FINE_LOCATION` below API 31.
 - **Unsupported platforms:** resolve to `RESULTS.UNAVAILABLE` (`allGranted: false` for batch) without calling the native library.
 
-Legacy example: `ensureLedgerPermissions` (`app/core/HardwareWallet/adapters/shared/ledger-permissions.ts`) branches on `getSystemVersion() >= 12`, which is the same split as `Platform.Version >= 31`. Migrating it drops the version branch. Its `Linking.openSettings()` calls on failure stay caller-owned.
+Legacy example: when migrating `ensureLedgerPermissions` in `app/core/HardwareWallet/adapters/shared/ledger-permissions.ts`, replace the Android version branch with the `bluetooth` key. Keep its Android-only feature guard: the capability also supports iOS, but this caller currently returns early without prompting there. Keep its recovery and rejection handling caller-owned.
 
 A key is `granted` only when every underlying native requirement is `granted`; a missing native result counts as `unavailable`. Mixed non-granted statuses on a compound permission reduce in order: `unavailable`, `blocked`, `denied`, `limited`, `granted`. Native rejections propagate unchanged across all three functions.
 
-## ESLint boundary
+## Native import boundary
 
-`.eslintrc.js` forbids importing `react-native-permissions` (or its subpaths) anywhere under `app/` via `@typescript-eslint/no-restricted-imports`, except `app/platform/permissions/**` and legacy unmigrated callers (`ImmersveKYCModal`, `ledger-permissions.ts`, `LedgerBluetoothDMKAdapter.test.ts`). When migrating one of those callers, remove its entry from `excludedFiles` in `.eslintrc.js`.
+Oxlint's `no-restricted-imports` rule in `.oxlintrc.json` blocks `react-native-permissions` and subpath imports in `app/`. The permission capability and the existing Immersve and Ledger files and tests are exempt. When migrating an exempt caller or test, remove its `excludeFiles` entry once it no longer imports the native library.
 
 ## React: check, then request a batch on user action
 
@@ -36,23 +36,19 @@ Read current access without prompting when needed, and request only when the use
 
 ```ts
 import {
-  checkMultiple,
+  checkDevicePermissions,
   requestDevicePermissions,
-  RESULTS,
-  type PermissionStatus,
+  type DevicePermissionsResult,
 } from '#app/platform/permissions';
 
 async function hasRecordingAccess(): Promise<boolean> {
-  const statuses = await checkMultiple(['camera', 'microphone']);
-  return (
-    statuses.camera === RESULTS.GRANTED &&
-    statuses.microphone === RESULTS.GRANTED
-  );
+  const { allGranted } = await checkDevicePermissions(['camera', 'microphone']);
+  return allGranted;
 }
 
 async function requestRecordingAccess(
   onMissingAccess: (
-    statuses: Record<'camera' | 'microphone', PermissionStatus>,
+    statuses: DevicePermissionsResult<'camera' | 'microphone'>['statuses'],
   ) => void,
   onRequestFailure: () => void,
 ): Promise<boolean> {
@@ -74,11 +70,11 @@ async function requestRecordingAccess(
 
 ## Single permission or adapter migration
 
-For a single permission (with optional Android `rationale`) or when migrating a legacy adapter such as Ledger BLE, drop manual platform/API-level permission constants and call `request`. Keep caller-owned rejection handling and recovery.
+For a single permission (with optional Android `rationale`) or when migrating a legacy adapter such as Ledger BLE, drop manual platform/API-level permission constants and call `requestDevicePermission`. Keep feature guards, rejection handling, and recovery.
 
 ```ts
 import {
-  request,
+  requestDevicePermission,
   RESULTS,
   type PermissionStatus,
   type Rationale,
@@ -87,11 +83,12 @@ import {
 async function requestCameraWithRationale(
   rationale?: Rationale,
 ): Promise<PermissionStatus> {
-  return request('camera', rationale);
+  return requestDevicePermission('camera', rationale);
 }
 
+// Call after the existing Android-only feature guard.
 async function requestLedgerBluetoothAccess(): Promise<boolean> {
-  const status = await request('bluetooth');
+  const status = await requestDevicePermission('bluetooth');
   return status === RESULTS.GRANTED;
 }
 ```

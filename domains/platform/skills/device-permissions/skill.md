@@ -6,7 +6,8 @@ description: >-
   react-native-permissions keys. Use when adding or editing any permission
   request, prompt, status check, or grant handling in React or non-React code,
   when migrating direct react-native-permissions imports, or when choosing
-  between checkMultiple, request, and requestDevicePermissions. Not for wallet
+  between checkDevicePermissions, requestDevicePermission, and
+  requestDevicePermissions. Not for wallet
   or dApp permissions, Vision Camera, or notification-specific flows.
 maturity: stable
 base: true
@@ -22,7 +23,7 @@ Supported keys (`camera`, `microphone`, `bluetooth`) go through the shared capab
 
 ## Workflow
 
-1. **Choose the operation.** Use `checkMultiple` for prompt-free status checks, `request` for a single permission (with an optional Android `rationale`), and `requestDevicePermissions` for a batch request with an aggregated `allGranted` decision. Only `request` takes a `rationale`; batch requests do not. All three are async functions usable from both React handlers/hooks and non-React adapters/services. Follow the repository overlay for imports, contracts, and examples.
-2. **Use logical keys and prompt explicitly.** Pass semantic `DevicePermission` keys (`'camera' | 'microphone' | 'bluetooth'`); the capability resolves platform mappings and Android API-level splits internally. Trigger requests from the user action or flow step that needs access — never call `request` or `requestDevicePermissions` just to check status.
-3. **Preserve outcomes and errors.** Keep each native status distinct (`granted`, `denied`, `blocked`, `unavailable`, `limited`). Android prompt-free checks cannot report `blocked`. For batch requests, proceed only when `allGranted` is `true` and inspect `statuses` to explain missing access. Native rejections propagate unchanged — handle them separately from permission outcomes. The feature owns retry, fallback, and offering a Settings action; a `blocked` result does not automatically open Settings.
-4. **Migrate the flow you touch.** Replace direct `react-native-permissions` calls and manual platform/API-level permission branching in the flow being edited. Preserve product-level guards, prompt timing, status handling, and error behavior unless the task changes them. If the existing call passes a rationale to a batch, keep the rationale path or report the gap before migrating. If migrating a legacy lint-exempt file, remove its exception from the lint config. Leave unrelated call sites alone.
+1. **Choose the operation.** Use `checkDevicePermissions` for prompt-free checks, `requestDevicePermission` for a single key with an optional Android rationale, and `requestDevicePermissions` for a batch request without rationale. Call these async functions from React handlers or hooks, adapters, and services. Follow the repository overlay for imports and examples.
+2. **Use logical keys and prompt explicitly.** Pass `camera`, `microphone`, or `bluetooth`; the capability maps these keys to native permissions. Request access from the user action or flow step that needs it. Use the check API to read status without prompting.
+3. **Preserve outcomes and errors.** Both batch operations return `{ allGranted, statuses }`. Gate operations that require every permission on `allGranted` and use `statuses` to explain missing access. Android checks cannot report `blocked`. Handle native rejections separately from permission outcomes. The feature owns retry, fallback, and offering a Settings action; a `blocked` result does not automatically open Settings.
+4. **Migrate the flow you touch.** Replace direct `react-native-permissions` calls and manual native permission mapping. Preserve product-level guards, prompt timing, status handling, and error behavior unless the task changes them. Use the single-request API for an existing rationale. Remove a legacy lint exception once that file no longer imports the native library. Leave unrelated call sites alone.
