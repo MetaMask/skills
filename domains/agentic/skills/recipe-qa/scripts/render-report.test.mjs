@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -78,6 +78,38 @@ test('report refuses orphan criteria and invented verdicts', async () => {
   await assert.rejects(renderReport({ ...report, sources: [] }, os.tmpdir()), /Missing readable source/);
   await assert.rejects(renderReport({ ...report, criteria: [{ ...report.criteria[0], verdict: 'probably' }] }, os.tmpdir()), /Unknown verdict/);
   await assert.rejects(renderReport({ ...report, sources: [{ ...report.sources[0], url: 'javascript:alert(1)' }] }, os.tmpdir()), /Unsupported report link/);
+});
+
+test('a warm report shows the prior head delta and prior case outcomes, escaped and bounded', async () => {
+  const priorHead = 'c0ffee1' + 'a'.repeat(33);
+  const head = 'deadbee' + 'b'.repeat(33);
+  const deltaFiles = Array.from({ length: 60 }, (_, index) => ({ status: 'M', path: `src/<file-${index}>.ts` }));
+  const priorQa = { headSha: priorHead, deltaRelation: 'fast-forward', deltaFiles, priorCaseOutcomes: { 'QA-<1>': 'fail', SMOKE: 'pass', 'QA-2': 'not_executed' } };
+  const testedBuild = { name: 'mobile', version: '8.17.0', branch: 'release/8.17.0', commit: head };
+  const html = await renderReport({ ...report, testedBuild, priorQa }, os.tmpdir());
+  assert.match(html, /Warm QA Delta \(<code>c0ffee1<\/code> -&gt; <code>deadbee<\/code>\)/);
+  assert.match(html, /fast-forward/);
+  assert.match(html, /60 changed files since the prior QA head/);
+  assert.match(html, /src\/&lt;file-0&gt;\.ts/);
+  assert.match(html, /src\/&lt;file-49&gt;\.ts/);
+  assert.doesNotMatch(html, /src\/&lt;file-50&gt;\.ts/);
+  assert.match(html, /10 more changed files are listed in qa-scope\.json/);
+  assert.match(html, /QA-&lt;1&gt;<\/code> · <span class="badge fail">FAIL<\/span>/);
+  assert.match(html, /SMOKE<\/code> · <span class="badge pass">PASS<\/span>/);
+  assert.match(html, /QA-2<\/code> · <span class="badge unknown">NOT EXECUTED<\/span>/);
+  assert.match(html, /Prior results guide triage only; every verdict in this report was proved at this head\./);
+  assert.doesNotMatch(html, /<script\b/i);
+  // Without a tested build the target head comes from the warm metadata itself.
+  assert.match(await renderReport({ ...report, priorQa: { ...priorQa, targetHeadSha: head } }, os.tmpdir()), /<code>c0ffee1<\/code> -&gt; <code>deadbee<\/code>/);
+  assert.doesNotMatch(await renderReport(report, os.tmpdir()), /Warm QA Delta/);
+  for (const [bad, error] of [
+    [{ ...priorQa, headSha: 'c0ffee1' }, /Prior QA head/],
+    [{ ...priorQa, deltaRelation: 'sideways' }, /deltaRelation/],
+    [{ ...priorQa, deltaFiles: 'src/app.ts' }, /deltaFiles/],
+    [{ ...priorQa, deltaFiles: [{ status: 'M' }] }, /deltaFiles/],
+    [{ ...priorQa, priorCaseOutcomes: { SMOKE: 'green' } }, /prior case outcome/],
+  ]) await assert.rejects(renderReport({ ...report, testedBuild, priorQa: bad }, os.tmpdir()), error);
+  await assert.rejects(renderReport({ ...report, priorQa }, os.tmpdir()), /target head/);
 });
 
 test('evidence links may be paths relative to the artifact directory, never outside it', async () => {
@@ -186,4 +218,54 @@ test('every render rewrites pr-verdicts.json from the rendered data; a refused r
   await writeFile(input, JSON.stringify({ ...report, criteria: [{ ...report.criteria[0], verdict: 'probably' }] }));
   assert.throws(render, /Unknown verdict/);
   assert.deepEqual(await Promise.all([verdictsPath, path.join(root, 'report.html')].map(file => readFile(file, 'utf8'))), before);
+});
+
+test('video timeline validation resolves standalone protocol from installed harness when task-retained pin targets CLI', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'report-retained-timeline-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const task = path.join(root, 'task');
+  const artifacts = path.join(task, 'artifacts');
+  const cliPin = path.join(root, 'cli-pin');
+  const installed = path.join(root, 'installed-harness');
+  await Promise.all([
+    mkdir(path.join(artifacts, 'run'), { recursive: true }),
+    mkdir(cliPin, { recursive: true }),
+    mkdir(path.join(installed, 'dist/engine/core'), { recursive: true }),
+  ]);
+  await writeFile(path.join(installed, 'package.json'), JSON.stringify({ name: '@deeeed/metamask-harness', version: '0.101.0', type: 'module' }));
+  await writeFile(path.join(installed, 'dist/engine/core/index.js'), `import { createHash } from 'node:crypto';
+    export const validateRecipeRecordingTimelineDocument = () => ({ status: 'valid' });
+    export const digestRecipeDocument = value => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');`);
+  await writeFile(path.join(artifacts, 'harness-provenance.json'), JSON.stringify({
+    package: { name: '@example/task-cli', version: '0.3.0' },
+    source: { kind: 'task-retained', packageRoot: cliPin },
+    retainedInputs: [],
+  }));
+  const videoBytes = 'retained video fixture';
+  const videoDigest = `sha256:${createHash('sha256').update(videoBytes).digest('hex')}`;
+  await writeFile(path.join(artifacts, 'run/video.mp4'), videoBytes);
+  const trace = [{ nodeId: 'assert-1', action: 'assert_json', ok: true, endedAt: '2026-10-10T00:00:02.000Z' }];
+  await writeFile(path.join(artifacts, 'run/trace.json'), JSON.stringify(trace));
+  const traceDigest = `sha256:${createHash('sha256').update(JSON.stringify(trace)).digest('hex')}`;
+  const zero = Date.parse('2026-10-10T00:00:00.000Z');
+  await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify({
+    videoPath: 'video.mp4', videoDigest, traceDigest, durationMs: 5000,
+    clock: { earliestZeroUnixMs: zero, latestZeroUnixMs: zero },
+    markers: [{ traceIndex: 0, nodeId: 'assert-1', action: 'assert_json', ok: true, endRangeMs: [2000, 2000] }],
+  }));
+  const previousRoot = process.env.MM_HARNESS_PACKAGE_ROOT;
+  process.env.MM_HARNESS_PACKAGE_ROOT = installed;
+  t.after(() => {
+    if (previousRoot === undefined) delete process.env.MM_HARNESS_PACKAGE_ROOT;
+    else process.env.MM_HARNESS_PACKAGE_ROOT = previousRoot;
+  });
+  const html = await renderReport({
+    ...report,
+    videos: [{
+      path: 'run/video.mp4', caption: 'Proof video', criterionIds: ['AC1'],
+      timelinePath: 'run/timeline.json',
+      markers: [{ traceIndex: 0, label: 'Assert passed', criterionIds: ['AC1'] }],
+    }],
+  }, artifacts);
+  assert.match(html, /Watch Assert passed at 2\.00s/);
 });

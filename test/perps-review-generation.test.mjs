@@ -43,6 +43,12 @@ test('generated shared and client checks compose through the standard installer 
       const body = readFileSync(path.join(installed, 'SKILL.md'), 'utf8');
       assert.ok(body.includes(rules.shared)); assert.ok(body.includes(rules[client]));
       assert.ok(body.includes("`src/**/fees.ts`"), "scan summaries preserve recursive glob paths");
+      assert.ok(body.includes('artifacts/ticket-context.md'), `${repo}: consumes frozen ticket context before live Jira lookup`);
+      assert.ok(body.includes('Concrete Production Trigger Gate'), `${repo}: includes concrete production trigger gate`);
+      assert.ok(body.includes('Severity calibration'), `${repo}: includes severity calibration`);
+      assert.ok(body.includes('Follow-up / re-review convergence'), `${repo}: includes follow-up convergence guidance`);
+      assert.ok(body.includes('Round 2+ Scope Lock'), `${repo}: includes round 2+ scope lock`);
+      assert.ok(body.includes('Round 3+ Convergence Gate'), `${repo}: includes round 3+ convergence gate`);
       for (const other of Object.keys(rules).filter(x => x !== client && x !== 'shared')) assert.ok(!body.includes(rules[other]));
       assert.equal((body.match(/## Verdict and handoff/g) || []).length, 1);
       for (const [, file, anchor] of body.matchAll(/See (references\/[^#\s]+)#([^\s]+)/g)) {
@@ -52,6 +58,12 @@ test('generated shared and client checks compose through the standard installer 
       generate('--analyzer-out', analyzer, '--client', client);
       const inline = readFileSync(analyzer, 'utf8');
       assert.ok(inline.includes(`Inspect the ${client} failure`));
+      assert.ok(inline.includes('artifacts/ticket-context.md'));
+      assert.ok(inline.includes('Concrete Production Trigger Gate'));
+      assert.ok(inline.includes('Severity calibration'));
+      assert.ok(inline.includes('Follow-up / re-review convergence'));
+      assert.ok(inline.includes('Round 2+ Scope Lock'));
+      assert.ok(inline.includes('Round 3+ Convergence Gate'));
       assert.ok(!inline.includes('See references/'));
     }
     writeFileSync(path.join(skill, 'references/mobile.md'), 'stale');

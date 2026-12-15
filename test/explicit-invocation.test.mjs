@@ -15,9 +15,6 @@ test('explicit-only policy survives install, overlay and reinstall on every targ
     const target = path.join(root, 'target');
     const userRoot = path.join(root, 'user');
     for (const dir of [target, `${userRoot}/.claude`, `${userRoot}/.codex`]) mkdirSync(dir, { recursive: true });
-    // Isolate home destinations without changing HOME or writing operator skills.
-    const isolatedInstaller = path.join(root, 'install');
-    writeFileSync(isolatedInstaller, readFileSync(installer, 'utf8').replaceAll('$HOME/.claude', `${userRoot}/.claude`).replaceAll('$HOME/.codex', `${userRoot}/.codex`));
     function skill(name, explicit, scope = '') {
       const dir = path.join(source, 'domains/test/skills', name);
       mkdirSync(dir, { recursive: true });
@@ -31,7 +28,11 @@ test('explicit-only policy survives install, overlay and reinstall on every targ
     mkdirSync(path.join(workflow, 'repos'));
     writeFileSync(path.join(workflow, 'repos/core.md'), '# Core context\nUse the configured target.\n');
     function install(...extra) {
-      const result = spawnSync('/bin/bash', [isolatedInstaller, '--source', source, '--target', target, '--repo', 'core', '--include-user', ...extra], { encoding: 'utf8' });
+      const result = spawnSync('/bin/bash', [installer, '--source', source, '--target', target, '--repo', 'core', '--include-user', ...extra], {
+        encoding: 'utf8',
+        // Keeps user-scope installs out of the real home directory.
+        env: { ...process.env, HOME: userRoot },
+      });
       assert.equal(result.status, 0, result.stdout + result.stderr);
     }
     const agentFile = `${target}/.agents/skills/mms-workflow/agents/openai.yaml`;
