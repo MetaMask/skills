@@ -9,10 +9,10 @@ Use `app/platform/links` in the target checkout as the contract reference: `inde
 
 - Import from `#app/platform/links`. The public exports are `openLink(url, options, onSheetDismissed?)`, `useOpenLink()` and the `OpenLinkMode`, `OpenLinkOptions`, `OpenLinkResult` and `OpenLinkSurface` types.
 - `mode` is `'system'` (`Linking.openURL` without a preflight; `https:`, `mailto:`, `tel:`, `itms-apps:`, `market:`) or `'sheet'` (Safari View Controller on iOS, Custom Tabs on Android; `https:` only). Use complete URLs; the API validates without rewriting them.
-- Sheet fallback is `'webview'` (default; accepts `title` and requires ready navigation), `'system'` or `'none'`. The API validates only the initial URL; SimpleWebview does not apply the dapp browser's phishing checks. Use WebView only for feature-approved destinations. For untrusted destinations, choose `'system'` or `'none'`.
-- The imperative third argument `onSheetDismissed` is optional and runs once on native cancel or dismiss, before the promise resolves. It has no React mount guard. `useOpenLink()` returns `{ openLink, isOpening }`; its two-argument `openLink` takes `closeSheet` in the options and calls it only if the hook is still mounted. Neither runs for system dispatch or fallback.
+- Sheet fallback is `'webview'` (default; accepts `title` and requires ready navigation), `'system'` or `'none'`. Only the initial URL is validated.
+- The imperative third argument `onSheetDismissed` is optional, runs before the promise resolves, and has no React mount guard. `useOpenLink()` returns `{ openLink, isOpening }`; its two-argument `openLink` takes `closeSheet` in the options and calls it only while mounted.
 - Both entry points resolve to `opened` (with the actual `mode`: `'system'`, `'sheet'` or `'webview'`), `rejected` (with `reason`: `'invalid-url'`, `'blocked-scheme'`, `'metamask-link'` or `'in-flight'`) or `failed` (with a sanitized `error`). Sheet opens share an in-flight guard across both entry points.
-- `onOpen({ mode, urlDomain })` runs at most once, before the first dispatch. `mode` describes that attempt; a fallback after a failed native dispatch does not emit a second callback. `urlDomain` is the normalized hostname (empty for hostless URLs). Track attempts or outcomes in the feature; pass a static `logContext`.
+- `onOpen({ mode, urlDomain })` runs at most once, before the first dispatch; a fallback after a failed native dispatch does not emit a second callback. `urlDomain` is the normalized hostname (empty for hostless URLs).
 - Ownership is `@MetaMask/mobile-platform`. There is no lint rule, so existing direct `Linking.openURL` and `InAppBrowser` callers stay as they are until their feature team migrates them.
 
 ## React: open from a bottom sheet
