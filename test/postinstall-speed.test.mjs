@@ -438,6 +438,9 @@ test('--help says which installed files are protected from being overwritten', (
     const text = help.stdout.replace(/\s+/gu, ' ');
     assert.match(text, /--force overwrites? edited files in an installed skill's knowledge\/ and bundled directories/iu);
     assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
+    if (args[0] === '--help') {
+      assert.match(text, /sync and install exit non-zero, and postinstall warns and exits 0/u);
+    }
   }
 });
 
@@ -450,7 +453,7 @@ function baselineDigest(relative, files) {
 const blobId = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
 
 test('an unedited 0.6.0 install from the package alone upgrades, and an edited one is refused', (t) => {
-  // A Windows checkout with core.autocrlf=true ends each baseline line with \r.
+  // A Windows checkout with core.autocrlf=true ends each line of the baseline and of skill.md with \r.
   for (const eol of ['\n', '\r\n']) {
     upgradeFromPackage(t, eol);
   }
@@ -478,6 +481,8 @@ function upgradeFromPackage(t, eol) {
   writeFileSync(path.join(f.target, '.agents/skills/mms-fresh/knowledge/topic.md'), 'topic one, edited\n');
   publishKnowledge(f, 'two');
   cpSync(path.join(f.upstream, 'domains'), path.join(packaged, 'domains'), { recursive: true });
+  const skill = path.join(packaged, 'domains/testing/skills/fresh/skill.md');
+  writeFileSync(skill, readFileSync(skill, 'utf8').replaceAll('\n', eol));
 
   const result = spawnSync('/bin/bash', [path.join(packaged, 'tools', 'install'), '--target', f.target, '--repo', 'core'], {
     encoding: 'utf8',

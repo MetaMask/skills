@@ -39,8 +39,9 @@ Common selection options:
 
   --force overwrites edited files in an installed skill's knowledge/ and bundled
   directories (references/, scripts/, assets/, adapters/, workflows/). Without it,
-  an edited directory is refused and the command exits non-zero. Generated files
-  such as SKILL.md and RULE.mdc are not protected: every install rewrites them.
+  an edited directory is refused: sync and install exit non-zero, and postinstall
+  warns and exits 0 so \`yarn install\` still succeeds. Generated files such as
+  SKILL.md and RULE.mdc are not protected: every install rewrites them.
   Run \`metamask-skills sync --help\` or \`metamask-skills install --help\` for every option.
 
 Repo inference:
