@@ -52,10 +52,9 @@ Do not apply React web guidance (HTML tags, `aria-*` props) to Mobile.
   `className="rounded-xl"`). Do not introduce new `Box` utility-prop usage: we
   are moving away from utility props to plain Tailwind classes to lower
   component maintenance overhead. When touching code that already uses utility
-  props, prefer converting them to `className` in the same edit. `twClassName`
-  was removed in `@metamask/design-system-react-native` 0.62.0 — never use
-  `twClassName`; use `className` instead. Check the installed types before
-  passing `className`: some components, such as `Switch`, do not accept it.
+  props, prefer converting them to `className` in the same edit. Check the
+  installed types before passing `className`: some MMDS components, such as
+  `Switch`, do not accept it.
 - Outside Tailwind, read a semantic token in JS from the installed `@metamask/design-tokens` package, through the app theme. How Mobile reads one is in the README at `https://github.com/MetaMask/metamask-design-system/blob/@metamask/design-tokens@<installed version>/packages/design-tokens/README.md` (version from `node_modules/@metamask/design-tokens/package.json`).
 - No `StyleSheet.create()` and no new `.styles.ts` files. Inline style objects
   only for truly dynamic values.
