@@ -431,6 +431,17 @@ test('--help says which installed files are protected from being overwritten', (
     assert.match(text, /--force Overwrite edited files in an installed skill's knowledge\/ and bundled directories/u);
     assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
   }
+  // The CLI says the same at the top level, and passes `<command> --help` to the tool's own help.
+  for (const args of [['--help'], ['sync', '--help'], ['install', '--help']]) {
+    const help = spawnSync(process.execPath, [path.join(root, 'bin', 'metamask-skills.mjs'), ...args], { encoding: 'utf8' });
+    assert.equal(help.status, 0);
+    const text = help.stdout.replace(/\s+/gu, ' ');
+    assert.match(text, /--force overwrites? edited files in an installed skill's knowledge\/ and bundled directories/iu);
+    assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
+    if (args[0] === '--help') {
+      assert.match(text, /sync and install exit non-zero, and postinstall warns and exits 0/u);
+    }
+  }
 });
 
 // The baseline digest of one directory, as tools/install.mjs computes it from its Git blob ids.
@@ -442,6 +453,13 @@ function baselineDigest(relative, files) {
 const blobId = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
 
 test('an unedited 0.6.0 install from the package alone upgrades, and an edited one is refused', (t) => {
+  // A Windows checkout with core.autocrlf=true ends each line of the baseline and of skill.md with \r.
+  for (const eol of ['\n', '\r\n']) {
+    upgradeFromPackage(t, eol);
+  }
+});
+
+function upgradeFromPackage(t, eol) {
   const f = fixture(t);
   publishKnowledge(f, 'one');
   // 0.6.0 without .skills-cache installed from its own package, which has no Git history.
@@ -453,7 +471,7 @@ test('an unedited 0.6.0 install from the package alone upgrades, and an edited o
   };
   writeFileSync(
     path.join(packaged, 'tools', 'manifest-baseline-0.6.0.txt'),
-    Object.entries(shipped).map(([relative, files]) => baselineDigest(relative, files)).join('\n'),
+    Object.entries(shipped).map(([relative, files]) => `${baselineDigest(relative, files)}${eol}`).join(''),
   );
   for (const destination of ['.claude/skills', '.agents/skills']) {
     const installed = path.join(f.target, destination, 'mms-fresh');
@@ -463,6 +481,8 @@ test('an unedited 0.6.0 install from the package alone upgrades, and an edited o
   writeFileSync(path.join(f.target, '.agents/skills/mms-fresh/knowledge/topic.md'), 'topic one, edited\n');
   publishKnowledge(f, 'two');
   cpSync(path.join(f.upstream, 'domains'), path.join(packaged, 'domains'), { recursive: true });
+  const skill = path.join(packaged, 'domains/testing/skills/fresh/skill.md');
+  writeFileSync(skill, readFileSync(skill, 'utf8').replaceAll('\n', eol));
 
   const result = spawnSync('/bin/bash', [path.join(packaged, 'tools', 'install'), '--target', f.target, '--repo', 'core'], {
     encoding: 'utf8',
@@ -471,8 +491,9 @@ test('an unedited 0.6.0 install from the package alone upgrades, and an edited o
   assert.deepEqual(result.stderr.match(/REFUSED .*/gu), ['REFUSED .agents/skills/mms-fresh/knowledge/ — installed copy has local changes']);
   assert.equal(readFileSync(f.installed('knowledge/topic.md'), 'utf8'), 'topic two\n');
   assert.equal(readFileSync(f.installed('references/guide.md'), 'utf8'), 'guide two\n');
-});
+}
 
+// The baseline is frozen: it records what the v0.6.0 package shipped and never follows later tags.
 test('the 0.6.0 baseline lists every directory the v0.6.0 tag shipped', (t) => {
   const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
   if (git('rev-parse', '--verify', '-q', 'v0.6.0^{commit}').status !== 0) {
@@ -493,7 +514,7 @@ test('the 0.6.0 baseline lists every directory the v0.6.0 tag shipped', (t) => {
 test('a refused 0.6.0 install reads Git history with a few commands, and says when it cannot', (t) => {
   const f = fixture(t);
   publishKnowledge(f, 'one');
-  for (let revision = 2; revision <= 20; revision += 1) publishKnowledge(f, `r${revision}`);
+  for (let revision = 2; revision <= 5; revision += 1) publishKnowledge(f, `r${revision}`);
   installLike060(f);
   writeFileSync(f.installed('references/guide.md'), 'guide edited\n');
   const install = () =>

@@ -7,9 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `recipe-qa`: start a QA run at a new head from an earlier run's drafts. `scripts/stage-prior-qa.mjs` copies the prior scope, recipe, task actions, coverage and learnings into `inputs/prior-qa/` with a manifest, and never copies captures, logs or credentials. `resolve-scope.mjs` accepts `priorQa` (from `--prior-qa` or a dispatched `inputs/qa.json`) and records how the head moved since then in `qa-scope.json`. `qa-proof.json` and the HTML report summarize that delta. Every selected case still runs again at the new head. ([#387](https://github.com/MetaMask/skills/pull/387))
+
 ### Changed
 
 - `recipe-setup`: recommend harness 0.101.25, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385))
+
+### Fixed
+
+- Recognize unedited 0.6.0 installs when the skills source is a Windows checkout with `core.autocrlf=true`, explain `--force` in `metamask-skills --help`, and stop cutting `metamask-skills list --json` off at 64 KiB when it is piped on macOS. ([#387](https://github.com/MetaMask/skills/pull/387))
 
 ## [0.7.0]
 

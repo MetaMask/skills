@@ -163,6 +163,15 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   }
   await finalizeRecipeSuite({ scope, resolutions, outputDir: suiteDir });
   const result = { version: 1, source: { baseSha: source.baseSha, headSha: source.headSha }, suitePath, scope: { path: 'qa-scope.json', digest: digestRecipeDocument(source), suiteDigest: digestRecipeDocument(scope.scope) }, packages: index.packages, smoke: index.smoke };
+  // A warm run names the prior head its drafts came from; every package above was still proved at this head.
+  if (record(source.priorQa)) {
+    result.priorQa = {
+      headSha: source.priorQa.headSha,
+      ...(source.priorQa.proofDigest ? { proofDigest: source.priorQa.proofDigest } : {}),
+      deltaRelation: source.priorQa.deltaRelation,
+      deltaFileCount: Array.isArray(source.priorQa.deltaFiles) ? source.priorQa.deltaFiles.length : 0,
+    };
+  }
   if (reselection) return result;
   await writeFile(resultPath, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
   // A farm-dispatched task also needs the gateway's result binding: the same
