@@ -15,7 +15,7 @@ maturity: experimental
 
 ## When To Use
 
-Use this skill for outbound links opened from Mobile, even when the task does not name the API. Follow the Mobile overlay and read the API README in the target checkout before using it. If the API is absent, keep the feature's existing opener until the platform dependency is available.
+Use this skill for outbound links opened from Mobile, even when the task does not name the API. Follow the Mobile overlay and check the API exports and types in the target checkout before using it. If the API is absent, keep the feature's existing opener until the platform dependency is available.
 
 Preserve existing entry points when the flow relies on auth-session redirects or callbacks (OAuth), wallet routing (inbound deeplinks, WalletConnect, payments), or specialized browser behavior (dapp browser, provider sessions with their own redirect handling). A direct `Linking` or `InAppBrowser` call is a cue to check the flow, not a reason to migrate it. Do not recommend a blanket deeplink handler for a rejected link.
 
