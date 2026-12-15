@@ -8,7 +8,8 @@ description: >-
   sheet mode, fallbacks, dismissal and caller-owned analytics. Keep OAuth and
   auth sessions, inbound deeplinks, WalletConnect, payment flows and specialized
   browser routes on their existing entry points.
-maturity: experimental
+maturity: stable
+base: true
 ---
 
 # Open link
