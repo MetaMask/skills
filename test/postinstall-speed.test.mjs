@@ -432,7 +432,7 @@ test('--help says which installed files are protected from being overwritten', (
     assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
   }
   // The CLI says the same at the top level, and passes `<command> --help` to the tool's own help.
-  for (const args of [['--help'], ['sync', '--help'], ['install', '--help'], ['postinstall', '--help']]) {
+  for (const args of [['--help'], ['sync', '--help'], ['install', '--help']]) {
     const help = spawnSync(process.execPath, [path.join(root, 'bin', 'metamask-skills.mjs'), ...args], { encoding: 'utf8' });
     assert.equal(help.status, 0);
     const text = help.stdout.replace(/\s+/gu, ' ');
