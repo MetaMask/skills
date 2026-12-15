@@ -5,79 +5,18 @@ parent: open-link
 
 # Open link — MetaMask Mobile
 
-Use `app/platform/links` in the target checkout as the contract reference: `index.ts` for the public exports, `types.ts` for options and results, and `openLink.test.ts` for the behavioral contract. For details, read `openLink.ts` and `useOpenLink.ts` in the same directory.
+The target checkout is the source of truth. Before using the API, read `app/platform/links` in the checkout:
 
-- Import from `#app/platform/links`. The public exports are `openLink(url, options, onSheetDismissed?)`, `useOpenLink()` and the `OpenLinkMode`, `OpenLinkOptions`, `OpenLinkResult` and `OpenLinkSurface` types.
-- `mode` is `'system'` (`Linking.openURL` without a preflight; `https:`, `mailto:`, `tel:`, `itms-apps:`, `market:`) or `'sheet'` (Safari View Controller on iOS, Custom Tabs on Android; `https:` only). Use complete URLs; the API validates without rewriting them.
-- Sheet fallback is `'webview'` (default; accepts `title` and requires ready navigation), `'system'` or `'none'`. Only the initial URL is validated.
-- The imperative third argument `onSheetDismissed` is optional, runs before the promise resolves, and has no React mount guard. `useOpenLink()` returns `{ openLink, isOpening }`; its two-argument `openLink` takes `closeSheet` in the options and calls it only while mounted.
-- Both entry points resolve to `opened` (with the actual `mode`: `'system'`, `'sheet'` or `'webview'`), `rejected` (with `reason`: `'invalid-url'`, `'blocked-scheme'`, `'metamask-link'` or `'in-flight'`) or `failed` (with a sanitized `error`). Sheet opens share an in-flight guard across both entry points.
-- `onOpen({ mode, urlDomain })` runs at most once, before the first dispatch; a fallback after a failed native dispatch does not emit a second callback. `urlDomain` is the normalized hostname (empty for hostless URLs).
-- Ownership is `@MetaMask/mobile-platform`. There is no lint rule, so existing direct `Linking.openURL` and `InAppBrowser` callers stay as they are until their feature team migrates them.
+- `index.ts` for public exports (import from `#app/platform/links`, never internal files).
+- `types.ts` for modes, fallbacks, options, and result shapes.
+- `openLink.test.ts` for the behavioral contract (`openLink.ts` and `useOpenLink.ts` for implementation details).
 
-## React: open from a bottom sheet
+Where this skill and the checkout disagree, the checkout wins.
 
-Keep the caller sheet mounted and use `isOpening` to disable the trigger. `closeSheet` runs after native dismissal; an OS fallback leaves the caller sheet mounted.
+## Ownership and migration
 
-```tsx
-import { useOpenLink } from '#app/platform/links';
-
-function useOpenHelpCenter(
-  closeSheet: () => void,
-  showLinkFailure: () => void,
-) {
-  const { openLink, isOpening } = useOpenLink();
-
-  async function onOpenHelpCenter() {
-    const result = await openLink('https://support.example.com/help', {
-      mode: 'sheet',
-      fallback: 'system',
-      logContext: 'help-center',
-      closeSheet,
-    });
-
-    if (result.status === 'rejected' && result.reason === 'in-flight') {
-      return;
-    }
-    if (result.status !== 'opened') {
-      showLinkFailure();
-    }
-  }
-
-  return { onOpenHelpCenter, isOpening };
-}
-```
-
-## Adapter or service: system link
-
-```ts
-import { openLink } from '#app/platform/links';
-
-async function contactSupport() {
-  const result = await openLink('mailto:support@example.com', {
-    mode: 'system',
-    logContext: 'contact-support',
-  });
-  return result.status === 'opened';
-}
-```
-
-## Non-React presenter: observe native dismissal
-
-Pass the optional callback as the third argument. The presenter owns its lifetime; use the hook when dismissal needs to update a mounted React caller.
-
-```ts
-import { openLink } from '#app/platform/links';
-
-function openProviderHelp(onSheetDismissed: () => void) {
-  return openLink(
-    'https://provider.example.com/help',
-    { mode: 'sheet', fallback: 'none', logContext: 'provider-help' },
-    onSheetDismissed,
-  );
-}
-```
+Owned by `@MetaMask/mobile-platform`. There is no lint rule, so existing direct `Linking.openURL` and `InAppBrowser` callers stay as they are until their feature team migrates them.
 
 ## Tests
 
-Mock `react-native-inappbrowser-reborn` and `Linking.openURL`, or mock `#app/platform/links` in a feature test. Assert the mode and URL passed, and the feature's handling of `opened`, `rejected` and `failed`. Do not assert the platform's internal validation in a feature test.
+In feature tests, mock `#app/platform/links` (or `react-native-inappbrowser-reborn` and `Linking.openURL`). Assert the mode and URL passed and the feature's handling of the result; do not re-test the platform's internal validation.
