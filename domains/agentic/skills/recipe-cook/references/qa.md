@@ -53,6 +53,14 @@ Update each row through `<task>/mark sub qa-cases <n>` only after its attempts, 
 
 The runtime owns `subtasks/` and its signals. Reuse the registered child on resume; do not rewrite it, manufacture progress files, or add deferred criteria to inflate the completed count. Planned order keeps the displayed current case meaningful. Direct and hosted tasks use the same mark commands.
 
+## Warm re-run (`replay-all`)
+
+When `artifacts/qa-scope.json` carries `priorQa`, `inputs/prior-qa/` holds the drafts of an earlier QA run at `priorQa.headSha`. Run every phase below with these changes:
+
+1. Triage the delta first. Read `priorQa.deltaFiles` and `inputs/prior-qa/manifest.json` `priorCaseOutcomes`; order the runtime smoke, then prior `fail` or `not_executed` cases and prior `FAIL`/`UNTESTABLE` criteria, then criteria the delta touches.
+2. Start from the copied `recipe.json`, `task-actions/`, `recipe-coverage.md` and `learnings.md`. Patch only nodes, actions and selectors whose behavior changed between the two heads, and rediscover each one as Phase 3 requires.
+3. Execute every selected case at the frozen head. Rerun unaffected prior passes from the reused recipe through `"$HARNESS" run`. Prior outcomes rank the work and never stand in for a verdict: never copy, relabel or cite a prior capture, package or result as proof for this head.
+
 ## Phase 1 — Verify the harness and plan the proof
 
 Read `artifacts/qa-scope.json` and the `## Acceptance Criteria` list in `TASK.md`; both are frozen before this checklist begins and both are authoritative. Never re-derive, reword, split, merge or weaken a criterion here, and keep its recorded label in the plan and the report. A missing input is `BLOCKED: missing frozen QA input`.

@@ -37,6 +37,13 @@ Discover skills:
 Common selection options:
   --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --force --dry-run
 
+  --force overwrites edited files in an installed skill's knowledge/ and bundled
+  directories (references/, scripts/, assets/, adapters/, workflows/). Without it,
+  an edited directory is refused: sync and install exit non-zero, and postinstall
+  warns and exits 0 so \`yarn install\` still succeeds. Generated files such as
+  SKILL.md and RULE.mdc are not protected: every install rewrites them.
+  Run \`metamask-skills sync --help\` or \`metamask-skills install --help\` for every option.
+
 Repo inference:
   1. --repo <name>
   2. METAMASK_SKILLS_TARGET_REPO from env or .skills.local
@@ -460,13 +467,48 @@ function ensurePublicSkillsCache(target) {
   }
 }
 
+function gitExecutablesOnWindows() {
+  const result = run('where', ['git'], { timeout: 10_000 });
+  return result.status === 0 ? String(result.stdout ?? '').split(/\r?\n/u).filter(Boolean) : [];
+}
+
+// `$BASH` is a shell variable that interactive shells do not export, and the Unix paths do not
+// exist on Windows, so there the only Bash worth probing ships with Git for Windows.
+function bashCandidates({
+  platform = process.platform,
+  env = process.env,
+  gitExecutables = gitExecutablesOnWindows,
+} = {}) {
+  if (platform !== 'win32') {
+    return [env.BASH, '/opt/homebrew/bin/bash', '/usr/local/bin/bash', '/bin/bash'].filter(Boolean);
+  }
+
+  const win = path.win32;
+  const installRoots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && win.join(env.LOCALAPPDATA, 'Programs')]
+    .filter(Boolean)
+    .map((base) => win.join(base, 'Git'));
+  // git.exe sits in cmd\ or mingw64\bin\ under the install root, which also holds usr\bin\bash.exe.
+  // Taking it from PATH covers installs elsewhere, such as the Git bundled with SmartGit.
+  for (const gitExe of gitExecutables()) {
+    const parent = win.dirname(win.dirname(gitExe));
+    installRoots.push(parent, win.dirname(parent));
+  }
+
+  const bashes = installRoots.flatMap((root) => [win.join(root, 'usr', 'bin', 'bash.exe'), win.join(root, 'bin', 'bash.exe')]);
+  return [env.BASH, ...bashes].filter(Boolean);
+}
+
+// A non-login Git for Windows Bash gets usr\bin but not the directories holding git.exe, so
+// `git` is "command not found" when the caller's PATH lacks Git, as in a plain CMD window.
+function gitDirsForBash(bash) {
+  const win = path.win32;
+  const parent = win.dirname(win.dirname(bash));
+  const root = win.basename(parent).toLowerCase() === 'usr' ? win.dirname(parent) : parent;
+  return [win.join(root, 'cmd'), win.join(root, 'mingw64', 'bin')];
+}
+
 function pickBash() {
-  const candidates = [
-    process.env.BASH,
-    '/opt/homebrew/bin/bash',
-    '/usr/local/bin/bash',
-    '/bin/bash',
-  ].filter(Boolean);
+  const candidates = bashCandidates();
 
   for (const candidate of new Set(candidates)) {
     // Local, and probed up to four times per delegate call — the network cap
@@ -544,6 +586,10 @@ function delegate(script, target, repo, args, options = {}) {
   const { env } = buildDelegatedEnv(target);
   env.PATH = `${path.dirname(bash)}${path.delimiter}${env.PATH ?? ''}`;
   env.METAMASK_SKILLS_NODE = process.execPath;
+  if (process.platform === 'win32') {
+    // Appended, so a Git the caller already has on PATH still wins.
+    env.PATH += `${path.delimiter}${gitDirsForBash(bash).join(path.delimiter)}`;
+  }
 
   const delegatedArgs = [path.join(PACKAGE_ROOT, 'tools', script)];
   if (!hasArg(args, '--repo')) {
@@ -962,6 +1008,7 @@ function postinstall(args) {
 }
 
 export {
+  bashCandidates,
   bodyAfterFrontmatter,
   collectSkills,
   domainMatches,
@@ -970,6 +1017,7 @@ export {
   findSkill,
   formatSkillTable,
   getConfigValue,
+  gitDirsForBash,
   hasArg,
   isTruthy,
   maturityMatches,
@@ -1033,5 +1081,7 @@ if (invokedDirectly()) {
     process.stderr.write(`metamask-skills: ${error instanceof Error ? error.message : String(error)}\n`);
     exitCode = 1;
   }
-  process.exit(exitCode);
+  // Not process.exit(): on macOS a write to a pipe is asynchronous, and exiting
+  // here would cut `list --json | jq` off at 64 KiB.
+  process.exitCode = exitCode;
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, renameSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -202,4 +203,106 @@ test('CLI freezes the farm scope request once and refuses a different one on res
   const changed = spawnSync(process.execPath, args, { env: f.environment, encoding: 'utf8' });
   assert.notEqual(changed.status, 0);
   assert.match(changed.stderr, /new task, not a resume/);
+});
+
+test('a farm priorQa joins the scope request normalized and confined', () => {
+  const priorQa = { version: 1, runId: 'prior-run', headSha: 'c'.repeat(40), baseSha: 'd'.repeat(40), proofDigest: `sha256:${'e'.repeat(64)}`, stagedDir: 'inputs/prior-qa' };
+  const farm = { profile: { inputs: { scope: { kind: 'range' } } }, inputs: { scope: { base: 'v1.0.0', head: 'release/1.1.0' } }, priorQa };
+  const normalized = { priorHeadSha: priorQa.headSha, priorBaseSha: priorQa.baseSha, priorRunId: 'prior-run', priorProofDigest: priorQa.proofDigest, stagedDir: 'inputs/prior-qa' };
+  assert.deepEqual(scopeRequestFromFarmInput(farm), { kind: 'range', base: 'v1.0.0', head: 'release/1.1.0', priorQa: normalized });
+  // A failed or blocked prior run has no proof digest; the staged directory defaults.
+  const { proofDigest, runId, stagedDir, ...bare } = priorQa;
+  assert.deepEqual(scopeRequestFromFarmInput({ ...farm, priorQa: bare }).priorQa, { priorHeadSha: priorQa.headSha, priorBaseSha: priorQa.baseSha, stagedDir: 'inputs/prior-qa' });
+  const pr = { sourceRef: 'example/app#42', source: { headSha: 'h'.repeat(40) }, profile: { inputs: { scope: { kind: 'pr' } } }, inputs: { scope: {} }, priorQa };
+  assert.deepEqual(scopeRequestFromFarmInput(pr).priorQa, normalized);
+  assert.equal('priorQa' in scopeRequestFromFarmInput({ ...farm, priorQa: undefined }), false);
+  for (const [bad, error] of [
+    [[], /priorQa must be an object/], ['inputs/prior-qa', /priorQa must be an object/],
+    [{ ...priorQa, headSha: 'main' }, /priorQa\.headSha/], [{ ...priorQa, baseSha: 'D'.repeat(40) }, /priorQa\.baseSha/],
+    [{ ...priorQa, proofDigest: 'e'.repeat(64) }, /priorQa\.proofDigest/], [{ ...priorQa, runId: '' }, /priorQa\.runId/],
+    [{ ...priorQa, stagedDir: '../other/prior-qa' }, /priorQa\.stagedDir/], [{ ...priorQa, stagedDir: '/tmp/prior-qa' }, /priorQa\.stagedDir/],
+    [{ ...priorQa, stagedDir: 'inputs//prior-qa' }, /priorQa\.stagedDir/],
+  ]) assert.throws(() => scopeRequestFromFarmInput({ ...farm, priorQa: bad }), error);
+});
+
+function scopeWithout(scope) {
+  const { priorQa, sha256, ...rest } = scope;
+  return rest;
+}
+
+test('a fast-forward warm scope records the prior head delta without changing the frozen fields', (t) => {
+  const f = fixture(t);
+  const cold = resolveScope({ kind: 'range', base: f.base, head: f.head }, { repo: f.repo });
+  const prior = { priorHeadSha: f.first, priorBaseSha: f.base, priorRunId: 'prior-run', priorProofDigest: `sha256:${'e'.repeat(64)}`, stagedDir: 'inputs/prior-qa' };
+  const warm = resolveScope({ kind: 'range', base: f.base, head: f.head, priorQa: prior }, { repo: f.repo });
+  assert.deepEqual(scopeWithout(warm), scopeWithout(cold), 'existing scope fields are unchanged');
+  assert.deepEqual(Object.keys(warm).filter((key) => key !== 'priorQa'), Object.keys(cold));
+  assert.deepEqual(warm.priorQa, {
+    headSha: f.first, baseSha: f.base, runId: 'prior-run', proofDigest: prior.priorProofDigest, stagedDir: 'inputs/prior-qa',
+    deltaRelation: 'fast-forward', deltaCommits: [f.head], deltaFiles: [{ status: 'A', path: 'latest.txt' }],
+  });
+  const { sha256, ...scope } = warm;
+  assert.equal(sha256, createHash('sha256').update(JSON.stringify(scope)).digest('hex'));
+  assert.notEqual(sha256, cold.sha256);
+  const minimal = resolveScope({ kind: 'ref', ref: f.head, priorQa: { priorHeadSha: f.first, priorBaseSha: f.first } }, { repo: f.repo });
+  assert.deepEqual(Object.keys(minimal.priorQa), ['headSha', 'baseSha', 'deltaRelation', 'deltaCommits', 'deltaFiles']);
+});
+
+test('a rewritten branch diffs the trees directly and lists no delta commits', (t) => {
+  const f = fixture(t);
+  const branch = f.git('branch', '--show-current');
+  f.git('checkout', '-qb', 'force-pushed', f.base);
+  const rewritten = f.commit('first.txt', 'rewritten first', '2026-09-14T13:00:00Z');
+  f.git('checkout', '-q', branch);
+  const warm = resolveScope({ kind: 'range', base: f.base, head: f.head, priorQa: { priorHeadSha: rewritten, priorBaseSha: f.base } }, { repo: f.repo });
+  assert.equal(warm.priorQa.deltaRelation, 'rewritten');
+  assert.deepEqual(warm.priorQa.deltaCommits, []);
+  assert.deepEqual(warm.priorQa.deltaFiles, [{ status: 'M', path: 'first.txt' }, { status: 'A', path: 'latest.txt' }]);
+});
+
+test('a warm run at the prior head is refused unless explicitly allowed', (t) => {
+  const f = fixture(t);
+  const input = { kind: 'ref', ref: f.head, priorQa: { priorHeadSha: f.head, priorBaseSha: f.base } };
+  assert.throws(() => resolveScope(input, { repo: f.repo }), /--resume-task-dir.*--reselect/s);
+  const same = resolveScope({ ...input, allowSameHead: true }, { repo: f.repo });
+  assert.deepEqual(same.priorQa, { headSha: f.head, baseSha: f.base, deltaRelation: 'identical', deltaCommits: [], deltaFiles: [] });
+  assert.equal('allowSameHead' in same, false);
+  assert.throws(() => resolveScope({ ...input, allowSameHead: 'yes' }, { repo: f.repo }), /allowSameHead/);
+  assert.throws(() => resolveScope({ kind: 'ref', ref: f.head, priorQa: { priorHeadSha: '0'.repeat(40), priorBaseSha: f.base } }, { repo: f.repo }), /Prior QA head .* is not available/);
+  assert.throws(() => resolveScope({ kind: 'ref', ref: f.head, priorQa: { priorHeadSha: f.first, priorBaseSha: f.base, extra: 1 } }, { repo: f.repo }), /Unknown priorQa input: extra/);
+  assert.throws(() => resolveScope({ kind: 'ref', ref: f.head, priorQa: { priorHeadSha: f.first, priorBaseSha: 'main' } }, { repo: f.repo }), /priorQa\.priorBaseSha/);
+});
+
+test('CLI --prior-qa reads the staged manifest and refuses a mismatched request', (t) => {
+  const f = fixture(t);
+  const task = path.join(f.repo, 'task');
+  const staged = path.join(task, 'inputs', 'prior-qa');
+  mkdirSync(staged, { recursive: true });
+  const manifest = { schemaVersion: 1, priorRunId: 'prior-run', priorHeadSha: f.first, priorBaseSha: f.base, priorProofDigest: null, priorStatus: 'failed', stagedFiles: ['qa-scope.json'], priorCaseOutcomes: {} };
+  writeFileSync(path.join(staged, 'manifest.json'), JSON.stringify(manifest));
+  const input = path.join(task, 'inputs', 'qa-scope-request.json');
+  writeFileSync(input, JSON.stringify({ kind: 'range', base: f.base, head: f.head }));
+  const resolver = fileURLToPath(new URL('./resolve-scope.mjs', import.meta.url));
+  const out = path.join(task, 'artifacts', 'qa-scope.json');
+  const run = (...extra) => spawnSync(process.execPath, [resolver, '--input', input, '--out', out, '--repo', f.repo, ...extra], { env: f.environment, encoding: 'utf8' });
+  const resolved = run('--prior-qa', staged);
+  assert.equal(resolved.status, 0, resolved.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')).priorQa, {
+    headSha: f.first, baseSha: f.base, runId: 'prior-run', stagedDir: 'inputs/prior-qa', deltaRelation: 'fast-forward', deltaCommits: [f.head], deltaFiles: [{ status: 'A', path: 'latest.txt' }],
+  });
+  rmSync(out);
+  writeFileSync(input, JSON.stringify({ kind: 'range', base: f.base, head: f.head, priorQa: { priorHeadSha: f.base, priorBaseSha: f.base } }));
+  const mismatch = run('--prior-qa', staged);
+  assert.notEqual(mismatch.status, 0);
+  assert.match(mismatch.stderr, /does not match the staged prior QA manifest/);
+  // A requested proof the staged run never emitted is a mismatch too.
+  writeFileSync(input, JSON.stringify({ kind: 'range', base: f.base, head: f.head, priorQa: { priorHeadSha: f.first, priorBaseSha: f.base, priorProofDigest: `sha256:${'c'.repeat(64)}` } }));
+  assert.match(run('--prior-qa', staged).stderr, /priorQa\.priorProofDigest does not match the staged prior QA manifest/);
+  writeFileSync(input, JSON.stringify({ kind: 'range', base: f.base, head: f.head, priorQa: { priorHeadSha: f.first, priorBaseSha: f.base, stagedDir: 'inputs/other' } }));
+  assert.match(run('--prior-qa', staged).stderr, /priorQa\.stagedDir does not match the staged prior QA manifest/);
+  writeFileSync(input, JSON.stringify({ kind: 'range', base: f.base, head: f.first, priorQa: { priorHeadSha: f.first, priorBaseSha: f.base } }));
+  const same = run('--prior-qa', staged);
+  assert.match(same.stderr, /--resume-task-dir/);
+  assert.equal(run('--prior-qa', staged, '--allow-same-head').status, 0);
+  assert.equal(JSON.parse(readFileSync(out, 'utf8')).priorQa.deltaRelation, 'identical');
 });

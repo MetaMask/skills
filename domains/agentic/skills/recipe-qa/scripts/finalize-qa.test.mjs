@@ -304,3 +304,30 @@ test('concurrent reselection refuses and a changed binding is never overwritten'
   await assert.rejects(first, /QA selection changed during reselection/);
   assert.equal(await f.selected(), changed);
 });
+
+test('a warm scope adds a compact prior QA summary to the proof and the farm result', async (t) => {
+  const f = await fixture(t);
+  const cold = JSON.parse(await f.selected());
+  assert.equal('priorQa' in cold, false, 'a cold run has no prior QA summary');
+  assert.equal('priorQa' in JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8')), false);
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  const priorQa = { headSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), runId: 'prior-run', proofDigest: `sha256:${'e'.repeat(64)}`, stagedDir: 'inputs/prior-qa',
+    deltaRelation: 'fast-forward', deltaCommits: ['b'.repeat(40)], deltaFiles: [{ status: 'M', path: 'app.ts' }, { status: 'A', path: 'new.ts' }] };
+  await writeFile(path.join(f.artifacts, 'qa-scope.json'), json({ ...f.source, priorQa }));
+  await f.finalizeQa(f.task, f.initial);
+  const proof = JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8'));
+  const summary = { headSha: priorQa.headSha, proofDigest: priorQa.proofDigest, deltaRelation: 'fast-forward', deltaFileCount: 2 };
+  assert.deepEqual(proof.priorQa, summary);
+  const result = JSON.parse(await f.selected());
+  assert.deepEqual(result.priorQa, summary);
+  // Every field the farm result parser reads keeps its name and shape.
+  assert.deepEqual(Object.keys(result).filter((key) => key !== 'priorQa'), Object.keys(cold));
+  for (const key of ['version', 'runId', 'qa', 'source', 'suitePath', 'packages', 'smoke']) assert.deepEqual(result[key], cold[key], key);
+  assert.deepEqual(Object.keys(result.scope), Object.keys(cold.scope));
+  // A prior run that failed before emitting proof contributes no digest.
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  const { proofDigest, ...unproved } = priorQa;
+  await writeFile(path.join(f.artifacts, 'qa-scope.json'), json({ ...f.source, priorQa: { ...unproved, deltaRelation: 'rewritten', deltaCommits: [] } }));
+  await f.finalizeQa(f.task, f.initial);
+  assert.deepEqual(JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8')).priorQa, { headSha: priorQa.headSha, deltaRelation: 'rewritten', deltaFileCount: 2 });
+});
