@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Remove local Storybook and story-scaffolding references for `metamask-mobile` and `metamask-extension` across `coding-guidelines`, `component-structure`, `ui-development`, `content-guidelines`, and `mobile-testing`, while keeping all MMDS Storybook and manifest references intact.
 - `recipe-cook`: when a task registers no ACs, proof targets use `kind: "qa-check"` (`qa-case` in QA) with claims mapped in `recipe-coverage.md`; `acceptance` targets are refused. ([#402](https://github.com/MetaMask/skills/pull/402))
 - Update `testing/mobile-testing` Appium E2E reference to the current Mobile framework: the real `resolve()` selector shapes and `PlatformDetector` replace the removed `encapsulated()` and `detoxTestID` APIs, `Gestures` take `elemDescription`, the `Appium*` classes are banned, the spec template imports match the repo, and notes point to the condensed Bugbot copies in `tests/.cursor/BUGBOT.md`, `.cursor/bugbot/component-view.md`, and `.cursor/BUGBOT.md`. ([#368](https://github.com/MetaMask/skills/pull/368))
 - Remove remaining `twClassName` references across `testing/mobile-testing`, `testing/knowledge/testing-layers.md`, `performance/check-nesting`, and `coding/coding-guidelines` so Mobile guidance refers only to `className` (and notes checking installed types before moving `className` onto a child in `check-nesting`).
