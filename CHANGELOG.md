@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Recognize unedited 0.6.0 installs when the skills source is a Windows checkout with `core.autocrlf=true`, and explain `--force` in `metamask-skills --help`. ([#386](https://github.com/MetaMask/skills/pull/386))
+
 ## [0.7.0]
 
 ### Added
