@@ -1081,5 +1081,7 @@ if (invokedDirectly()) {
     process.stderr.write(`metamask-skills: ${error instanceof Error ? error.message : String(error)}\n`);
     exitCode = 1;
   }
-  process.exit(exitCode);
+  // Not process.exit(): on macOS a write to a pipe is asynchronous, and exiting
+  // here would cut `list --json | jq` off at 64 KiB.
+  process.exitCode = exitCode;
 }

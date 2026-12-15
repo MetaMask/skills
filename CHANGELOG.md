@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Recognize unedited 0.6.0 installs when the skills source is a Windows checkout with `core.autocrlf=true`, and explain `--force` in `metamask-skills --help`. ([#386](https://github.com/MetaMask/skills/pull/386))
+- Recognize unedited 0.6.0 installs when the skills source is a Windows checkout with `core.autocrlf=true`, explain `--force` in `metamask-skills --help`, and stop cutting `metamask-skills list --json` off at 64 KiB when it is piped on macOS. ([#386](https://github.com/MetaMask/skills/pull/386))
 
 ## [0.7.0]
 
