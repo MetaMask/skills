@@ -76,6 +76,50 @@ function defaultReadPR(pr) {
   return JSON.parse(execFileSync('gh', ['api', `repos/${pr.repository}/pulls/${pr.number}`, '--method', 'GET'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }));
 }
 
+const FULL_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+const PROOF_DIGEST = /^sha256:[a-f0-9]{64}$/;
+function fullSha(value, label) {
+  if (typeof value !== 'string' || !FULL_SHA.test(value)) throw new Error(`${label} must be a full lowercase commit SHA`);
+  return value;
+}
+function stagedDir(value, label) {
+  if (value === undefined) return 'inputs/prior-qa';
+  if (typeof value !== 'string' || !value || value.startsWith('/') || value.includes('\\') || value.split('/').some((part) => !part || part === '.' || part === '..'))
+    throw new Error(`${label} must be a relative path inside the task`);
+  return value;
+}
+/**
+ * A warm run names the prior QA it reuses drafts from. Normalized to the
+ * request's `prior*` names; validated again by resolveScope.
+ */
+function priorQaRequest(raw) {
+  const prior = object(raw, 'priorQa');
+  if (prior.version !== undefined && prior.version !== 1) throw new Error('priorQa.version must be 1');
+  if (prior.runId !== undefined && (typeof prior.runId !== 'string' || !prior.runId.trim())) throw new Error('priorQa.runId must be a non-empty string');
+  if (prior.proofDigest !== undefined && (typeof prior.proofDigest !== 'string' || !PROOF_DIGEST.test(prior.proofDigest))) throw new Error('priorQa.proofDigest must be sha256:<64 hex>');
+  return {
+    priorHeadSha: fullSha(prior.headSha, 'priorQa.headSha'),
+    priorBaseSha: fullSha(prior.baseSha, 'priorQa.baseSha'),
+    ...(prior.runId ? { priorRunId: prior.runId } : {}),
+    ...(prior.proofDigest ? { priorProofDigest: prior.proofDigest } : {}),
+    stagedDir: stagedDir(prior.stagedDir, 'priorQa.stagedDir'),
+  };
+}
+const PRIOR_KEYS = ['priorHeadSha', 'priorBaseSha', 'priorRunId', 'priorProofDigest', 'stagedDir'];
+function priorQaInput(raw) {
+  const prior = object(raw, 'priorQa');
+  for (const key of Object.keys(prior)) if (!PRIOR_KEYS.includes(key)) throw new Error(`Unknown priorQa input: ${key}`);
+  if (prior.priorRunId !== undefined && (typeof prior.priorRunId !== 'string' || !prior.priorRunId.trim())) throw new Error('priorQa.priorRunId must be a non-empty string');
+  if (prior.priorProofDigest !== undefined && (typeof prior.priorProofDigest !== 'string' || !PROOF_DIGEST.test(prior.priorProofDigest))) throw new Error('priorQa.priorProofDigest must be sha256:<64 hex>');
+  return {
+    headSha: fullSha(prior.priorHeadSha, 'priorQa.priorHeadSha'),
+    baseSha: fullSha(prior.priorBaseSha, 'priorQa.priorBaseSha'),
+    ...(prior.priorRunId ? { runId: prior.priorRunId } : {}),
+    ...(prior.priorProofDigest ? { proofDigest: prior.priorProofDigest } : {}),
+    ...(prior.stagedDir !== undefined ? { stagedDir: stagedDir(prior.stagedDir, 'priorQa.stagedDir') } : {}),
+  };
+}
+
 // Overlay same-kind preset defaults; bind source SHAs only to PR scope.
 // Ranges use their own baseline, not the release PR's target-branch tip.
 export function scopeRequestFromFarmInput(raw) {
@@ -85,6 +129,7 @@ export function scopeRequestFromFarmInput(raw) {
   const sameKind = admitted.kind === undefined || admitted.kind === preset.kind;
   const scope = sameKind ? { ...preset, ...admitted } : { ...admitted };
   if (farm.inputs?.proof_lane !== undefined) scope.proofLane = farm.inputs.proof_lane;
+  if (farm.priorQa !== undefined) scope.priorQa = priorQaRequest(farm.priorQa);
   if (scope.kind !== 'pr') return scope;
   const source = farm.source ?? {};
   return {
@@ -106,10 +151,12 @@ export function resolveScope(raw, { repo = process.cwd(), now = new Date(), read
     ref: ['kind', 'ref'],
   }[kind];
   if (!allowed) throw new Error('scope.kind must be pr, range, window or ref');
-  for (const key of Object.keys(input)) if (![...allowed, 'expectedHeadSha', 'expectedBaseSha', 'remoteFeatureFlags', 'proofLane', 'mainnetOptIn'].includes(key)) throw new Error(`Unknown ${kind} scope input: ${key}`);
+  for (const key of Object.keys(input)) if (![...allowed, 'expectedHeadSha', 'expectedBaseSha', 'remoteFeatureFlags', 'proofLane', 'mainnetOptIn', 'priorQa', 'allowSameHead'].includes(key)) throw new Error(`Unknown ${kind} scope input: ${key}`);
   const flags = remoteFeatureFlags(input.remoteFeatureFlags);
   const lane = proofLane(input.proofLane, flags);
   if (input.mainnetOptIn !== undefined && typeof input.mainnetOptIn !== 'boolean') throw new Error('mainnetOptIn must be true or false');
+  if (input.allowSameHead !== undefined && typeof input.allowSameHead !== 'boolean') throw new Error('allowSameHead must be true or false');
+  const prior = input.priorQa === undefined ? undefined : priorQaInput(input.priorQa);
   const git = (...args) => execFileSync('git', ['-C', repo, ...args], { env: gitEnvironment(), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   const commit = (ref) => git('rev-parse', '--verify', '--end-of-options', `${text(ref, 'commit reference')}^{commit}`).trim();
   const hashes = (output) => output.trim() ? output.trim().split('\n') : [];
@@ -179,13 +226,60 @@ export function resolveScope(raw, { repo = process.cwd(), now = new Date(), read
   if (flags) Object.assign(scope, { remoteFeatureFlags: flags, remoteFlagSpec: remoteFlagSpec(flags) });
   if (lane) scope.proofLane = lane;
   if (input.mainnetOptIn) scope.mainnetOptIn = true;
+  if (prior) scope.priorQa = { ...prior, ...priorDelta(prior.headSha, headSha, input.allowSameHead === true, { git, changes, hashes }) };
   return { ...scope, sha256: createHash('sha256').update(JSON.stringify(scope)).digest('hex') };
 }
 
+/** How the frozen head moved since the prior QA head, from Git alone. */
+function priorDelta(priorHeadSha, headSha, allowSameHead, { git, changes, hashes }) {
+  try {
+    git('cat-file', '-e', `${priorHeadSha}^{commit}`);
+  } catch {
+    throw new Error(`Prior QA head ${priorHeadSha} is not available in this checkout; fetch it before a warm run`);
+  }
+  if (priorHeadSha === headSha) {
+    if (!allowSameHead) throw new Error(`Prior QA head ${priorHeadSha} equals the frozen head: resume that task with --resume-task-dir, or correct it with finalize-qa --reselect, instead of a warm re-run (allowSameHead overrides)`);
+    return { deltaRelation: 'identical', deltaCommits: [], deltaFiles: [] };
+  }
+  let fastForward = true;
+  try {
+    git('merge-base', '--is-ancestor', priorHeadSha, headSha);
+  } catch (error) {
+    if (error.status !== 1) throw error;
+    fastForward = false;
+  }
+  return {
+    deltaRelation: fastForward ? 'fast-forward' : 'rewritten',
+    deltaCommits: fastForward ? hashes(git('rev-list', '--reverse', `${priorHeadSha}..${headSha}`)) : [],
+    deltaFiles: changes(['diff', '--name-status', '--no-renames', '-z', priorHeadSha, headSha, '--']),
+  };
+}
+
+/** Read a staged prior-qa manifest as a scope request's priorQa, checking any priorQa already requested. */
+function priorQaFromManifest(dir, requested) {
+  const manifest = object(JSON.parse(readFileSync(path.join(dir, 'manifest.json'), 'utf8')), 'prior QA manifest');
+  if (manifest.schemaVersion !== 1) throw new Error('Unsupported prior QA manifest schemaVersion');
+  const fromManifest = {
+    priorHeadSha: fullSha(manifest.priorHeadSha, 'manifest.priorHeadSha'),
+    priorBaseSha: fullSha(manifest.priorBaseSha, 'manifest.priorBaseSha'),
+    ...(manifest.priorRunId ? { priorRunId: manifest.priorRunId } : {}),
+    ...(manifest.priorProofDigest ? { priorProofDigest: manifest.priorProofDigest } : {}),
+    // Only the conventional location is recorded; the resolver cannot see the task root.
+    ...(path.resolve(dir).endsWith(`${path.sep}inputs${path.sep}prior-qa`) ? { stagedDir: 'inputs/prior-qa' } : {}),
+  };
+  if (requested === undefined) return fromManifest;
+  const prior = object(requested, 'priorQa');
+  // A requested run or proof the staged manifest does not record is a mismatch too.
+  for (const key of ['priorHeadSha', 'priorBaseSha', 'priorRunId', 'priorProofDigest'])
+    if (prior[key] !== undefined && prior[key] !== fromManifest[key]) throw new Error(`priorQa.${key} does not match the staged prior QA manifest`);
+  if (prior.stagedDir !== undefined && fromManifest.stagedDir !== undefined && prior.stagedDir !== fromManifest.stagedDir) throw new Error('priorQa.stagedDir does not match the staged prior QA manifest');
+  return { ...fromManifest, ...prior };
+}
+
 function main() {
-  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' }, repo: { type: 'string' }, 'farm-input': { type: 'string' }, help: { type: 'boolean' } } });
+  const { values } = parseArgs({ options: { input: { type: 'string' }, out: { type: 'string' }, repo: { type: 'string' }, 'farm-input': { type: 'string' }, 'prior-qa': { type: 'string' }, 'allow-same-head': { type: 'boolean' }, help: { type: 'boolean' } } });
   if (values.help) {
-    console.log('resolve-scope --input <scope-request.json> --out <new-qa-scope.json> [--repo <checkout>]');
+    console.log('resolve-scope --input <scope-request.json> --out <new-qa-scope.json> [--repo <checkout>] [--prior-qa <task>/inputs/prior-qa] [--allow-same-head]');
     console.log('resolve-scope --farm-input <task>/inputs/qa.json --out <task>/inputs/qa-scope-request.json');
     return;
   }
@@ -204,6 +298,8 @@ function main() {
   if (!values.input || !values.out) throw new Error('--input and --out are required');
   if (existsSync(values.out)) throw new Error('Scope output already exists. Reuse the frozen artifact or create a new task.');
   const input = JSON.parse(readFileSync(values.input, 'utf8'));
+  if (values['prior-qa']) input.priorQa = priorQaFromManifest(values['prior-qa'], input.priorQa);
+  if (values['allow-same-head']) input.allowSameHead = true;
   const result = resolveScope(input, { repo: values.repo });
   mkdirSync(path.dirname(path.resolve(values.out)), { recursive: true });
   writeNewFile(values.out, JSON.stringify(result, null, 2) + '\n');

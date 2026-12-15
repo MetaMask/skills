@@ -11,6 +11,7 @@ import {
   DESCRIPTION_MAX,
   KNOWN_FRONTMATTER,
   KNOWN_KNOWLEDGE_FRONTMATTER,
+  KNOWN_REPOS,
 } from '../tools/skill-schema.mjs';
 
 const LINTER = path.resolve(
@@ -142,36 +143,33 @@ describe('lint-skill-entry', () => {
 });
 
 describe('schema tracks the installer', () => {
-  // The schema and tools/install (Bash) describe the same facts in two languages. The
-  // comment in skill-schema.mjs asks a human to keep them in sync; these check it.
+  // The installer takes its bundle list from the schema. The frontmatter keys it reads are
+  // literals, so the second test checks them.
   //
   // Drift here is not cosmetic. `workflows/` existed in two web3-tools skills, was
   // referenced 17 times from their bodies, and was absent from the installer's bundle
   // list — so every installed copy carried 17 dangling links, and nothing reported it.
   const INSTALL = readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'install'),
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'tools', 'install.mjs'),
     'utf8',
   );
 
-  test('BUNDLE_DIRS matches the directories tools/install copies', () => {
-    const m = /for bundle in ([\w\s]+); do/u.exec(INSTALL);
-    assert.ok(m, 'could not find the bundle loop in tools/install');
-    const shipped = m[1].trim().split(/\s+/u);
-    assert.deepEqual(
-      [...shipped].sort(),
-      [...BUNDLE_DIRS].sort(),
-      'tools/install ships a different set of directories than BUNDLE_DIRS declares',
-    );
+  test('the installer copies the directories BUNDLE_DIRS declares', () => {
+    assert.match(INSTALL, /for \(const name of BUNDLE_DIRS\)/u, 'the installer no longer loops over BUNDLE_DIRS');
+    // Regression guard: dropping a directory from BUNDLE_DIRS would silently stop shipping it.
+    for (const dir of ['references', 'scripts', 'assets', 'adapters', 'workflows']) {
+      assert.ok(BUNDLE_DIRS.includes(dir), `${dir}/ is no longer shipped`);
+    }
   });
 
   test('the schema declares every frontmatter key tools/install reads', () => {
-    const read = [...INSTALL.matchAll(/frontmatter_value\s+"\$\w+"\s+"([\w-]+)"/gu)].map((x) => x[1]);
-    assert.ok(read.length > 0, 'expected frontmatter_value calls in tools/install');
+    const read = [...INSTALL.matchAll(/frontmatterValue\(frontmatter, '([\w-]+)'\)/gu)].map((x) => x[1]);
+    assert.ok(read.length > 0, 'expected frontmatterValue calls in tools/install.mjs');
     const known = new Set([...KNOWN_FRONTMATTER, ...KNOWN_KNOWLEDGE_FRONTMATTER]);
     assert.deepEqual(
       [...new Set(read)].filter((k) => !known.has(k)),
       [],
-      'tools/install reads a frontmatter key the schema does not declare',
+      'tools/install.mjs reads a frontmatter key the schema does not declare',
     );
   });
 });
@@ -347,5 +345,182 @@ describe('changed-files mode', () => {
     const { code, output } = lint(overLimit, 'domains/testing/skills/unit-testing/skill.md');
     assert.equal(code, 1, output);
     assert.match(output, /over the \d+-char budget/u);
+  });
+
+  // README.md documents a repos/ that omits a repo as the way to skip the skill there, so
+  // that shape is a declared choice and only the absence of repos/ altogether warns.
+  describe('repo overlay coverage', () => {
+    test('no repos/ warns that the skill installs into every repo', () => {
+      const root = makeRoot();
+      writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.match(output, /no repos\/ overlay; installs into every repo/u);
+    });
+
+    test('a repos/ missing one repo is documented targeting and does not warn', () => {
+      const root = makeRoot();
+      const dir = writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
+      mkdirSync(path.join(dir, 'repos'), { recursive: true });
+      for (const repo of ['metamask-extension', 'metamask-mobile']) {
+        writeFileSync(path.join(dir, 'repos', `${repo}.md`), '- repo note\n');
+      }
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /the installer SKIPS this skill entirely/u);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
+    });
+
+    test('a repos/ covering every known repo does not warn', () => {
+      const root = makeRoot();
+      const dir = writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests');
+      mkdirSync(path.join(dir, 'repos'), { recursive: true });
+      for (const repo of KNOWN_REPOS) {
+        writeFileSync(path.join(dir, 'repos', `${repo}.md`), '- repo note\n');
+      }
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
+      assert.doesNotMatch(output, /the installer SKIPS this skill entirely/u);
+    });
+
+    // `scope: user` installs into the engineer's home operator dirs. tools/install skips
+    // overlays there and returns before the branch that reads repos/, so reach is not a
+    // thing the skill can declare and neither warning should fire.
+    test('a user-scope skill with no repos/ is not warned about reach', () => {
+      const root = makeRoot();
+      writeSkill(root, 'testing', 'unit-testing', 'name: unit-testing\ndescription: Write unit tests\nscope: user');
+      const { code, output } = lint(root);
+      assert.equal(code, 0, output);
+      assert.doesNotMatch(output, /no repos\/ overlay/u);
+    });
+  });
+});
+
+describe('description names the installed command', () => {
+  test('a bare /<name> trigger fails', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'demo', 'name: demo\ndescription: Triggers on /demo when asked.');
+    const { code, output } = lint(root);
+    assert.equal(code, 1, output);
+    assert.match(output, /advertises `\/demo` but the installer emits `mms-demo`/u);
+  });
+
+  test('the prefixed form passes', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'demo', 'name: demo\ndescription: Triggers on /mms-demo when asked.');
+    assert.equal(lint(root).code, 0);
+  });
+
+  test('a scoped package name is not a slash command', () => {
+    // `@metamask/gator-cli` tripped the first version of this rule.
+    const root = makeRoot();
+    writeSkill(root, 'web3-tools', 'gator-cli', 'name: gator-cli\ndescription: Operate the @metamask/gator-cli package.');
+    assert.equal(lint(root).code, 0);
+  });
+});
+
+describe('cross-reference checks', () => {
+  const FM = 'name: probe\ndescription: A probe skill';
+  const SECTIONS = '## When To Use\n\n- always\n\n## Workflow\n\n1. do the thing\n';
+
+  test('a lane id in the description fails', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'probe', 'name: probe\ndescription: Runs the B7 lane');
+    const { code, output } = lint(root);
+    assert.equal(code, 1, output);
+    assert.match(output, /cites a bare lane id \(B7\)/u);
+  });
+
+  test('a lane id in the body warns, naming the line the reader sees', () => {
+    const root = makeRoot();
+    const dir = writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\nSee B7 for details.\n`);
+
+    // Derived by scanning the written file, not by repeating the linter's arithmetic. The
+    // frontmatter it strips is exactly what shifts the numbers, so a test that recomputed
+    // the offset the same way would agree with the defect it exists to catch.
+    const lines = readFileSync(path.join(dir, 'skill.md'), 'utf8').split('\n');
+    const expected = lines.findIndex((line) => line.includes('See B7')) + 1;
+    assert.ok(expected > 1, 'the fixture must place the citation below the frontmatter');
+
+    const { code, output } = lint(root);
+    assert.equal(code, 0, output);
+    assert.match(output, new RegExp(`line ${expected} cites lane B7`, 'u'));
+  });
+
+  test('a lane id on a line that links the catalog is accepted', () => {
+    const root = makeRoot();
+    const body = '## When To Use\n\n- always\n\n## Workflow\n\n1. Run B7, per [the catalog](references/evidence-catalog.md).\n';
+    writeSkill(root, 'testing', 'probe', FM, body);
+    const { code, output } = lint(root);
+    assert.equal(code, 0, output);
+    assert.doesNotMatch(output, /cites lane/u);
+  });
+
+  test('the skill that owns the catalog may use lane ids freely', () => {
+    const root = makeRoot();
+    const dir = writeSkill(root, 'testing', 'probe', 'name: probe\ndescription: Runs the B7 lane', `${SECTIONS}\nRun B7.\n`);
+    mkdirSync(path.join(dir, 'references'), { recursive: true });
+    writeFileSync(path.join(dir, 'references', 'evidence-catalog.md'), '# catalog\n');
+    const { code, output } = lint(root);
+    assert.equal(code, 0, output);
+    assert.doesNotMatch(output, /lane id|cites lane/u, 'the skill that defines the ids is exempt');
+  });
+
+  test('a wiki link fails', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\nSee [[some_note]].\n`);
+    const { code, output } = lint(root);
+    assert.equal(code, 1, output);
+    assert.match(output, /`\[\[some_note\]\]` renders as literal brackets/u);
+  });
+
+  test('a nested JS array literal is not a wiki link', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\nPass \`[[signer1.address, signer2.address]]\`.\n`);
+    const { code, output } = lint(root);
+    assert.equal(code, 0, output);
+    assert.doesNotMatch(output, /wiki link/u, 'workflow snippets must not trip the vault-link rule');
+  });
+
+  test('`## Related` naming a skill that does not exist warns without failing', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\n## Related\n\n- \`no-such-skill\`\n`);
+    const { code, output } = lint(root);
+    assert.equal(code, 0, output, 'a forward reference to a concurrent PR must not block the branch');
+    assert.match(output, /links `no-such-skill`, which is not a skill on this branch/u);
+  });
+
+  test('`## Related` naming an existing sibling is accepted', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'sibling-skill', 'name: sibling-skill\ndescription: A sibling');
+    writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\n## Related\n\n- \`sibling-skill\`\n`);
+    const { code, output } = lint(root);
+    assert.equal(code, 0, output);
+    assert.doesNotMatch(output, /is not a skill on this branch/u);
+  });
+
+  test('`## Related` may name the skill itself', () => {
+    const root = makeRoot();
+    writeSkill(root, 'testing', 'probe', FM, `${SECTIONS}\n## Related\n\n- \`probe\`\n`);
+    const { output } = lint(root);
+    assert.doesNotMatch(output, /is not a skill on this branch/u);
+    // Guards the behaviour, not the `name !== skill.name` clause that appears to deliver
+    // it: the linted skill is collected from the same tree as the known-name set, so its
+    // own name is always in that set and the clause never decides this case. Deleting the
+    // clause leaves this test green.
+  });
+
+  test('`## Related` ends at the next heading', () => {
+    const root = makeRoot();
+    const body = `${SECTIONS}\n## Related\n\n- \`inside-the-section\`\n\n## Notes\n\n- \`outside-the-section\`\n`;
+    writeSkill(root, 'testing', 'probe', FM, body);
+    const { output } = lint(root);
+    assert.match(output, /links `inside-the-section`/u);
+    assert.doesNotMatch(
+      output,
+      /outside-the-section/u,
+      'a backticked token after the next heading is not a Related entry',
+    );
   });
 });

@@ -47,11 +47,19 @@ test -x "$HARNESS"
 
 ## Observable case execution
 
-For `qa/default`, use the task runtime's existing child checklist for selected feature cases. Other explicit templates retain their own checklist unless they declare a child binding. After freezing the plan, write `inputs/qa-cases.md`: one flat checkbox per selected case, in execution order, with a readable case/PR name and criterion references. Register one `qa-cases` child on the parent feature-execution step (step 5 in `qa/default`) with `<task>/mark sub start qa-cases --step <n> --from <task>/inputs/qa-cases.md`. Keep the parent numbering unchanged; do not register one child per case or a child of another child. An explicitly smoke-only plan with no selected feature cases uses the normal parent mark and no empty child.
+For `qa/default`, use the task runtime's existing child checklist for selected feature cases. Other explicit templates retain their own checklist unless they declare a child binding. After freezing the plan, write `inputs/qa-cases.md`: one flat checkbox per selected case, in execution order, with a readable case/PR name and criterion references. Register one `qa-cases` child on the parent feature-execution step (step 6 in `qa/default`) with `<task>/mark sub start qa-cases --step <n> --from <task>/inputs/qa-cases.md`. Keep the parent numbering unchanged; do not register one child per case or a child of another child. An explicitly smoke-only plan with no selected feature cases uses the normal parent mark and no empty child.
 
 Update each row through `<task>/mark sub qa-cases <n>` only after its attempts, outcome, evidence and required cleanup are recorded. A case-level failure or observed blocker can be assessed while other cases continue; preserve its verdict in the QA artifacts. When the child cannot continue as a whole, save the partial HTML report, retrospective and observed cause first, then run `<task>/mark sub qa-cases blocked --reason "..."` and finish the parent with `<task>/mark blocked --reason "..."`. Do not tick unexecuted cases or force completion. Finish with `<task>/mark sub qa-cases complete`, which ticks the owning parent step. The child signal's success/fixed fields describe assessment completion, not product correctness. The QA proof/result artifacts own validation verdicts; progress completion never substitutes for proof finalization or passing coverage.
 
 The runtime owns `subtasks/` and its signals. Reuse the registered child on resume; do not rewrite it, manufacture progress files, or add deferred criteria to inflate the completed count. Planned order keeps the displayed current case meaningful. Direct and hosted tasks use the same mark commands.
+
+## Warm re-run (`replay-all`)
+
+When `artifacts/qa-scope.json` carries `priorQa`, `inputs/prior-qa/` holds the drafts of an earlier QA run at `priorQa.headSha`. Run every phase below with these changes:
+
+1. Triage the delta first. Read `priorQa.deltaFiles` and `inputs/prior-qa/manifest.json` `priorCaseOutcomes`; order the runtime smoke, then prior `fail` or `not_executed` cases and prior `FAIL`/`UNTESTABLE` criteria, then criteria the delta touches.
+2. Start from the copied `recipe.json`, `task-actions/`, `recipe-coverage.md` and `learnings.md`. Patch only nodes, actions and selectors whose behavior changed between the two heads, and rediscover each one as Phase 3 requires.
+3. Execute every selected case at the frozen head. Rerun unaffected prior passes from the reused recipe through `"$HARNESS" run`. Prior outcomes rank the work and never stand in for a verdict: never copy, relabel or cite a prior capture, package or result as proof for this head.
 
 ## Phase 1 — Verify the harness and plan the proof
 

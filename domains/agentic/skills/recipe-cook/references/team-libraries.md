@@ -83,11 +83,11 @@ Other teams may provide a static execution-template catalog when needed. Registe
 
 Apply to static review and code self-review; runtime QA keeps its verdict mapping in `qa.md`. Use a declared approval policy when supplied. Otherwise APPROVE requires zero blocker, major or minor findings and at most three nits; a minor or four nits means COMMENT with concrete asks; a blocker or major means REQUEST_CHANGES. Preserve a team's blocking domain checks.
 
-A minor is a real defect or gap, such as a wrong value, changed behavior without a test, a false PR-description claim or a duplicated helper. A nit affects only style or wording. Size alone is not a finding; unrelated concerns mixed into one PR are a minor asking to split.
+A minor is a real defect or gap, such as a wrong value, changed behavior without a test, a false PR-description claim or a duplicated helper. A nit affects only style or wording. Size alone is not a finding; unrelated concerns mixed into one PR are a minor asking to split. Reserve `major` / `REQUEST_CHANGES` for real bugs (confirmed domain anti-patterns, concurrency races, wrong order/leverage dispatch, broken TP/SL linkage, user-visible memory leaks, contract/API breaks, security/auth bypasses, broken tests/CI); classify speculative malformed-upstream-schema fuzzing on typed exchange/upstream APIs (unless hardening untrusted third-party parsing is in scope), unreachable dev/preview-only no-op edge cases with zero user-visible impact, and pure style/comment/test-helper preferences as `minor` or `nit` (`COMMENT`), never `REQUEST_CHANGES`.
 
 Retain every finding in the report, including body-only notes. Inline comments must resolve to RIGHT-side added or context lines in the diff at the reviewed head; out-of-diff findings stay in the body. Recompute the recommendation when findings or severities change.
 
-For a PR follow-up, retain previous findings and review only the new committed delta at the requested head. Uncommitted fixes do not resolve a finding at that head. Direct self-review still includes working-tree changes. Do not re-review an unchanged PR head.
+For a PR follow-up, retain previous findings and review only the new committed delta at the requested head. Uncommitted fixes do not resolve a finding at that head. Direct self-review still includes working-tree changes. Do not re-review an unchanged PR head. Across multiple prior fix rounds, focus `REQUEST_CHANGES` strictly on unresolved prior findings, real regressions, or material production-safety defects — do not invent low-probability speculative fuzz blockers to avoid `APPROVE` or `COMMENT`.
 
 ## Dev and fix-bug domain review
 
