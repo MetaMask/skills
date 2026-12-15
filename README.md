@@ -259,7 +259,8 @@ and `SKILLS_AUTO_UPDATE` behavior instead of duplicating setup scripts.
 
 ## Manual install (the primitive)
 
-Both flows ultimately invoke `tools/install`:
+Both flows ultimately invoke `tools/install`. Running it directly, or through
+`tools/bootstrap`, needs Node.js (18.18+ or 20+) on `PATH`:
 
 ```bash
 tools/install \
