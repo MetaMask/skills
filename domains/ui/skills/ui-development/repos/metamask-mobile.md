@@ -33,10 +33,12 @@ copy too.
   for a component that already covers the need, and apply the base
   Deprecated APIs rule to it. Prefer MMDS first.
 - `app/component-library`, including `components-temp`, is legacy. On Mobile,
-  skip step 2 of the base order: do not choose its components for new work,
-  and do not add new components there. A component shared across features
-  goes in `app/components/UI/<Feature>/`, built from MMDS primitives (see the
-  component-scaffold skill).
+  skip step 2 of the base order: do not add new components there, and do not
+  choose its components for new work — except for the few `components-temp`
+  components (such as glass components like `BottomSheetHeaderGlass`) that
+  remain valid while awaiting MMDS migration. A component shared across
+  features goes in `app/components/UI/<Feature>/`, built from MMDS primitives
+  (see the component-scaffold skill).
 - Search the repo for existing MMDS usage before building custom UI.
 
 Do not apply React web guidance (HTML tags, `aria-*` props) to Mobile.
@@ -46,16 +48,14 @@ Do not apply React web guidance (HTML tags, `aria-*` props) to Mobile.
 - Use `const tw = useTailwind();`. Never `import tw from 'twrnc'`.
 - `Box` is the default for layout. Using it makes code easier to move between
   Mobile and Extension. Use the MMDS `Text` component for text.
-- Style components with Tailwind class names through `className`. Do not
-  introduce new `Box` utility-prop usage: we are moving away from utility props
-  to plain Tailwind classes to lower component maintenance overhead. When
-  touching code that already uses utility props, prefer converting them to
-  `className` in the same edit. When a style has no utility prop (radius, for
-  example), use a class such as `className="rounded-xl"`. `twClassName` is
-  deprecated and will be removed in `@metamask/design-system-react-native`
-  1.0.0; MMDS components that take `twClassName` also take `className`, so do
-  not use `twClassName` in new code. Check the installed types: some, such as
-  `Switch`, take neither.
+- Style components with Tailwind class names through `className` (for example,
+  `className="rounded-xl"`). Do not introduce new `Box` utility-prop usage: we
+  are moving away from utility props to plain Tailwind classes to lower
+  component maintenance overhead. When touching code that already uses utility
+  props, prefer converting them to `className` in the same edit. `twClassName`
+  was removed in `@metamask/design-system-react-native` 0.62.0 — never use
+  `twClassName`; use `className` instead. Check the installed types before
+  passing `className`: some components, such as `Switch`, do not accept it.
 - Outside Tailwind, read a semantic token in JS from the installed `@metamask/design-tokens` package, through the app theme. How Mobile reads one is in the README at `https://github.com/MetaMask/metamask-design-system/blob/@metamask/design-tokens@<installed version>/packages/design-tokens/README.md` (version from `node_modules/@metamask/design-tokens/package.json`).
 - No `StyleSheet.create()` and no new `.styles.ts` files. Inline style objects
   only for truly dynamic values.
