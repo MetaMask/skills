@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 
 import {
+  bashCandidates,
   bodyAfterFrontmatter,
+  cacheHoldsPinnedRef,
+  ensurePublicSkillsCache,
+  hasSkillsSource,
   collectSkills,
   domainMatches,
   expandHome,
@@ -13,6 +18,7 @@ import {
   findSkill,
   formatSkillTable,
   getConfigValue,
+  gitDirsForBash,
   hasArg,
   isTruthy,
   maturityMatches,
@@ -27,6 +33,14 @@ import {
   stripInlineComment,
   unquote,
 } from '../bin/metamask-skills.mjs';
+
+// CI runners have no git identity, and `commit-tree` refuses to run without one.
+const GIT_IDENTITY = {
+  GIT_AUTHOR_NAME: 'test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
+};
 
 describe('repoNameFromGitHubUrl', () => {
   test('parses https, ssh, .git, fragment, and trailing forms', () => {
@@ -206,6 +220,58 @@ describe('arg parsing', () => {
   });
 });
 
+describe('bashCandidates', () => {
+  test('probes $BASH and the Unix locations outside Windows', () => {
+    assert.deepEqual(bashCandidates({ platform: 'darwin', env: { BASH: '/custom/bash' } }), [
+      '/custom/bash',
+      '/opt/homebrew/bin/bash',
+      '/usr/local/bin/bash',
+      '/bin/bash',
+    ]);
+  });
+
+  test('probes Git for Windows install locations and no Unix paths on Windows', () => {
+    const candidates = bashCandidates({
+      platform: 'win32',
+      env: { ProgramFiles: 'C:\\Program Files' },
+      gitExecutables: () => [],
+    });
+    assert.deepEqual(candidates, [
+      'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
+      'C:\\Program Files\\Git\\bin\\bash.exe',
+    ]);
+  });
+
+  test('derives the bash next to the git found on PATH', () => {
+    const candidates = bashCandidates({
+      platform: 'win32',
+      env: {},
+      gitExecutables: () => [
+        'C:\\Program Files (x86)\\SmartGit\\git\\cmd\\git.exe',
+        'D:\\tools\\Git\\mingw64\\bin\\git.exe',
+      ],
+    });
+    assert.ok(candidates.includes('C:\\Program Files (x86)\\SmartGit\\git\\usr\\bin\\bash.exe'));
+    assert.ok(candidates.includes('D:\\tools\\Git\\usr\\bin\\bash.exe'));
+  });
+
+  test('finds the Git directories next to a usr\\bin Bash', () => {
+    assert.deepEqual(gitDirsForBash('C:\\Program Files (x86)\\SmartGit\\git\\usr\\bin\\bash.exe'), [
+      'C:\\Program Files (x86)\\SmartGit\\git\\cmd',
+      'C:\\Program Files (x86)\\SmartGit\\git\\mingw64\\bin',
+    ]);
+  });
+
+  test('finds the Git directories next to a bin Bash', () => {
+    assert.deepEqual(gitDirsForBash('D:\\tools\\Git\\bin\\bash.exe'), ['D:\\tools\\Git\\cmd', 'D:\\tools\\Git\\mingw64\\bin']);
+  });
+
+  test('tries an exported $BASH first on Windows', () => {
+    const [first] = bashCandidates({ platform: 'win32', env: { BASH: 'C:\\msys64\\usr\\bin\\bash.exe' }, gitExecutables: () => [] });
+    assert.equal(first, 'C:\\msys64\\usr\\bin\\bash.exe');
+  });
+});
+
 describe('shouldSkipPostinstall', () => {
   test('skips when explicitly disabled or in CI without force', () => {
     assert.equal(shouldSkipPostinstall({ SKILLS_SKIP_POSTINSTALL: '1' }), true);
@@ -276,5 +342,113 @@ describe('collectSkills (fixture)', () => {
 
   test('returns empty for a source without skills', () => {
     assert.deepEqual(collectSkills([path.join(root, 'nonexistent')], 'core'), []);
+  });
+});
+
+describe('cacheHoldsPinnedRef', () => {
+  let root;
+  const git = (cwd, ...args) =>
+    spawnSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, ...GIT_IDENTITY },
+    });
+  const pinnedTag = () =>
+    `v${JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version}`;
+
+  function makeCache(tagToCheckOut) {
+    const cache = mkdtempSync(path.join(root, 'cache-'));
+    mkdirSync(path.join(cache, 'domains'), { recursive: true });
+    mkdirSync(path.join(cache, 'tools'), { recursive: true });
+    writeFileSync(path.join(cache, 'domains', 'a.md'), 'a\n');
+    git(cache, 'init', '-q');
+    git(cache, 'add', '-A');
+    const tree = git(cache, 'write-tree').stdout.trim();
+    const older = git(cache, 'commit-tree', tree, '-m', 'older').stdout.trim();
+    git(cache, 'update-ref', 'HEAD', older);
+    git(cache, 'tag', 'v0.0.1-old', older);
+    const current = git(cache, 'commit-tree', tree, '-p', older, '-m', 'current').stdout.trim();
+    git(cache, 'tag', pinnedTag(), current);
+    git(cache, 'update-ref', 'HEAD', tagToCheckOut === 'pinned' ? current : older);
+    return cache;
+  }
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-cacheref-'));
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('a cache left at an earlier tag does not outrank the bundled content', () => {
+    const stale = makeCache('old');
+    // The content check alone passes here, so it cannot tell a stale copy from a current
+    // one. The ref check is what separates them.
+    assert.equal(hasSkillsSource(stale), true);
+    assert.equal(cacheHoldsPinnedRef(stale), false);
+  });
+
+  test('a cache sitting on the pinned tag is used', () => {
+    assert.equal(cacheHoldsPinnedRef(makeCache('pinned')), true);
+  });
+
+  test('a directory with no skills source is never used', () => {
+    const empty = mkdtempSync(path.join(root, 'empty-'));
+    assert.equal(cacheHoldsPinnedRef(empty), false);
+  });
+});
+
+describe('a missing release tag fails closed', () => {
+  let root;
+  let target;
+  let cache;
+  let pinnedHead;
+  const git = (cwd, ...args) =>
+    spawnSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      env: { ...process.env, ...GIT_IDENTITY },
+    });
+  const MARKER = 'FALLBACK_MARKER.md';
+
+  before(() => {
+    root = mkdtempSync(path.join(os.tmpdir(), 'mms-failclosed-'));
+    const origin = path.join(root, 'origin.git');
+    const work = path.join(root, 'work');
+    spawnSync('git', ['init', '-q', '--bare', origin]);
+    mkdirSync(path.join(work, 'domains'), { recursive: true });
+    mkdirSync(path.join(work, 'tools'), { recursive: true });
+    writeFileSync(path.join(work, 'domains', 'a.md'), 'a\n');
+    git(work, 'init', '-q');
+    git(work, 'add', '-A');
+    let tree = git(work, 'write-tree').stdout.trim();
+    const first = git(work, 'commit-tree', tree, '-m', 'first').stdout.trim();
+    // `main` carries a marker the pinned tag does not. The tag itself is never created,
+    // so anything that reaches the marker reached it by widening to the branch.
+    writeFileSync(path.join(work, MARKER), 'reached main\n');
+    git(work, 'add', '-A');
+    tree = git(work, 'write-tree').stdout.trim();
+    const second = git(work, 'commit-tree', tree, '-p', first, '-m', 'second').stdout.trim();
+    git(work, 'update-ref', 'refs/heads/main', second);
+    git(work, 'remote', 'add', 'origin', origin);
+    git(work, 'push', '-q', 'origin', 'main');
+
+    target = path.join(root, 'target');
+    cache = path.join(target, '.skills-cache', 'metamask-skills');
+    mkdirSync(path.dirname(cache), { recursive: true });
+    spawnSync('git', ['clone', '-q', origin, cache]);
+    git(cache, 'reset', '-q', '--hard', first);
+    pinnedHead = git(cache, 'rev-parse', 'HEAD').stdout.trim();
+  });
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  test('the refresh reports failure instead of installing something else', () => {
+    assert.equal(ensurePublicSkillsCache(target), false);
+  });
+
+  test('it does not widen to main', () => {
+    assert.equal(existsSync(path.join(cache, MARKER)), false, 'the cache was updated from main');
+    assert.equal(git(cache, 'rev-parse', 'HEAD').stdout.trim(), pinnedHead, 'the cache HEAD moved');
+  });
+
+  test('the unpinned cache is not used as the skills source', () => {
+    assert.equal(cacheHoldsPinnedRef(cache), false);
   });
 });

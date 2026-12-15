@@ -55,6 +55,17 @@ For a dispatched task, run `node <installed-skill>/scripts/resolve-scope.mjs --f
 
 `expectedHeadSha`/`expectedBaseSha` bind the request to known commits; the resolver rejects a mismatch, reads Git and provider data without checking out code or launching an app, and never overwrites a frozen scope. On resume, reuse the artifact and its SHA. A request whose scope input differs from a frozen `qa-scope-request.json` for the same target (any key, `remoteFeatureFlags` included) is a new task, never a resume.
 
+### Warm re-run from a prior QA, optional
+
+A new task at a later head can start from an earlier QA run's drafts. Standalone, `--from-qa <prior-task-or-bundle>` stages them before freezing the scope, then passes the staged manifest to the resolver:
+
+```bash
+node <installed-skill>/scripts/stage-prior-qa.mjs --from <prior-task-or-bundle> --out <task>/inputs/prior-qa
+node <installed-skill>/scripts/resolve-scope.mjs --input <task>/inputs/qa-scope-request.json --out <task>/artifacts/qa-scope.json --prior-qa <task>/inputs/prior-qa
+```
+
+Staging copies only the allowlisted scope, proof, recipe, coverage, learnings, report data, suite documents and regular files under `task-actions/`; it never copies screenshots, recordings, logs, traces or credentials, refuses symlinks and never replaces an existing directory. A dispatched task arrives with `priorQa` in `inputs/qa.json` and `<task>/inputs/prior-qa/` already staged; `--farm-input` forwards it into the request. The frozen scope gains `priorQa` with `deltaRelation` (`fast-forward` or `rewritten`), `deltaCommits` and `deltaFiles`; every other field is unchanged. A prior head equal to the new head is refused: resume that task or `--reselect` instead. Execute it with the warm protocol in `/mms-recipe-cook/references/qa.md`.
+
 ## 6. Execute and finalize
 
 Follow the materialized checklist and `/mms-recipe-cook/references/qa.md`. Save an index containing `packages` (case id → retained run package dir) and `smoke` (`caseId`, `proofTarget`), then run `node <installed-skill>/scripts/finalize-qa.mjs --task <task> --index <index.json>`. It validates the retained packages and emits portable `artifacts/qa-proof.json`; missing or failed packages block finalization, so preserve their evidence and report the gap.

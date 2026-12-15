@@ -40,18 +40,21 @@ mkdir -p "$artifacts"
 # Hosted receipts identify the task CLI; the selected runtime is a separate retained input.
 if [ -f "$receipt" ] && [ "$(node -e 'process.stdout.write(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).source?.kind || "")' "$receipt")" = task-retained ]; then
   HARNESS_RECOMMENDED_VERSION="$HARNESS_RECOMMENDED_VERSION" HARNESS_PACKAGE_SPEC="$HARNESS_PACKAGE_SPEC" \
+    HARNESS_ACCEPTED_PACKAGE_NAMES="${HARNESS_ACCEPTED_PACKAGE_NAMES:-$HARNESS_PACKAGE_NAME}" \
     exec node "$script_dir/verify-harness.mjs" "$task_dir" --runtime
 fi
 
 inspect_executable() {
-  node - "$1" "$HARNESS_PACKAGE_NAME" "${2:-}" "$receipt" <<'NODE'
+  node - "$1" "${HARNESS_ACCEPTED_PACKAGE_NAMES:-$HARNESS_PACKAGE_NAME}" "$HARNESS_PACKAGE_NAME" "${2:-}" "$receipt" <<'NODE'
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
 const { spawnSync } = require('node:child_process');
 
-const [candidate, expectedName, expectedVersion, receiptPath] = process.argv.slice(2);
+const [candidate, acceptedNamesRaw, expectedName, expectedVersion, receiptPath] = process.argv.slice(2);
+const acceptedNames = new Set(acceptedNamesRaw.split(/\s+/).filter(Boolean));
+acceptedNames.add(expectedName);
 let executable;
 try {
   executable = fs.realpathSync(candidate);
@@ -67,7 +70,7 @@ while (true) {
   const packagePath = path.join(packageRoot, 'package.json');
   try {
     const candidatePackage = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-    if (candidatePackage.name === expectedName) {
+    if (acceptedNames.has(candidatePackage.name)) {
       packageJson = candidatePackage;
       break;
     }
@@ -79,12 +82,12 @@ while (true) {
 
 if (!packageJson) {
   const identity = packageJson ? `${packageJson.name}@${packageJson.version ?? 'unknown'}` : 'unknown package';
-  const supported = expectedVersion ? `${expectedName}@${expectedVersion}` : expectedName;
+  const supported = expectedVersion ? `${expectedName}@${expectedVersion}` : [...acceptedNames].join(' or ');
   console.error(`resolve-harness: refused ${identity}; expected ${supported}.`);
   process.exit(1);
 }
-if (expectedVersion && packageJson.version !== expectedVersion) {
-  console.error(`resolve-harness: installed ${expectedName}@${packageJson.version}; expected ${expectedName}@${expectedVersion}.`);
+if (expectedVersion && (packageJson.name !== expectedName || packageJson.version !== expectedVersion)) {
+  console.error(`resolve-harness: installed ${packageJson.name}@${packageJson.version}; expected ${expectedName}@${expectedVersion}.`);
   process.exit(1);
 }
 
@@ -134,6 +137,25 @@ const findPackageRoot = (entry, expectedName) => {
   }
   throw new Error(`resolve-harness: could not locate runtime package ${expectedName}`);
 };
+const resolveDependencyRoot = (fromDir, requireFromDir, dependency) => {
+  try {
+    return findPackageRoot(requireFromDir.resolve(dependency), dependency);
+  } catch (error) {
+    if (error?.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED' && error?.code !== 'MODULE_NOT_FOUND') throw error;
+  }
+  let dir = fs.realpathSync(fromDir);
+  while (true) {
+    const candidate = path.join(dir, 'node_modules', dependency);
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(candidate, 'package.json'), 'utf8'));
+      if (manifest.name === dependency) return fs.realpathSync(candidate);
+    } catch {}
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  throw new Error(`resolve-harness: could not locate runtime package ${dependency}`);
+};
 const addRuntimePackage = (runtimeRoot) => {
   const realRoot = fs.realpathSync(runtimeRoot);
   if (visitedRuntimePackages.has(realRoot)) return;
@@ -159,13 +181,43 @@ const addRuntimePackage = (runtimeRoot) => {
   addRuntimeEntry(realRoot, '');
   const requireFromPackage = createRequire(path.join(realRoot, 'package.json'));
   for (const dependency of Object.keys(manifest.dependencies ?? {}).sort()) {
-    const entry = requireFromPackage.resolve(dependency);
-    addRuntimePackage(findPackageRoot(entry, dependency));
+    addRuntimePackage(resolveDependencyRoot(realRoot, requireFromPackage, dependency));
   }
 };
+const collectBundledEngineDependencies = (engineRoot, declaredDependencies) => {
+  const deps = new Set();
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!isRunnerState(entry.name)) walk(full);
+      } else if (entry.isFile() && /\.[cm]?js$/.test(entry.name)) {
+        const source = fs.readFileSync(full, 'utf8');
+        for (const match of source.matchAll(/(?:from|import|require\d*(?:\.resolve)?|import\.meta\.resolve)\s*\(?\s*['"]([^'"./][^'"]*)['"]/g)) {
+          const spec = match[1];
+          if (spec.startsWith('node:')) continue;
+          const pkg = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+          if (Object.hasOwn(declaredDependencies, pkg)) deps.add(pkg);
+        }
+      }
+    }
+  };
+  walk(engineRoot);
+  return [...deps].sort();
+};
+const requireFromHarness = createRequire(path.join(packageRoot, 'package.json'));
+const bundledEngine = path.join(packageRoot, 'dist/engine/cli/harness/index.js');
 try {
-  const requireFromHarness = createRequire(path.join(packageRoot, 'package.json'));
-  addRuntimePackage(findPackageRoot(requireFromHarness.resolve('@farmslot/recipe-cli'), '@farmslot/recipe-cli'));
+  // Standalone harnesses bundle the validator engine under dist/engine/
+  // (already hashed above). Fail closed if unbuilt, and lock the runtime
+  // dependencies loaded by dist/engine/.
+  if (!fs.existsSync(bundledEngine)) {
+    throw new Error('harness is missing built engine (dist/engine/cli/harness/index.js)');
+  }
+  const engineDeps = collectBundledEngineDependencies(path.join(packageRoot, 'dist/engine'), packageJson.dependencies ?? {});
+  for (const dependency of engineDeps) {
+    addRuntimePackage(resolveDependencyRoot(packageRoot, requireFromHarness, dependency));
+  }
 } catch (error) {
   console.error(`resolve-harness: could not lock the recipe validator runtime: ${error.message}`);
   process.exit(1);

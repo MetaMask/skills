@@ -2,10 +2,62 @@
 // Presentation only: consumes recorded verdicts; never evaluates or changes proof.
 import { readFile, realpath, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createReadStream, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ACCEPTED_HARNESS_PACKAGES = new Set(
+  (process.env.HARNESS_ACCEPTED_PACKAGE_NAMES || '@metamask/metamask-harness @metamask/experimental-metamask-harness @deeeed/metamask-harness')
+    .split(/\s+/)
+    .filter(Boolean),
+);
+
+async function isAcceptedHarnessPackage(root) {
+  try {
+    const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
+    return Boolean(manifest && ACCEPTED_HARNESS_PACKAGES.has(manifest.name));
+  } catch {
+    return false;
+  }
+}
+
+async function resolveProtocolModule(artifactsRoot, lock) {
+  const candidates = [];
+  if (typeof lock?.source?.packageRoot === 'string' && lock.source.packageRoot) {
+    candidates.push(lock.source.packageRoot);
+  }
+  if (lock?.source?.kind === 'task-retained') {
+    if (Array.isArray(lock.retainedInputs)) {
+      try {
+        const selected = JSON.parse(await readFile(path.join(path.dirname(artifactsRoot), 'inputs/recipe-binding.json'), 'utf8'));
+        const providerRoot = selected?.provider?.root;
+        const retained = typeof providerRoot === 'string' && providerRoot
+          ? lock.retainedInputs.find(
+              entry => entry && typeof entry.source === 'string' && typeof entry.path === 'string'
+                && (providerRoot === entry.source || providerRoot.startsWith(`${entry.source}${path.sep}`)),
+            )
+          : null;
+        if (retained) {
+          const candidate = path.join(retained.path, path.relative(retained.source, providerRoot));
+          if (!candidates.includes(candidate) && (await isAcceptedHarnessPackage(candidate))) candidates.push(candidate);
+        }
+      } catch {
+        // recipe-binding.json is optional when falling back to MM_HARNESS_PACKAGE_ROOT.
+      }
+    }
+    const installed = process.env.MM_HARNESS_PACKAGE_ROOT;
+    if (installed && !candidates.includes(installed) && (await isAcceptedHarnessPackage(installed))) {
+      candidates.push(installed);
+    }
+  }
+  for (const root of candidates) {
+    for (const relative of ['dist/core/index.js', 'dist/engine/core/index.js']) {
+      const candidate = path.join(root, relative);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
 const required = (value, label) => {
@@ -40,7 +92,30 @@ function coverage(criteria) {
 const criteriaFor = (data, sourceId) => data.criteria.filter(c => c.sourceId === sourceId);
 const coverageBadge = rows => { const c = coverage(rows); return `<span class="badge ${c.tone}">${c.label}</span> <span class="coverage-count">${c.passed}/${c.total} criteria proved</span>`; };
 
-const criterionBadge = criterion => criterion.verdict !== 'UNTESTABLE' ? badge(criterion.verdict) : `<span class="badge ${criterion.coverageState === 'blocked' ? 'gap' : 'unknown'}">${escape(({ 'not-run': 'NOT RUN', 'incomplete-evidence': 'INCOMPLETE PROOF', blocked: 'BLOCKED' })[criterion.coverageState] ?? 'NOT PROVED')}</span>`;
+// Warm QA metadata: how the head moved since the prior QA run whose drafts were reused.
+const DELTA_FILE_LIMIT = 50;
+const PRIOR_OUTCOMES = { pass: ['pass', 'PASS'], fail: ['fail', 'FAIL'], not_executed: ['unknown', 'NOT EXECUTED'] };
+function warmDelta(prior, build) {
+  if (prior == null) return '';
+  const sha = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+  if (!sha.test(prior.headSha ?? '')) throw new Error('Prior QA head must be the full prior HEAD SHA');
+  const target = prior.targetHeadSha ?? build?.commit;
+  if (!sha.test(target ?? '')) throw new Error('Warm QA delta needs the target head: record testedBuild or priorQa.targetHeadSha');
+  if (!['fast-forward', 'rewritten', 'identical'].includes(prior.deltaRelation)) throw new Error('Prior QA deltaRelation must be fast-forward, rewritten or identical');
+  if (!Array.isArray(prior.deltaFiles) || prior.deltaFiles.some(file => typeof file?.status !== 'string' || typeof file?.path !== 'string'))
+    throw new Error('Prior QA deltaFiles must list {status, path} entries from qa-scope.json');
+  const outcomes = Object.entries(prior.priorCaseOutcomes ?? {});
+  for (const [id, value] of outcomes) if (!Object.hasOwn(PRIOR_OUTCOMES, value)) throw new Error(`Unknown prior case outcome for ${id}`);
+  const files = prior.deltaFiles.slice(0, DELTA_FILE_LIMIT).map(file => `<li><code>${escape(file.status)}</code> ${escape(file.path)}</li>`).join('');
+  const more = prior.deltaFiles.length - DELTA_FILE_LIMIT;
+  return `<section id="report-warm-delta" class="scope"><h2>Warm QA Delta (<code>${escape(prior.headSha.slice(0, 7))}</code> -&gt; <code>${escape(target.slice(0, 7))}</code>)</h2>
+  <p>Relation: <strong>${escape(prior.deltaRelation)}</strong> · ${prior.deltaFiles.length} changed files since the prior QA head.</p>
+  ${files ? `<details open><summary>Changed files</summary><ul>${files}</ul>${more > 0 ? `<p class="note">${more} more changed files are listed in qa-scope.json.</p>` : ''}</details>` : ''}
+  ${outcomes.length ? `<details><summary>Prior case outcomes</summary><ul>${outcomes.map(([id, value]) => `<li><code>${escape(id)}</code> · <span class="badge ${PRIOR_OUTCOMES[value][0]}">${PRIOR_OUTCOMES[value][1]}</span></li>`).join('')}</ul></details>` : ''}
+  <p class="note">Prior results guide triage only; every verdict in this report was proved at this head.</p></section>`;
+}
+
+const criterionBadge = criterion =>criterion.verdict !== 'UNTESTABLE' ? badge(criterion.verdict) : `<span class="badge ${criterion.coverageState === 'blocked' ? 'gap' : 'unknown'}">${escape(({ 'not-run': 'NOT RUN', 'incomplete-evidence': 'INCOMPLETE PROOF', blocked: 'BLOCKED' })[criterion.coverageState] ?? 'NOT PROVED')}</span>`;
 
 
 export async function renderReport(data, assetRoot) {
@@ -55,6 +130,7 @@ export async function renderReport(data, assetRoot) {
   const buildIdentity = build
     ? `${escape(build.name)} ${escape(build.version)} · ${escape(build.branch)} @ <abbr title="${escape(build.commit)}">${escape(build.commit.slice(0, 8))}</abbr>`
     : 'Tested app version, branch and HEAD were not recorded.';
+  const warm = warmDelta(data.priorQa, build);
   if (!Array.isArray(data.sources) || !Array.isArray(data.criteria) || !data.criteria.length)
     throw new Error('Sources and frozen criteria are required');
   const sources = new Map();
@@ -138,8 +214,9 @@ export async function renderReport(data, assetRoot) {
       if (!timelineFile.startsWith(root + path.sep)) throw new Error('Timeline escapes the artifact directory');
       const timeline = JSON.parse(await readFile(timelineFile, 'utf8'));
       const lock = JSON.parse(await readFile(path.join(root, 'harness-provenance.json'), 'utf8'));
-      const require = createRequire(path.join(lock.source.packageRoot, 'package.json'));
-      const protocol = await import(pathToFileURL(require.resolve('@farmslot/protocol')).href);
+      const bundledProtocol = await resolveProtocolModule(root, lock);
+      if (!bundledProtocol) throw new Error('Locked harness is missing built core protocol module');
+      const protocol = await import(pathToFileURL(bundledProtocol).href);
       if (typeof protocol.validateRecipeRecordingTimelineDocument !== 'function' || protocol.validateRecipeRecordingTimelineDocument(timeline).status !== 'valid')
         throw new Error('Locked protocol must validate the recording timeline');
       const hash = createHash('sha256');
@@ -192,6 +269,7 @@ export async function renderReport(data, assetRoot) {
   :root{color-scheme:light;font:16px/1.55 system-ui,-apple-system,sans-serif;color:#202b3b;background:#f2f5f8}*{box-sizing:border-box}html{scroll-padding-top:78px}.quick-nav{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #cdd8e5;display:flex;align-items:center;gap:18px;padding:12px 24px;box-shadow:0 2px 8px #2030500a}.quick-nav>a{font-size:14px;font-weight:650;white-space:nowrap}.quick-nav>details{position:relative;font-size:14px;flex:1}.quick-nav summary{cursor:pointer;font-weight:650}.quick-nav ol{position:absolute;top:25px;left:0;max-height:65vh;width:min(650px,80vw);overflow:auto;margin:0;padding:16px 28px;background:#fff;border:1px solid #cdd8e5;border-radius:8px;box-shadow:0 8px 24px #20305020}.quick-nav li{padding:6px 0}.quick-nav .badge{display:inline-block;margin-top:4px}.quick-nav .coverage-count{display:inline}.quick-nav a:focus-visible{outline:2px solid #2452b8;outline-offset:3px}body{margin:0}main{max-width:1100px;margin:auto;padding:40px 24px 80px}h1{font-size:clamp(26px,4vw,42px);line-height:1.2;letter-spacing:-.035em;margin:10px 0 20px}h2{font-size:20px;line-height:1.35;margin:0}a{color:#2452b8;text-decoration-thickness:1px;text-underline-offset:3px}p{margin:12px 0}.eyebrow{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:#526274;margin:0 0 6px}.intro,.change,.findings,.scope,.next,.evidence,.toc{background:#fff;border:1px solid #dae2eb;border-radius:12px;padding:24px;margin:18px 0}.intro{border-top:5px solid #b96a08}.badge{font-size:12px;font-weight:750;border-radius:5px;padding:4px 8px;white-space:nowrap}.pass{color:#14623e;background:#dff4e7}.fail{color:#9d263b;background:#fde3e8}.gap{color:#80520c;background:#fff0cd}.unknown{color:#435266;background:#e9eef4}.coverage-count{font-size:12px;color:#526274;display:block;margin-top:5px}.toc li{padding:8px 0}.toc .badge{display:inline-block;margin:6px 4px 6px 0}.toc summary{cursor:pointer}.toc li:has(> .badge.pass){border-left:4px solid #269761}.toc li:has(> .badge.gap){border-left:4px solid #c38818}.toc li:has(> .badge.unknown){border-left:4px solid #8b98a8}.toc li:has(> .badge.fail){border-left:4px solid #b93850}.toc>ol>li{padding-left:12px}.metrics{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}.metric{background:#f5f7fa;border-radius:8px;padding:12px 18px;min-width:130px}.metric b{font-size:28px;display:block}.metric span{font-size:13px;color:#526274}.note{font-size:14px;color:#526274}.change>header{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;margin-bottom:18px}.coverage{font-weight:700;white-space:nowrap}.criterion{border-top:1px solid #e3e8ef;padding:12px 0}.criterion summary{cursor:pointer;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.criterion summary strong{flex:1;min-width:200px}.criterion code{color:#66768a;font-size:11px}.criterion:has(.criterion-body:target){outline:3px solid #7aa7e6;outline-offset:4px;display:block!important}.criterion:has(.criterion-body:target)>:not(summary){display:block!important}.change:has(.criterion-body:target){display:block!important}.criterion-body{padding:12px 0 4px 12px}.verbatim{white-space:pre-wrap;background:#f5f7fa;border-radius:8px;padding:16px;font-size:14px}.finding{border-top:1px solid #e3e8ef;margin-top:16px;padding-top:16px}.filter{display:inline-flex;gap:8px;border:1px solid #ccd6e2;border-radius:8px;padding:8px 14px;margin:8px 8px 8px 0;cursor:pointer;background:white}.report:has(#filter-gaps:checked) .criterion[data-outside-plan=true][data-verdict=UNTESTABLE],.report:has(#filter-gaps:checked) .change[data-status=OUTSIDE],.report:has(#filter-gaps:checked) .criterion[data-verdict=PASS],.report:has(#filter-gaps:checked) .change[data-status=PASS]{display:none}.report:has(#filter-pass:checked) .criterion:not([data-verdict=PASS]){display:none}.scope dl{display:grid;grid-template-columns:170px 1fr;gap:12px}.scope dt{font-weight:650}.scope dd{margin:0;overflow-wrap:anywhere}.scope summary{cursor:pointer;font-weight:700}figure{margin:24px 0}figure video{display:block;max-width:100%;max-height:600px;margin:auto}figure img{display:block;max-height:600px;max-width:100%;margin:auto;border:1px solid #d5dfe8;border-radius:8px}figcaption{font-size:14px;color:#526274;margin-top:10px;text-align:center}footer{font-size:12px;color:#66768a;overflow-wrap:anywhere}li{margin:8px 0}@media(max-width:600px){.quick-nav{gap:10px;padding:10px 12px;flex-wrap:wrap}.quick-nav>details{flex:initial}main{padding:20px 12px}.intro,.change,.findings,.scope,.next,.evidence,.toc{padding:16px}.scope dl{grid-template-columns:1fr}.change>header{gap:12px;flex-wrap:wrap}}@media print{.quick-nav{display:none}body{background:white}main{padding:0}.filter{display:none}.criterion-body{display:block!important}.change{break-inside:avoid}}
   </style></head><body><nav class="quick-nav" aria-label="Quick report navigation"><a href="#report-summary">Summary</a><a href="#report-findings">Findings</a><a href="#report-contents">Contents</a><details><summary>Jump to a change</summary><ol>${[...sources.values()].map((source,index) => `<li><a href="#change-${index+1}">${escape(source.label || source.id)} · ${escape(source.title)}</a> ${sourceCoverage(criteriaFor(data, source.id))}</li>`).join('')}</ol></details><a href="#report-next">Next steps</a></nav><main class="report"><p class="eyebrow">${escape(data.subtitle || 'QA validation report')}</p><h1>${escape(data.title)}</h1><p class="build-identity">${buildIdentity}</p>
   <section id="report-summary" class="intro">${badge(data.verdict)}<p>${escape(data.summary)}</p><div class="metrics"><div class="metric"><b>${data.criteria.length}</b><span>frozen criteria</span></div><div class="metric"><b>${count('PASS')}</b><span>proved</span></div><div class="metric"><b>${count('UNTESTABLE')}</b><span>not proved</span></div><div class="metric"><b>${count('FAIL')}</b><span>failed criteria</span></div></div><p class="note">${escape(data.boundary || 'Completion of the QA session does not imply every criterion passed or approval to release.')}</p></section>
+  ${warm}
   ${selectedIds ? `<section class="scope"><h2>Selected plan: ${escape(data.plan.level)}</h2><p>${planCoverage(data.criteria)}</p><p>Selection recorded in ${link(data.plan.evidence.url, data.plan.evidence.label)}. Full acceptance coverage remains separate from this plan's result.</p></section>` : ''}
   <section id="report-next" class="next"><h2>What happens next</h2><ol>${(data.nextSteps ?? []).map(s => `<li>${escape(s)}</li>`).join('')}</ol></section>
   <section id="report-findings" class="findings"><h2>Findings and coverage gaps</h2>${(data.findings ?? []).map(f => `<article class="finding"><p class="eyebrow">${escape(f.kind)} · ${escape(f.id)}</p><h2>${escape(f.title)}</h2><p>${escape(f.detail)}</p><p><strong>Next action:</strong> ${escape(f.nextAction)}</p></article>`).join('') || '<p>No findings recorded. Consult coverage below for unproved criteria.</p>'}</section>

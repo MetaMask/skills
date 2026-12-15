@@ -1,8 +1,7 @@
 // Single source of truth for the skill contribution schema.
 //
-// Imported by the lint-skill-entry validator so that the documented schema and
-// the enforced schema cannot drift apart. The installer's bundle-directory list
-// in tools/install (Bash) mirrors BUNDLE_DIRS; keep the two in sync.
+// Imported by the lint-skill-entry validator and by tools/install.mjs, so that the
+// documented, enforced and installed schemas cannot drift apart.
 
 export const REQUIRED_FRONTMATTER = ['name', 'description'];
 export const OPTIONAL_FRONTMATTER = ['maturity', 'base', 'scope', 'metadata', 'disable-model-invocation'];
@@ -39,7 +38,7 @@ export const BUNDLE_DIRS = ['references', 'scripts', 'assets', 'adapters', 'work
 // dir. Anything else is rejected, because the installer does not ship it and any
 // reference to it would dangle post-install. Native agents/ policy is allowed for direct source consumers; the installer generates its own runner metadata. `knowledge/` is not listed here
 // because it is a per-DOMAIN directory, never a skill sibling; the installer
-// delivers it via copy_domain_knowledge.
+// delivers it via copyKnowledge.
 export const ALLOWED_SIBLING_DIRS = [...BUNDLE_DIRS, 'repos', 'agents'];
 
 export const KNOWN_REPOS = ['metamask-extension', 'metamask-mobile', 'core'];

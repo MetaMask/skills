@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { access, readFile, realpath } from 'node:fs/promises';
 import { constants, existsSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const ACCEPTED_HARNESS_PACKAGES = new Set(
+  (process.env.HARNESS_ACCEPTED_PACKAGE_NAMES || '@metamask/metamask-harness @metamask/experimental-metamask-harness @deeeed/metamask-harness')
+    .split(/\s+/)
+    .filter(Boolean),
+);
 
 function meetsRecommended(version, recommended) {
   const parse = (value) => {
@@ -19,8 +24,10 @@ function meetsRecommended(version, recommended) {
 
 async function installedSdk() {
   assert(process.env.MM_HARNESS_PACKAGE_ROOT, 'Retained task verification requires MM_HARNESS_PACKAGE_ROOT');
-  const installed = createRequire(path.join(process.env.MM_HARNESS_PACKAGE_ROOT, 'package.json'));
-  return import(pathToFileURL(installed.resolve('@farmslot/recipe-cli/harness')).href);
+  const root = process.env.MM_HARNESS_PACKAGE_ROOT;
+  const bundled = path.join(root, 'dist/engine/cli/harness/index.js');
+  assert(existsSync(bundled), `Installed harness is missing built engine: ${bundled}`);
+  return import(pathToFileURL(bundled).href);
 }
 
 /** Verify each task through its producer's receipt contract without replacing its tooling. */
@@ -74,7 +81,7 @@ export async function recordedHarnessExecutable(task, lock) {
     }
   }
   const manifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
-  assert.equal(manifest.name, '@deeeed/metamask-harness', 'Selected provider is not the MetaMask harness');
+  assert(ACCEPTED_HARNESS_PACKAGES.has(manifest.name), 'Selected provider is not the MetaMask harness');
   const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin?.['mm-harness'];
   assert(typeof bin === 'string' && bin, 'Selected provider has no mm-harness executable');
   const executable = override ?? await realpath(path.resolve(root, bin));
