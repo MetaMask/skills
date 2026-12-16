@@ -83,9 +83,12 @@ Follow the tag names a feature already uses:
   `isNetworkError` in `app/components/UI/Predict/utils/predictErrorHandler.ts`
   is the most complete list today. It treats `net::ERR_CERT_*` and
   `net::ERR_SSL_*` as not connectivity, so TLS failures still reach Sentry, and
-  it counts only 408 and 504 as connectivity among HTTP statuses. Reuse its
-  patterns (or move it to `app/util` in a separate change) rather than writing
-  a new list.
+  it counts only 408 and 504 as connectivity among HTTP statuses. Code outside
+  Predict cannot import it: the Predict boundary in `.eslintrc.js`
+  (`predictBoundaryZones`) allows only `app/components/UI/PredictNext/index.ts`,
+  and `import-x/no-restricted-paths` fails any other import from
+  `app/components/UI/Predict/`. Copy its patterns, or move the matcher to
+  `app/util` in a separate change first, rather than writing a new list.
 - **Skip the request instead:** `useNetworkTier()` returns `'NONE'` when the
   device is offline. Pause polling on `'NONE'`, and do not treat `null`
   (unknown) as offline (`mms-device-capability`).
