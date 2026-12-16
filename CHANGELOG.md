@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Update `ui/ui-development` with **Text that fits, values that read right**: text wraps in long translations and at the largest font size, truncation only where the design says so, and numbers, currency, and dates through the shared formatters in the user's timezone. Both rules join the review checklist. The MetaMask Mobile checklist names `useFormatters()` and the design-system components that cut text to one line by default.
+- Update `ui/ui-development` with **Text that fits, values that read right**: text wraps in long translations and at the largest font size, truncation only where the design says so, and numbers, currency, and dates through the shared formatters in the user's timezone. Both rules join the review checklist. The MetaMask Mobile checklist names `useFormatters()` and the design-system components that cut text to one line by default. ([#401](https://github.com/MetaMask/skills/pull/401))
 
 - Remove remaining `twClassName` references across `testing/mobile-testing`, `testing/knowledge/testing-layers.md`, `performance/check-nesting`, and `coding/coding-guidelines` so Mobile guidance refers only to `className` (and notes checking installed types before moving `className` onto a child in `check-nesting`).
 - `recipe-setup`: recommend harness 0.101.26, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385), [#395](https://github.com/MetaMask/skills/pull/395))
