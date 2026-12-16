@@ -3,53 +3,21 @@ name: Publish Release
 on:
   workflow_call:
     secrets:
-      NPM_TOKEN:
-        required: false
       SLACK_WEBHOOK_URL:
         required: true
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  publish-npm-dry-run:
-    name: Publish to NPM (dry run)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout and setup environment
-        uses: MetaMask/action-checkout-and-setup@0543b5929698c71e3ccc6ed24eac87825669b5de # v3.5.0
-        with:
-          is-high-risk-environment: true
-          ref: ${{ github.sha }}
-      - name: Dry Run Publish
-        uses: MetaMask/action-npm-publish@18df42148c35aabb98e00f9fda127d421af141df # v6.5.0
-        with:
-          slack-webhook-url: ${{ secrets.SLACK_WEBHOOK_URL }}
-          subteam: S042S7RE4AE # @metamask-npm-publishers
-
   publish-npm:
-    name: Publish to NPM
-    needs: publish-npm-dry-run
-    runs-on: ubuntu-latest
-    environment: npm-publish
+    name: Publish to npm
     permissions:
       contents: read
       id-token: write
-    steps:
-      - name: Checkout and setup environment
-        uses: MetaMask/action-checkout-and-setup@0543b5929698c71e3ccc6ed24eac87825669b5de # v3.5.0
-        with:
-          is-high-risk-environment: true
-          ref: ${{ github.sha }}
-      - name: Publish
-        uses: MetaMask/action-npm-publish@18df42148c35aabb98e00f9fda127d421af141df # v6.5.0
-        with:
-          # This `NPM_TOKEN` needs to be manually set to publish a package for
-          # the first time only.
-          # Look in the repository settings under "Environments", and set this
-          # token in the `npm-publish` environment, and delete it after the
-          # initial publish.
-          npm-token: ${{ secrets.NPM_TOKEN }}
+      pull-requests: read
+    uses: MetaMask/action-npm-publish/.github/workflows/publish.yml@70593c969a8d07fd60e0eeb0a19cb847824110b1 # v8.2.0
+    secrets:
+      SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   publish-release:
     name: Publish to GitHub
@@ -62,7 +30,9 @@ jobs:
         uses: MetaMask/action-checkout-and-setup@0543b5929698c71e3ccc6ed24eac87825669b5de # v3.5.0
         with:
           is-high-risk-environment: true
+          persist-credentials: false
           ref: ${{ github.sha }}
+          skip-install: true
       - uses: MetaMask/action-publish-release@f01f1be110d60fb07d86c880ce3d6bdb353524d3 # v3.3.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
