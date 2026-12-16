@@ -33,6 +33,6 @@ jobs:
           persist-credentials: false
           ref: ${{ github.sha }}
           skip-install: true
-      - uses: MetaMask/action-publish-release@f01f1be110d60fb07d86c880ce3d6bdb353524d3 # v3.3.1
+      - uses: MetaMask/action-publish-release@846c2bad188ee9b9f83a6e02f7f5d9be9fd84e6d # v3.4.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
