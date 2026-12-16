@@ -732,6 +732,11 @@ function processToken(token: Token | null): string | null {
 }
 ```
 
+## Error Reporting
+
+Where a caught error goes (Sentry, Segment or nothing), reporting it once, and
+writing the report: the `error-reporting` skill (`observability/error-reporting`).
+
 ## Checklist for New Code
 
 Before submitting a PR, ensure:

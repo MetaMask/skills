@@ -55,3 +55,4 @@ Whether the MV3 service worker's global scope hooks these handlers the way the w
 ## Related
 
 - `typescript` domain `skills/tsc-blindspots/skill.md`, "Silent failure modes deserve their own pass" — the same weighting applied to reviewing a diff.
+- `observability` domain `skills/error-reporting/skill.md` — where a failure goes (Sentry, Segment or nothing), reporting it once, and writing the report, on every client.

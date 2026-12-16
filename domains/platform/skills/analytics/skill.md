@@ -30,6 +30,8 @@ Use this skill for product event tracking.
 
 Sentry is for **unexpected** errors only. An **expected** error is a failure the app anticipates and already handles, such as a user's device being out of disk space (surfaced to the user with a toast). Reporting those to Sentry buries actionable errors in noise, so track them as an analytics error in Segment instead.
 
+Whether a failure should be reported at all, where to report it once, and how to write the Sentry report: `error-reporting` (`observability/error-reporting`).
+
 ### Decision
 
 ```mermaid
