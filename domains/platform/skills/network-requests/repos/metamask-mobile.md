@@ -55,7 +55,9 @@ One policy serves every query of a service. A screen that makes three queries to
 
 ## Offline and no internet
 
+- In airplane mode MetaMask covers every screen with its own "You're offline" screen within seconds, and returns to the screen underneath once the network is back. A feature's own offline state therefore shows only when requests fail behind a working connection: test that with the no-internet run in `references/simulating-bad-networks.md`.
 - The shared client's `onlineManager` follows NetInfo `isConnected`. Offline, queries pause: `fetchStatus` is `'paused'`, `isPending` stays true and `isLoading` is false. A screen that checks only `isLoading` and `data` renders nothing, and one that checks only `isPending` shows its skeleton forever. Treat `fetchStatus === 'paused'`, or `useNetworkTier()` returning `'NONE'`, as the offline state.
+- The online state is `setOnline(!!state.isConnected)` (`app/core/ReactQueryService/ReactQueryService.ts`), so NetInfo's unknown state (`isConnected: null`, for example just after launch) also pauses queries. A paused query while `useNetworkTier()` is `null` is not offline: keep the loading state, and show the offline state only when the tier is `'NONE'`. Unknown is not bad.
 - A data service's own query client is never mounted, so a fetch it pauses offline may never resume. `CollectiblesApiDataService` sets `networkMode: 'always'` on it, so offline requests fail at once and its read policies retry them.
 - Behind Wi-Fi with no internet, such as a captive portal or a dead VPN, NetInfo still reports connected, so queries run and fail. The time limit and the attempt count decide how long the user waits for the failed state.
 - `focusManager` follows `AppState`, so queries refetch when the app returns to the foreground.

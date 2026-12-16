@@ -20,7 +20,12 @@ How to open a feature offline, with no internet behind a working connection, and
 | **No internet behind a working connection** | A captive portal, a dead VPN, a firewall that drops traffic | The transport still reads Wi-Fi or cellular while every request fails or hangs |
 | **Slow connection**                         | A weak cellular signal, a congested network, a poor VPN     | Requests succeed late or time out, and measured latency can turn slow          |
 
-Run each of the feature's screens in each run. Start from a settled screen, cut the network, open the screen, then restore the network while still on it.
+Run each of the feature's screens in each run, both ways:
+
+- **Broken before opening:** from a settled screen, cut the network, open the feature's screen, then restore the network while still on it.
+- **Broken while open:** open the screen with a working network, cut it, then restore it.
+
+Some faults show only one way. A list opened while requests were failing can stay frozen after they recover, while the same list cut after opening recovers at once.
 
 Use a release build where you can. Debug builds are slower and may load JavaScript over the network themselves.
 
@@ -30,7 +35,7 @@ Record the screen for each run (on Android, `adb shell screenrecord`), and note:
 
 - **First state:** what the screen shows (skeleton, cached data, offline state, error, or nothing) and how long after opening it.
 - **Failed state:** whether an error appears, how long it takes, and whether it offers a retry.
-- **Recovery:** after the network returns, whether the content comes back without leaving the screen or restarting the app, and how long it takes. A screen that still fails minutes later points to retries that never resume or a circuit breaker that stays open.
+- **Recovery:** after the network returns, whether the content comes back without leaving the screen or restarting the app, and how long it takes. A screen that still fails minutes later points to retries that never resume or a circuit breaker that stays open. For live values (prices, balances), take two screenshots 10 s apart after the network returns: identical values mean the stream did not resume, even when the screen looks fine.
 - **Retry burst:** the bytes the app receives in the 30 s after the network returns, against a normal open of the same screen. A burst far above it is stacked retries landing at once. On Android, run `adb shell dumpsys netstats --poll`, then add up `rb` over the app's `uid=<uid>` `tag=0x0` rows of `adb shell dumpsys netstats detail`. Get the uid with `adb shell dumpsys package <package> | grep userId=`.
 
 A screen that stays blank, or spins, for the whole run is a failure of rule 5.
