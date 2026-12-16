@@ -439,10 +439,10 @@ deliberately. It is enforced by `yarn audit:skills` from
 
 Add a call to [`mms-catalogue`](domains/general/skills/catalogue/skill.md) at the point where your skill needs specialist guidance. For example:
 
-- `Read and follow mms-catalogue for the current task before writing the brief.` This assesses every eligible installed description (excluding explicit-only skills) and reads the relevant bodies, including partial matches.
+- `Read and follow mms-catalogue for the current task before writing the brief.` This assesses every installed description and reads the relevant bodies, including partial matches. A relevant explicit-only skill is named as available on explicit request, without reading its body.
 - `Read and follow mms-catalogue for the current task; always include mms-mobile-testing.` This adds the named skill to the default selection, regardless of its description or explicit-only policy.
 
-Reading a skill through the catalogue does not start its workflow. The caller decides when to route and resumes its own workflow afterward. If the runner hides explicit-only skills from its listing, read the installed `mms-catalogue` file directly (for example, `.agents/skills/mms-catalogue/SKILL.md`).
+Reading a skill through the catalogue does not start its workflow. The caller decides when to route and resumes its own workflow afterward. If the runner hides explicit-only skills from its listing, read the installed `mms-catalogue` file directly: `.claude/skills/mms-catalogue/SKILL.md`, `.agents/skills/mms-catalogue/SKILL.md`, or `.cursor/rules/mms-catalogue/mms-catalogue.mdc`.
 
 ### Overlay frontmatter
 
