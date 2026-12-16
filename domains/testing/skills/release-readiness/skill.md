@@ -87,6 +87,11 @@ was applied.
 Also read every skill and reference the overlay lists under **Always read**.
 Read each one before the part that uses it, and record which part used it.
 
+Read each loaded skill in full, including its review checklist, not in pieces.
+A skill used only as background for one checklist line is not applied. When
+a skill has a review checklist or a review mode, apply it to the whole
+feature in Part 1, item by item, and report each item with its result.
+
 ### 4. Map the surface
 
 Use the overlay's map: folders, selectors, controllers and their wiring,
@@ -138,9 +143,12 @@ report.
 
 1. **Run the automated checks** the checklist lists. Start the slow,
    whole-repository ones in the background when the harness allows it.
+   Count warnings as well as errors where the checklist says so: an exit
+   code of 0 is not a clean result.
 2. **Review the code** for each area in the checklist: performance, network,
-   security and privacy, and code quality. Apply the rules of the skills you
-   read in step 3, not a summary from memory. For network, follow every call
+   security and privacy, rollout, in-flight migrations, and code quality and
+   UI. Apply the rules and review checklists of the skills you read in step 3,
+   not a summary from memory. For network, follow every call
    past the fast path: what the user sees while it loads, when it fails or
    times out, when the device is offline, and when the connection is slow or
    behind a bad VPN. The `network-requests` skill holds the rules.
@@ -159,7 +167,11 @@ report.
    confirm the device is ready, then:
    - **Freeze the session.** Record the device model, OS version, memory, the
      build's version, and the commit the build came from. Check that the build
-     contains the feature.
+     contains the feature, and note anything it turns on that production
+     builds don't: those readings include code users won't run, and the report
+     says so.
+   - **Ask for one thing at a time.** Each message to the person asks for one
+     action or one decision. Two steps in one message get mixed up.
    - **Compare like with like.** The baseline is the same build with the
      feature's flag off. When the feature has no flag, measure the build
      without the feature first, then the build with it.
@@ -171,8 +183,13 @@ report.
      the functions you named from a profile, and confirm them by eye.
    - **Break the network on purpose.** Open the feature's screens offline,
      with requests failing behind a working connection, and on a slow
-     connection, as the overlay says. A screen that stays blank or spins
-     without end is a **Fail**. Restore the connection after each run.
+     connection, as the overlay says. Do it both ways: open the screen with
+     the network already broken, and break it with the screen open. A screen
+     that stays blank or spins without end is a **Fail**. Restore the
+     connection after each run.
+   - **Read it idle.** Bytes and CPU on a screen that shows none of the
+     feature, over minutes, with the flag off and on. Work that runs whatever
+     the screen shows appears there first.
    - **Keep runs clean.** Alternate flag-off and flag-on runs, check the
      device is not hot before each run, and repeat a run that was disturbed by
      a notification, a dialog, or a touch. Say which runs you repeated and why.

@@ -16,28 +16,36 @@ before you send the set-up message, and follow it for every reading.
 
 ## Always read
 
-| Read                                                                                                                               | For                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `mms-performance`: `SKILL.md` and `references/mm-audit-playbook.md`                                                                | Part 1.1, performance                                     |
-| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                   | Part 1.1, network                                         |
-| `mms-network-requests`: `SKILL.md` and `references/simulating-bad-networks.md`                                                     | Part 1.1, network: slow, failing, and missing connections |
-| `mms-device-capability`, and `app/util/deviceCapability/README.md` in the repo                                                     | Part 1.1, network: slow, failing, and missing connections |
-| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                   | Part 1.1, code quality and test layers                    |
-| `knowledge/testing-layers.md`, bundled with this skill: the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                            |
-| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                            | Part 1.2, the Reassure test and the performance spec      |
-| `mms-performance-testing`, when installed                                                                                          | Part 1.2, the performance spec                            |
-| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`            | Part 2.2                                                  |
+| Read                                                                                                                                                                 | For                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `mms-performance`: `SKILL.md` (including its In-flight migrations section) and `references/mm-audit-playbook.md`                                                     | Part 1.1, performance and in-flight migrations                |
+| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                                                     | Part 1.1, network                                             |
+| `mms-network-requests`: `SKILL.md` and `references/simulating-bad-networks.md`                                                                                       | Part 1.1, network: slow, failing, and missing connections     |
+| `mms-device-capability`, and `app/util/deviceCapability/README.md` in the repo                                                                                       | Part 1.1, network: slow, failing, and missing connections     |
+| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                                                     | Part 1.1, code quality and test layers                        |
+| `mms-ui-development`, `mms-accessibility`, and `mms-content-guidelines`, for any feature with screens: apply their review checklists to every UI file of the feature | Part 1.1, code quality and UI                                 |
+| `race-condition` and `memory-leak`, when installed                                                                                                                   | Part 1.1, code quality: account and network switches, cleanup |
+| `mms-feature-flags`, including its Rollout and kill switch section                                                                                                   | Part 1.1, kill switch, rollout and rollback                   |
+| `mms-error-reporting`: its review checklist, applied to every `catch`, error boundary and reporting call of the feature                                              | Part 1.1, security and privacy: logs and telemetry            |
+| `mms-deeplink-handler`, when the feature adds or changes a deeplink                                                                                                  | Part 1.1, in-flight migrations: deeplink parity               |
+| `mms-performance`: `references/bundle-analyze-js.md` and `references/bundle-barrel-exports.md`                                                                       | Part 2.2, bundle share                                        |
+| `supply-chain-audit`, when installed, when the feature adds or upgrades a package                                                                                    | Part 1.1, dependencies                                        |
+| `knowledge/testing-layers.md`, bundled with this skill: the Mobile test-layer policy (component-view, then integration, then unit)                                   | Part 1.1, test layer placement                                |
+| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                                                              | Part 1.2, the Reassure test and the performance spec          |
+| `mms-performance-testing`, when installed                                                                                                                            | Part 1.2, the performance spec                                |
+| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`                                              | Part 2.2                                                      |
 
 The catalog step adds the rest when the feature touches their area, for example
-`mms-feature-flags`, `mms-analytics`,
-`mms-navigation`, `mms-content-guidelines`, `mms-ui-development`, and
-`mms-controller-integration`.
+`mms-analytics`, `mms-navigation`, and `mms-controller-integration`.
 
 Install a missing skill with `yarn skills --include <domain>/<skill> --save`,
 for example `yarn skills --include testing/performance-testing --save` or
-`yarn skills --include security/supply-chain-audit --save`. No stable security
-skill exists: the security and privacy items come from the checklist and the
-rules below. Say so in the report.
+`yarn skills --include security/supply-chain-audit --save`. The accessibility
+skill is `yarn skills --include ui/accessibility --save`, and the error
+reporting skill is
+`yarn skills --include observability/error-reporting --save`. No stable
+security skill exists: the security and privacy items come from the checklist
+and the rules below. Say so in the report.
 
 ## Surface map
 
@@ -119,18 +127,24 @@ For Part 2.1:
 
 ## The device session at a glance
 
-| Fact                 | Value                                                                                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Package and activity | `io.metamask`, `io.metamask.MainActivity`                                                                                                                                                              |
-| Build                | `main-exp`: the nightly (`Nightly Build` workflow, Runway) or `Build Mobile App` on the branch. Artifacts `android-apk-main-exp` and `android-sourcemaps-main-exp`                                     |
-| Flag switch          | Settings → **Feature flag override**. Overrides are saved (`localOverrides` is persisted), so they hold across restarts                                                                                |
-| Release profiler     | Shake → Start. The panel sits top right and catches taps, so shake again to hide it while recording, then shake → Stop. The file lands in `/sdcard/Download/` as `sampling-profiler-trace*.cpuprofile` |
-| Build commit         | Nightly: `nightly-build-metadata` artifact of the `Nightly Build` run (7 days). `Build Mobile App`: `built_commit_sha` in the log of its **Emit build metadata** job. Not the run's `headSha`          |
-| Version codes        | `Build Mobile App` builds are 4532, nightlies are higher. `adb install -r` cannot go down a version code, and uninstalling erases the wallet                                                           |
-| Tap marker           | `pointer_location`. `show_touches` does not mark taps sent with `adb shell input`                                                                                                                      |
-| Sentry environment   | `main-exp`. It keeps every trace, including every `Cold Start To Unlock Ready` span                                                                                                                    |
-| Works on this build  | Screen recording, `dumpsys`, `/proc/<pid>/stat`, `am start -W`, `logcat`, Perfetto system traces, the release profiler                                                                                 |
-| Does not work        | Heap profilers, Android Studio profilers, and `simpleperf` (the app is not `profileable`); HTTPS proxies (no user certificates); React Native DevTools and the Perf Monitor (debug builds only)        |
+| Fact                    | Value                                                                                                                                                                                                  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Package and activity    | `io.metamask`, `io.metamask.MainActivity`                                                                                                                                                              |
+| Build                   | `main-exp`: the nightly (`Nightly Build` workflow, Runway) or `Build Mobile App` on the branch. Artifacts `android-apk-main-exp` and `android-sourcemaps-main-exp`                                     |
+| Flag switch             | Settings → **Feature flag override**. Overrides are saved (`localOverrides` is persisted), so they hold across restarts                                                                                |
+| Release profiler        | Shake → Start. The panel sits top right and catches taps, so shake again to hide it while recording, then shake → Stop. The file lands in `/sdcard/Download/` as `sampling-profiler-trace*.cpuprofile` |
+| Build commit            | Nightly: `nightly-build-metadata` artifact of the `Nightly Build` run (7 days). `Build Mobile App`: `built_commit_sha` in the log of its **Emit build metadata** job. Not the run's `headSha`          |
+| Version codes           | `Build Mobile App` builds are 4532, nightlies are higher. `adb install -r` cannot go down a version code, and uninstalling erases the wallet                                                           |
+| Tap marker              | `pointer_location`. `show_touches` does not mark taps sent with `adb shell input`                                                                                                                      |
+| Sentry environment      | `main-exp`. It keeps every trace, including every `Cold Start To Unlock Ready` span                                                                                                                    |
+| Sentry consent          | The app enables Sentry only with MetaMetrics consent (`app/util/sentry/utils.ts`). Without Settings → Security and privacy → Participate in MetaMetrics, the phone sends nothing                       |
+| Build-only settings     | `builds.yml` sets `MM_*` values per build. A value set for `main-exp` only (for example `MM_PERPS_LIGHTER_PROVIDER_ENABLED`) runs code in every `exp` reading that production doesn't                  |
+| Basic functionality off | Remote flags don't load, so Feature flag override lists none. Wallet home shows a banner and a different tab bar (Home, Explore, Trade, Activity, Rewards)                                             |
+| Locking                 | The app locks on every restart and each time it comes back from the background; the person unlocks with a fingerprint                                                                                  |
+| Back on wallet home     | Closes the activity; reopening leaves the app on the fox screen until force-stopped. Leave the app with Home                                                                                           |
+| Fingerprint prompt      | A secure window: black in screenshots and screen recordings                                                                                                                                            |
+| Works on this build     | Screen recording, `dumpsys`, `/proc/<pid>/stat`, `am start -W`, `logcat`, Perfetto system traces, the release profiler                                                                                 |
+| Does not work           | Heap profilers, Android Studio profilers, and `simpleperf` (the app is not `profileable`); HTTPS proxies (no user certificates); React Native DevTools and the Perf Monitor (debug builds only)        |
 
 ## Reading Sentry
 
@@ -141,8 +155,9 @@ production data. Without the Sentry connector, those items are **Not checked**.
 - Device session data: `environment:main-exp`, plus `device.model`, `release`,
   and the time window of each run. Sentry times come from the phone's clock,
   so log `adb shell date +%s.%N` at every tap and match runs on that. The
-  person must have agreed to share metrics on the test wallet, or nothing is
-  sent.
+  person must have MetaMetrics on in the test wallet, or nothing is sent:
+  check for the warm-up's spans before relying on Sentry, as the device
+  session's step 3 says.
 - Use `search_traces` with a query, `fields`, and a `period`. Open one trace
   with `get_trace_details` to see its child spans.
 - Requests are spans with `span.op:http.client`. Sentry records a request only
@@ -202,3 +217,33 @@ production data. Without the Sentry connector, those items are **Not checked**.
   feature off cleanly, or leaves the app unusable when off, is a Fail. When no
   flag gates the feature, the item is a Warn, unless the feature is already
   released.
+- **Lint warnings.** `yarn oxlint <paths>` exits 0 with warnings, so count
+  them. `typescript(no-deprecated)` names the design-system replacement in its
+  message (for example "use `ButtonIcon` from
+  `@metamask/design-system-react-native`"): each one in code the feature added
+  is a Warn. So is each `react-compiler/react-compiler` warning from
+  `yarn eslint <paths>`. Report the counts, and the files.
+- **Rollout and rollback.** `mms-feature-flags` holds the flag checks
+  (`minimumVersion`, a safe fallback when remote flags are empty, every entry
+  point gated). Two checks stay here. Whether a fix could ship over the air
+  depends on the Expo fingerprint: a change to native code or native
+  dependencies needs a store release (`docs/nightly-ota-updates.md`). And
+  saved data must survive a downgrade and the flag turning off: read the
+  feature's persisted controller state and storage keys for what an older
+  version, or the feature switched off, does with them.
+- **In-flight migrations.** The checklist lists them. Apply the In-flight
+  migrations section of `mms-performance` (React Compiler, BN.js to native
+  `BigInt`, Rive) and, for deeplinks, `mms-deeplink-handler`'s client parity
+  rule, which treats a missing extension twin as blocking: a **Fail** here.
+- **Error reporting.** Apply the review checklist of `mms-error-reporting` to
+  every `catch`, error boundary and reporting call of the feature. Each miss is
+  a Warn.
+- **Account types.** Read the feature's signing and account code for
+  `KeyringTypes`. Ledger and QR accounts cannot sign without the person, Snap
+  accounts sign through their Snap, and non-EVM accounts have no EVM address.
+  The feature works for each, or hides itself.
+- **Bundle share.** The `android-sourcemaps-main-exp` map lists every source
+  file with its content: add up the bytes under the feature's paths against
+  the whole. Barrel re-exports follow `mms-performance`'s
+  `references/bundle-barrel-exports.md`: an `export *` of a package, or of a
+  whole feature folder, from a file the startup path imports is a Warn.
