@@ -46,8 +46,9 @@ Do not use for:
    the `SWAPS_PERF_ANALYSIS` markers; never overwrite partial instrumentation.
 3. Run `yarn mm:doctor`. Do not prepare instrumentation until Xcode, `idb`,
    `idb_companion`, and a booted simulator pass.
-4. Confirm a development build is installed. Do not install or reset the app
-   unless the user explicitly requests it.
+4. Confirm a development build is installed and MetaMask is set to English.
+   The runner locates the stock network filter by its **All** button label.
+   Do not install or reset the app unless the user explicitly requests it.
 5. Use an existing disposable development wallet with Ethereum Mainnet
    selected. The scenario starts on the unlocked Wallet view.
 6. Require Mobile's built-in dev auto-unlock before preparing instrumentation.
@@ -147,16 +148,17 @@ data row is not mounted, not that the string was misspelled.
 When updating the script:
 
 1. Run `yarn mm describe-screen` on the screen that should show the control.
-2. Compare visible IDs with
+2. Compare visible test IDs and accessibility labels with
    `tests/performance/swaps/scenarios/001-fetch-one-eth-quote/locators.ts`
-   and the imported app `*.testIds.ts` modules.
+   and its imported selectors.
 3. Decide the cause: wrong starting state, a different conditional UI branch,
    a renamed or removed ID, a composite wrapper that does not expose the ID
    natively, dynamic content that is not ready, or a real change to the user
    flow.
-4. If the same semantic control still exists, update `locators.ts` and/or the
-   product test-ID module. Prefer importing app-owned constants over raw
-   strings.
+4. If the same semantic control still exists, update the runner to use its
+   existing test ID or accessibility label. Reuse an existing selector
+   constant or helper when available. Only add an app-side test ID if there
+   is no reliable way to target the control in the live iOS tree.
 5. If the interaction path or phase boundaries changed, tell the user before
    changing the scenario.
 6. Collect a new comparison set only after the updated script matches the
