@@ -80,6 +80,38 @@ test('report refuses orphan criteria and invented verdicts', async () => {
   await assert.rejects(renderReport({ ...report, sources: [{ ...report.sources[0], url: 'javascript:alert(1)' }] }, os.tmpdir()), /Unsupported report link/);
 });
 
+test('a warm report shows the prior head delta and prior case outcomes, escaped and bounded', async () => {
+  const priorHead = 'c0ffee1' + 'a'.repeat(33);
+  const head = 'deadbee' + 'b'.repeat(33);
+  const deltaFiles = Array.from({ length: 60 }, (_, index) => ({ status: 'M', path: `src/<file-${index}>.ts` }));
+  const priorQa = { headSha: priorHead, deltaRelation: 'fast-forward', deltaFiles, priorCaseOutcomes: { 'QA-<1>': 'fail', SMOKE: 'pass', 'QA-2': 'not_executed' } };
+  const testedBuild = { name: 'mobile', version: '8.17.0', branch: 'release/8.17.0', commit: head };
+  const html = await renderReport({ ...report, testedBuild, priorQa }, os.tmpdir());
+  assert.match(html, /Warm QA Delta \(<code>c0ffee1<\/code> -&gt; <code>deadbee<\/code>\)/);
+  assert.match(html, /fast-forward/);
+  assert.match(html, /60 changed files since the prior QA head/);
+  assert.match(html, /src\/&lt;file-0&gt;\.ts/);
+  assert.match(html, /src\/&lt;file-49&gt;\.ts/);
+  assert.doesNotMatch(html, /src\/&lt;file-50&gt;\.ts/);
+  assert.match(html, /10 more changed files are listed in qa-scope\.json/);
+  assert.match(html, /QA-&lt;1&gt;<\/code> · <span class="badge fail">FAIL<\/span>/);
+  assert.match(html, /SMOKE<\/code> · <span class="badge pass">PASS<\/span>/);
+  assert.match(html, /QA-2<\/code> · <span class="badge unknown">NOT EXECUTED<\/span>/);
+  assert.match(html, /Prior results guide triage only; every verdict in this report was proved at this head\./);
+  assert.doesNotMatch(html, /<script\b/i);
+  // Without a tested build the target head comes from the warm metadata itself.
+  assert.match(await renderReport({ ...report, priorQa: { ...priorQa, targetHeadSha: head } }, os.tmpdir()), /<code>c0ffee1<\/code> -&gt; <code>deadbee<\/code>/);
+  assert.doesNotMatch(await renderReport(report, os.tmpdir()), /Warm QA Delta/);
+  for (const [bad, error] of [
+    [{ ...priorQa, headSha: 'c0ffee1' }, /Prior QA head/],
+    [{ ...priorQa, deltaRelation: 'sideways' }, /deltaRelation/],
+    [{ ...priorQa, deltaFiles: 'src/app.ts' }, /deltaFiles/],
+    [{ ...priorQa, deltaFiles: [{ status: 'M' }] }, /deltaFiles/],
+    [{ ...priorQa, priorCaseOutcomes: { SMOKE: 'green' } }, /prior case outcome/],
+  ]) await assert.rejects(renderReport({ ...report, testedBuild, priorQa: bad }, os.tmpdir()), error);
+  await assert.rejects(renderReport({ ...report, priorQa }, os.tmpdir()), /target head/);
+});
+
 test('evidence links may be paths relative to the artifact directory, never outside it', async () => {
   const withEvidence = url => ({ ...report, criteria: [{ ...report.criteria[0], evidence: [{ label: 'Trace', url }] }, report.criteria[1]] });
   const html = await renderReport(withEvidence('recipe-run/trace 1.json'), os.tmpdir());

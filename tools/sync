@@ -89,8 +89,12 @@ Options:
                        \$HOME — outside this repo). Off by default.
   --prune-stale        Remove installed project-scope mms-* skills that are not
                        expected from the resolved source/filter selection.
-  --force              Overwrite installed files that have local changes. Without
-                       it, sync refuses those paths and exits non-zero.
+  --force              Overwrite edited files in an installed skill's knowledge/
+                       and bundled directories (references/, scripts/, assets/,
+                       adapters/, workflows/). Without it, an edited directory
+                       is refused and sync exits non-zero. Generated files such
+                       as SKILL.md and RULE.mdc are not protected: every
+                       install rewrites them.
   --dry-run            Preview without writing
   --reset              Forget saved selection in <target>/.skills.local
   --no-save            Don't persist selection to .skills.local

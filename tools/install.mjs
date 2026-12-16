@@ -16,6 +16,7 @@
 // Every run reads and hashes every installed file, and writes only what differs. Do not
 // add a version or mtime shortcut in front of that: it is what detects a local edit.
 
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -62,9 +63,12 @@ Optional:
   --include-user      Also install skills with \`scope: user\` (writes to
                       $HOME/.claude/skills and $HOME/.codex/skills, outside
                       the target repo). Off by default — warns + lists them.
-  --force             Overwrite installed files that differ from source.
-                      Without it, an install that would destroy local edits
-                      refuses those paths and exits non-zero.
+  --force             Overwrite edited files in an installed skill's knowledge/
+                      and bundled directories (references/, scripts/, assets/,
+                      adapters/, workflows/). Without it, an edited directory is
+                      refused and the command exits non-zero. Generated files
+                      such as SKILL.md and RULE.mdc are not protected: every
+                      install rewrites them.
   --prune-stale       Remove installed project-scope mms-* skills that are not
                       expected from this source/filter selection.
   --dry-run           Preview without writing files
@@ -222,6 +226,92 @@ function hashTree(tree) {
   );
 }
 
+// ---- installs without a manifest ----
+
+const CACHE_DIR = '.skills-cache/metamask-skills';
+
+// One directory version as Git names its files: `<type> <blob id> <path>`, sorted.
+const versionKey = (files) => files.sort().join('\n');
+
+function treeVersion(tree) {
+  const blob = (data) => createHash('sha1').update(`blob ${data.length}\0`).update(data).digest('hex');
+  return versionKey(
+    [...tree]
+      .filter(([, { type }]) => type !== 'dir')
+      .map(([relative, { type, data, link }]) => `${type} ${blob(data ?? Buffer.from(link))} ${relative.slice(2)}`),
+  );
+}
+
+// 0.6.0 installed from its own npm package when it had no .skills-cache, and a package has no
+// Git history. This lists every directory that package shipped, as `baselineDigest` values.
+const BASELINE_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'manifest-baseline-0.6.0.txt');
+
+const baselineDigest = (relative, version) => sha256(`${relative}\n${version}`).slice(0, 32);
+
+let baseline;
+function inBaseline(relative, version) {
+  baseline ??= new Set(isFile(BASELINE_FILE) ? toLines(readFileSync(BASELINE_FILE, 'utf8')) : []);
+  return baseline.has(baselineDigest(relative, version));
+}
+
+// The versions of the directory `relative` in the history of the checkout `repo`, read with three
+// or four Git commands however long the history is. The reflog counts, because .skills-cache is
+// a depth-1 clone that was reset to each new commit. `error` says why the history is unknown.
+function publishedVersions(repo, relative) {
+  // Without this check Git would search the consumer repo around an installed package.
+  if (!existsSync(`${repo}/.git`)) return { versions: new Set() };
+  const git = (args, input) => {
+    const result = spawnSync('git', ['-C', repo, '--git-dir=.git', ...args], { input, maxBuffer: 2 ** 28 });
+    if (result.status !== 0) {
+      throw new Error(`git ${args[0]} failed in ${repo}: ${String(result.stderr || result.error).trim()}`);
+    }
+    return result.stdout;
+  };
+  try {
+    const commits = git(['rev-list', '--reflog', 'HEAD', '--', relative]).toString().split('\n').filter(Boolean);
+    const roots = new Set(
+      git(['cat-file', '--batch-check=%(objectname) %(objecttype)'], commits.map((commit) => `${commit}:${relative}\n`).join(''))
+        .toString()
+        .split('\n')
+        .filter((line) => line.endsWith(' tree'))
+        .map((line) => line.split(' ')[0]),
+    );
+    // Each tree object is `<mode> <name>\0<20-byte id>` repeated; subtrees are read a level later.
+    const trees = new Map();
+    const queued = new Set(roots);
+    for (let pending = [...roots]; pending.length > 0; ) {
+      const output = git(['cat-file', '--batch'], pending.map((id) => `${id}\n`).join(''));
+      pending = [];
+      for (let at = 0; at < output.length; ) {
+        const header = output.indexOf(0x0a, at);
+        const [id, , size] = output.subarray(at, header).toString().split(' ');
+        const end = header + 1 + Number(size);
+        const entries = [];
+        for (let entry = header + 1; entry < end; ) {
+          const nul = output.indexOf(0, entry);
+          const [mode, name] = output.subarray(entry, nul).toString().split(/ (.*)/su);
+          const child = output.subarray(nul + 1, nul + 21).toString('hex');
+          entries.push({ mode, name, child });
+          if (mode === '40000' && !queued.has(child)) {
+            queued.add(child);
+            pending.push(child);
+          }
+          entry = nul + 21;
+        }
+        trees.set(id, entries);
+        at = end + 1;
+      }
+    }
+    const files = (id, prefix) =>
+      trees.get(id).flatMap(({ mode, name, child }) =>
+        mode === '40000' ? files(child, `${prefix}${name}/`) : [`${mode === '120000' ? 'link' : 'file'} ${child} ${prefix}${name}`],
+      );
+    return { versions: new Set([...roots].map((id) => versionKey(files(id, '')))) };
+  } catch (error) {
+    return { versions: new Set(), error: error.message };
+  }
+}
+
 // Links are copied as they are, so one that is absolute, dangling or leaves `dir` would point
 // somewhere else, or nowhere, once installed.
 function unsafeLinks(dir, tree) {
@@ -242,13 +332,14 @@ function resolvesInside(file, dir) {
 
 // ---- skill parsing ----
 
+// A Windows checkout with core.autocrlf=true ends each line with \r\n.
 function toLines(text) {
-  const lines = text.split('\n');
+  const lines = text.split(/\r?\n/u);
   if (lines.at(-1) === '') lines.pop();
   return lines;
 }
 
-const trimTrailingNewlines = (text) => text.replace(/\n+$/u, '');
+const trimTrailingNewlines = (text) => text.replace(/(?:\r?\n)+$/u, '');
 
 function splitSkill(text) {
   const lines = toLines(text);
@@ -450,6 +541,8 @@ class Installer {
 
   #knowledgeIndexes = new Map();
 
+  #published = new Map();
+
   constructor(options) {
     this.options = options;
     this.projectTargets = {
@@ -479,24 +572,53 @@ class Installer {
   }
 
   // Reports and returns true when `current`, the installed copy, holds local changes.
-  refuseIfDrifted({ destDir, name, label, source, tree = source, current }) {
+  refuseIfDrifted({ destDir, name, label, skill, dir, source, tree = source, current }) {
     if (this.options.force || !existsSync(`${destDir}/${name}`)) return false;
     const recorded = this.manifestRows(destDir)
       .map((row) => row.split(' '))
       .find(([bundle]) => bundle === name)?.[1];
-    // Without a record the install predates the manifest. Compare against source instead,
-    // which cannot tell a local edit from source having moved ahead, so it refuses both.
+    // Without a record the install predates the manifest (0.6.0 and older). It is unedited if it
+    // equals the source, what the 0.6.0 package shipped, or any version the source or the old
+    // installer's cache ever held.
     // The refusal repeats on every run until `--force`: nothing records a manifest row for a
     // path it refused, and clearing it by re-running would delete an edit.
     // Content this run would write anyway is never an edit, whatever the record says: an
     // install can stop after writing a bundle and before recording it.
     const unchanged =
       sameContent(tree, current) ||
-      (recorded ? current !== undefined && hashTree(current) === recorded : sameContent(source, current));
+      (recorded
+        ? current !== undefined && hashTree(current) === recorded
+        : sameContent(source, current) || this.wasPublished(skill, dir, current));
     if (unchanged) return false;
     this.drifted.push(`${label}/${name}/`);
-    printError(`  REFUSED ${label}/${name}/ — installed copy has local changes`);
+    const unread = recorded ? [] : this.historyErrors(skill, dir);
+    printError(
+      unread.length === 0
+        ? `  REFUSED ${label}/${name}/ — installed copy has local changes`
+        : `  REFUSED ${label}/${name}/ — no record of what was installed, and Git history could not be read: ${unread.join('; ')}`,
+    );
     return true;
+  }
+
+  // Whether `current` is an unedited copy of some published version of the source directory `dir`.
+  wasPublished(skill, dir, current) {
+    if (!current) return false;
+    const relative = dir.slice(skill.source.length + 1);
+    const version = treeVersion(current);
+    return inBaseline(relative, version) || this.histories(skill, dir).some(({ versions }) => versions.has(version));
+  }
+
+  histories(skill, dir) {
+    const relative = dir.slice(skill.source.length + 1);
+    return [skill.source, `${this.options.target}/${CACHE_DIR}`].map((repo) => {
+      const key = `${repo}:${relative}`;
+      if (!this.#published.has(key)) this.#published.set(key, publishedVersions(repo, relative));
+      return this.#published.get(key);
+    });
+  }
+
+  historyErrors(skill, dir) {
+    return this.histories(skill, dir).flatMap(({ error }) => (error ? [error] : []));
   }
 
   manifestRows(destDir) {
@@ -528,13 +650,14 @@ class Installer {
 
   copyBundles(skill, destDir, label) {
     for (const name of BUNDLE_DIRS) {
-      const source = this.sourceTree(`${skill.dir}/${name}`);
+      const dir = `${skill.dir}/${name}`;
+      const source = this.sourceTree(dir);
       const dest = `${destDir}/${name}`;
       if (source) {
         this.action(`${label}/${name}/`);
         if (this.options.dryRun) continue;
         const current = readTree(dest);
-        if (this.refuseIfDrifted({ destDir, name, label, source, current })) continue;
+        if (this.refuseIfDrifted({ destDir, name, label, skill, dir, source, current })) continue;
         this.installTree(destDir, name, source, current);
       } else if (this.options.dryRun) {
         if (existsSync(dest)) this.action(`${label}/${name}/ (remove stale)`);
@@ -599,7 +722,8 @@ class Installer {
   copyKnowledge(skill, destDir, label) {
     const name = 'knowledge';
     const dest = `${destDir}/${name}`;
-    const source = this.sourceTree(`${skill.source}/domains/${skill.domain}/${name}`);
+    const dir = `${skill.source}/domains/${skill.domain}/${name}`;
+    const source = this.sourceTree(dir);
     if (source) this.action(`${label}/${name}/`);
     if (this.options.dryRun) {
       if (!source && existsSync(dest)) this.action(`${label}/${name}/ (remove stale)`);
@@ -607,7 +731,7 @@ class Installer {
     }
     const current = readTree(dest);
     const tree = this.knowledgeTree(skill, source);
-    if (this.refuseIfDrifted({ destDir, name, label, source, tree, current })) return;
+    if (this.refuseIfDrifted({ destDir, name, label, skill, dir, source, tree, current })) return;
     if (source || tree.size > 0) this.installTree(destDir, name, tree, current);
     else rmSync(dest, { recursive: true, force: true });
   }
