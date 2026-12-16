@@ -435,6 +435,16 @@ description is always-on context for every installed skill, so it is capped
 deliberately. It is enforced by `yarn audit:skills` from
 [`tools/skill-schema.mjs`](tools/skill-schema.mjs), which is the source of truth.
 
+### Route a task through the MetaMask skill catalogue
+
+Add a call to [`mms-catalogue`](domains/general/skills/catalogue/skill.md) at the point where your skill needs specialist guidance. For example:
+
+- `Read and follow mms-catalogue for the current task before writing the brief.` This assesses every installed description and reads the relevant bodies, including partial matches.
+- `Read and follow mms-catalogue for the current task; always include mms-mobile-testing.` This adds the named skill to the default selection, regardless of its description.
+- `Read and follow mms-catalogue for the current task; read all installed mms-* skills.` This reads every installed body regardless of relevance.
+
+Reading a skill through the catalogue does not start its workflow. The caller decides when to route and resumes its own workflow afterward. If the runner hides explicit-only skills from its listing, read the installed `mms-catalogue` file directly (for example, `.agents/skills/mms-catalogue/SKILL.md`).
+
 ### Overlay frontmatter
 
 ```yaml
