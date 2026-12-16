@@ -63,6 +63,30 @@ UI:
 const isEnabled = useSelector(selectMyFeatureEnabled);
 ```
 
+## Rollout checks
+
+- **Production values** are in `tests/feature-flags/feature-flag-registry.ts`
+  (`productionDefault`), a synced copy of LaunchDarkly. A value without
+  `minimumVersion` fails `isVersionGatedFeatureFlag`
+  (`app/util/remoteFeatureFlag/index.ts`), so the helper returns `undefined`
+  and the fallback decides. Example: a selector ending in `?? true` with a
+  production value of `{ enabled: false }` turns the feature on although
+  LaunchDarkly says off.
+- **Remote flags are empty** on a first launch before flags load, and while
+  Basic functionality is off (Settings → Feature flag override then lists no
+  flags). Every flag selector falls back in those cases.
+- **When a change reaches the app:** `app/core/Engine/Engine.ts` fetches remote
+  flags at startup (when Basic functionality is on), when Basic functionality
+  is turned back on, and, forced, when a canonical profile ID first appears.
+  An unforced fetch is skipped while the cache is younger than
+  `AppConstants.FEATURE_FLAGS_API.DEFAULT_FETCH_INTERVAL` (15 minutes; 1 s in
+  development). Nothing refetches when the app returns to the foreground, so a
+  flag turned off reaches a running session only at a later launch.
+- **Entry points to check:** routes in `app/components/Nav/Main/MainNavigator.tsx`
+  and the feature's `routes/`, handlers in `app/core/DeeplinkManager/`,
+  sections on shared screens (wallet home, token details, Activity), and
+  providers mounted at the wallet root.
+
 ## Reject
 
 - Local copies of `hasMinimumRequiredVersion` or `validatedVersionGatedFeatureFlag`
