@@ -144,3 +144,11 @@ Prop mapping from legacy to MMDS components is in `MIGRATION.md` at the installe
       `react-native-gesture-handler`.
 - [ ] Controls, headings, and tabs expose roles and state; errors are
       announced; touch targets are large enough.
+- [ ] Amounts, currency, and dates use `useFormatters()`
+      (`app/components/hooks/useFormatters.ts`, from `@metamask/client-utils`)
+      in components; nothing hand-formats a fiat amount.
+- [ ] Text that must wrap is not cut to one line by a component's default:
+      `KeyValueColumn` and `KeyValueRow` set `numberOfLines: 1` on their key
+      and value, and `ButtonBase` and `SelectButton` on their label (checked
+      in `@metamask/design-system-react-native` 0.61.0). Pass
+      `numberOfLines: 0` through the text props, such as `keyTextProps`.

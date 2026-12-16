@@ -158,6 +158,16 @@ it.
   and variant options the installed types expose, and do not invent a
   dedicated amount style.
 
+## Text that fits, values that read right
+
+- Text fits long translations (German runs about a third longer than English)
+  and the largest font size: let it wrap, and do not set a fixed height on a
+  container of text. Truncate only where the design says so, and keep the full
+  value reachable another way.
+- Numbers, currency, and dates go through the repository's shared formatters,
+  never string concatenation such as `'$' + value` or a hand-built date. Dates
+  show in the user's timezone.
+
 ## Incremental migration: `Legacy*` aliases
 
 When a file imports the same name from a legacy source and from the MMDS
@@ -210,6 +220,8 @@ installed types win.
 - [ ] Typography uses the design-system text component and the font family
       and variant options from the installed types.
 - [ ] Clashing legacy imports are aliased `Legacy*`; MMDS keeps plain names.
+- [ ] Text wraps or fits in long translations and at the largest font size;
+      numbers, currency, and dates use the shared formatters.
 - [ ] The accessibility floor above holds for the changed UI.
 - [ ] Design Brain was checked for the area that changed, or the PR or review
       says "Design Brain not checked".
