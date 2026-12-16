@@ -3,7 +3,7 @@ name: catalogue
 description: >-
   Routes a task to installed MetaMask skills by checking the full catalogue.
   Use when the engineer or another skill explicitly asks for mms-catalogue,
-  optionally requiring named skills or all installed skill bodies.
+  optionally requiring named skills.
 maturity: stable
 base: true
 disable-model-invocation: true
@@ -17,11 +17,10 @@ Run this workflow only when the engineer or a caller skill explicitly asks for `
 
 ## Workflow
 
-1. Enumerate the installed `mms-*` skills available to this task. Use the runner's skill listing and check the runner's installed skill locations if the listing is incomplete or hides explicit-only skills. Use installed names and descriptions, resolving duplicate names as the runner does. Do not use a fixed list or fetch uninstalled skills.
+1. Enumerate the installed `mms-*` skills available to this task. Use the runner's skill listing, and check the runner's installed skill locations when the listing is incomplete or to resolve a named explicit-only skill that the runner hides. Use installed names and descriptions, resolving duplicate names as the runner does. Do not use a fixed list or fetch uninstalled skills.
 2. Select which skill bodies to read:
-   - **Default — assess every description.** Read each skill whose area the task touches, including partial or uncertain matches. Skip a skill only when the task has no surface for it.
-   - **Always include named skills.** Read the named bodies regardless of relevance, in addition to the default selection. Treat the names as a minimum, not a filter.
-   - **Read all installed skills.** Read every installed `mms-*` body regardless of relevance. Any named requirements still apply.
+   - **Default — assess every eligible description.** Exclude explicit-only (`disable-model-invocation: true`) skills unless the engineer or caller explicitly named them. Read each remaining skill whose area the task touches, including partial or uncertain matches. Skip a skill only when the task has no surface for it.
+   - **Always include named skills.** Read the named bodies regardless of relevance or explicit-only policy, in addition to the default selection. Treat the names as a minimum, not a filter.
 3. Read each selected body once per call. Reuse bodies already read and still in context, including this skill and the caller. Use the runner's skill loader when available; otherwise read the installed skill file directly. Do not restart the caller or run a nested catalogue call from a skill body read during routing.
 4. Follow the selected guidance that applies to the current task. Prefer installed `mms-*` guidance over equivalent guidance outside the catalogue, while respecting the engineer's explicit skill choice. Reading a body does not authorize its workflow or satisfy a trigger that requires an explicit request for that workflow.
 5. Return control to the caller. Name any known relevant or explicitly required skill that is unavailable or cannot be read in the caller's normal output. Do not claim it was applied, and do not block solely because it is missing. If you could not inspect the full installed catalogue, say so in that output.
