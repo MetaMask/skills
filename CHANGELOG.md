@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `recipe-cook`: when a task registers no ACs, proof targets use `kind: "qa-check"` (`qa-case` in QA) with claims mapped in `recipe-coverage.md`; `acceptance` targets are refused. ([#402](https://github.com/MetaMask/skills/pull/402))
 - Remove remaining `twClassName` references across `testing/mobile-testing`, `testing/knowledge/testing-layers.md`, `performance/check-nesting`, and `coding/coding-guidelines` so Mobile guidance refers only to `className` (and notes checking installed types before moving `className` onto a child in `check-nesting`).
 - `recipe-setup`: recommend harness 0.101.26, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385), [#395](https://github.com/MetaMask/skills/pull/395))
 
