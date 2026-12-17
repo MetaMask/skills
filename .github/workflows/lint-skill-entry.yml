@@ -25,7 +25,7 @@ jobs:
       # persistence findings that raw actions/checkout raised.
       # Code scanning reports an unpinned reference without blocking, so
       # test/workflows.test.mjs is what keeps workflow references pinned.
-      - uses: MetaMask/action-checkout-and-setup@0543b5929698c71e3ccc6ed24eac87825669b5de # v3.5.0
+      - uses: MetaMask/action-checkout-and-setup@097d47e741dfa9c09ee779a020b8851875e72904 # v3.5.2
         with:
           is-high-risk-environment: false
           node-version: 24.x
