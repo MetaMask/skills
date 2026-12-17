@@ -89,8 +89,12 @@ Options:
                        \$HOME — outside this repo). Off by default.
   --prune-stale        Remove installed project-scope mms-* skills that are not
                        expected from the resolved source/filter selection.
-  --force              Overwrite installed files that have local changes. Without
-                       it, sync refuses those paths and exits non-zero.
+  --force              Overwrite edited files in an installed skill's knowledge/
+                       and bundled directories (references/, scripts/, assets/,
+                       adapters/, workflows/). Without it, an edited directory
+                       is refused and sync exits non-zero. Generated files such
+                       as SKILL.md and RULE.mdc are not protected: every
+                       install rewrites them.
   --dry-run            Preview without writing
   --reset              Forget saved selection in <target>/.skills.local
   --no-save            Don't persist selection to .skills.local
@@ -208,13 +212,16 @@ pull_source() (
   deadline=$((SECONDS + 300))
   # Every caller of this checkout must share the lock, including automatic
   # postinstall syncs that do not run through a farm's prepare wrapper.
-  until mkdir -m 700 "$lock_dir" 2>/dev/null; do
+  # `mkdir -m` creates the directory and then fails on its chmod under Git for Windows, which
+  # reads as a held lock and spins until the deadline. Create first; mode is best effort.
+  until mkdir "$lock_dir" 2>/dev/null; do
     if [[ "$SECONDS" -ge "$deadline" ]]; then
       echo "Error: timed out waiting for skill source update lock: $lock_dir" >&2
       exit 1
     fi
     sleep 0.1
   done
+  chmod 700 "$lock_dir" 2>/dev/null || true
   release_source_lock() {
     status=$?
     trap - EXIT

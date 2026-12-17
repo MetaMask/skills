@@ -2,6 +2,8 @@ Reference: [MetaMask Unit Testing Guidelines](https://github.com/MetaMask/contri
 
 # Unit Testing Guidelines
 
+> Bugbot in `metamask-mobile` reviews with a condensed copy of these rules in `.cursor/BUGBOT.md`. When you change a rule here, update that copy too.
+
 Part of **mobile-testing**. Choose the layer first via installed `knowledge/testing-layers.md`; unit tests are not the default for screen/view UI behavior or app-to-controller flows.
 
 ## When to use
@@ -27,7 +29,7 @@ Follow installed `knowledge/testing-layers.md` before choosing unit vs component
 
 Do not unit test static styling: component-library defaults, or overrides
 passed through props (`className`, `style`, color props) that don't depend on
-any logic — the deprecated `twClassName` counts the same. The design system
+any logic. The design system
 already tests that its props apply, and visual
 changes are verified with screenshots (`mobile-visual-testing`) and the PR's
 before/after evidence. A diff that only changes static styling needs no new
@@ -217,7 +219,6 @@ fireEvent.press(closeButton);
 
 1. **Check TypeScript types** - Look at the component's props interface for props ending in `Props`
 2. **Check component source** - Search for `Props` suffix patterns
-3. **Check Storybook** - Component stories demonstrate these props
 
 ```tsx
 // Example: BottomSheetHeader TypeScript interface shows:

@@ -78,6 +78,7 @@ Apply the sections for this flow and platform at each step.
 - Mobile/Extension add `--record-video=full-run`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
 - Core setup failures: inspect retained state/logs, diagnose and repair drift with `--heal auto`; never weaken assertions. Apply Cook's blocked rule.
 - At a rerun or no-rerun step, check the selected attempt's `product-provenance.json`. When preparing final PR proof, recapture if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Also rerun proof when proven behavior changed. Update the evidence manifest to the selected attempt's paths. Otherwise record an explicit no-rerun decision.
+- When the task registers no ACs, declare proof targets as `kind: "qa-check"` (`qa-case` in QA) and map claims in `recipe-coverage.md`; `acceptance` targets are refused with 'Claim AC-1 is not registered by the task'.
 
 ### UI evidence
 

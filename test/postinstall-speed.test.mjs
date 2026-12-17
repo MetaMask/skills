@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
-  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
+  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -186,6 +187,68 @@ test('a repeat install writes nothing, and still catches an edit that keeps size
   assert.equal(readFileSync(guide, 'utf8'), 'GUIDE one\n');
 });
 
+test('a script that lost its executable bit in the npm package is installed executable', (t) => {
+  const f = fixture(t);
+  // The package as Yarn packs it: every file but the declared bin is 0644.
+  const packaged = path.join(f.directory, 'package');
+  for (const name of ['bin', 'tools', 'package.json']) cpSync(path.join(root, name), path.join(packaged, name), { recursive: true });
+  cpSync(path.join(f.upstream, 'domains'), path.join(packaged, 'domains'), { recursive: true });
+  const scripts = path.join(packaged, 'domains', 'testing', 'skills', 'fresh', 'scripts');
+  mkdirSync(scripts);
+  writeFileSync(path.join(scripts, 'helper'), '#!/bin/sh\necho ran\n');
+  writeFileSync(path.join(scripts, 'data.txt'), 'no shebang\n');
+  for (const file of readdirSync(scripts)) chmodSync(path.join(scripts, file), 0o644);
+  const install = () => {
+    const result = f.run('postinstall', {}, path.join(packaged, 'bin', 'metamask-skills.mjs'));
+    assert.equal(result.status, 0, result.output);
+    assert.doesNotMatch(result.output, /auto-update failed/u);
+  };
+
+  install();
+  const helper = f.installed('scripts/helper');
+  assert.equal(execFileSync(helper, { encoding: 'utf8' }), 'ran\n');
+  assert.equal(statSync(f.installed('scripts/data.txt')).mode & 0o111, 0);
+
+  const before = treeTimes(f.target);
+  install();
+  assert.deepEqual(treeTimes(f.target), before);
+
+  chmodSync(helper, 0o644);
+  install();
+  assert.equal(execFileSync(helper, { encoding: 'utf8' }), 'ran\n', 'a copy installed without the bit is repaired');
+});
+
+test('every executable skill file starts with #!, which is what survives packing', () => {
+  const executables = readdirSync(path.join(root, 'domains'), { recursive: true })
+    .map((file) => path.join(root, 'domains', file))
+    .filter((file) => statSync(file).isFile() && statSync(file).mode & 0o100);
+  assert.ok(executables.length > 0);
+  assert.deepEqual(executables.filter((file) => !readFileSync(file, 'latin1').startsWith('#!')), []);
+});
+
+test('a repeat install of a skill with several bundles writes nothing', (t) => {
+  const f = fixture(t);
+  const skill = path.join(f.upstream, 'domains', 'testing', 'skills', 'fresh');
+  mkdirSync(path.join(skill, 'scripts'));
+  writeFileSync(path.join(skill, 'scripts', 'run.sh'), '#!/bin/sh\necho one\n');
+  const install = () =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+  const bundles = () => readFileSync(f.installed('.mms-install-manifest'), 'utf8').trim().split('\n').map((row) => row.split(' ')[0]);
+  assert.equal(install().status, 0);
+  assert.deepEqual(bundles(), ['references', 'scripts']);
+
+  const before = treeTimes(f.target);
+  assert.equal(install().status, 0);
+  assert.deepEqual(treeTimes(f.target), before);
+
+  f.publish('two');
+  assert.equal(install().status, 0);
+  assert.deepEqual(bundles(), ['references', 'scripts'], 'an updated row keeps its place');
+  const updated = treeTimes(f.target);
+  assert.equal(install().status, 0);
+  assert.deepEqual(treeTimes(f.target), updated);
+});
+
 test('an interrupted install is finished by the next one, not refused as a local edit', (t) => {
   const f = fixture(t);
   const install = () =>
@@ -283,4 +346,193 @@ test('tools/install runs through a symlink', (t) => {
   const result = spawnSync('/bin/bash', [link, '--help'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^Usage: install/u);
+});
+
+// What 0.6.0 left behind: its depth-1 clone of `main`, and plain copies of the skill's
+// directories with no manifest.
+function installLike060(f) {
+  const cache = path.join(f.target, '.skills-cache', 'metamask-skills');
+  mkdirSync(path.dirname(cache), { recursive: true });
+  f.git(f.directory, 'clone', '-q', '--depth', '1', `file://${f.upstream}`, cache);
+  for (const destination of ['.claude/skills', '.cursor/rules', '.agents/skills']) {
+    const installed = path.join(f.target, destination, 'mms-fresh');
+    cpSync(path.join(cache, 'domains', 'testing', 'skills', 'fresh', 'references'), path.join(installed, 'references'), { recursive: true });
+    cpSync(path.join(cache, 'domains', 'testing', 'knowledge'), path.join(installed, 'knowledge'), { recursive: true });
+  }
+  return cache;
+}
+
+function publishKnowledge(f, revision) {
+  mkdirSync(path.join(f.upstream, 'domains', 'testing', 'knowledge'), { recursive: true });
+  writeFileSync(path.join(f.upstream, 'domains', 'testing', 'knowledge', 'topic.md'), `topic ${revision}\n`);
+  if (revision !== 'one') writeFileSync(path.join(f.upstream, 'domains', 'testing', 'knowledge', `added-${revision}.md`), 'new\n');
+  f.publish(revision);
+}
+
+test('an unedited 0.6.0 install upgrades without --force', (t) => {
+  for (const source of ['package', 'checkout']) {
+    const f = fixture(t);
+    publishKnowledge(f, 'one');
+    const cache = installLike060(f);
+    // A later 0.6.0 run moved the cache on but, with a narrower --domain, left this skill alone.
+    publishKnowledge(f, 'two');
+    f.git(cache, 'fetch', '-q', '--depth', '1', 'origin', 'main');
+    f.git(cache, 'reset', '-q', '--hard', 'origin/main');
+    publishKnowledge(f, 'three');
+
+    let directory = f.upstream;
+    if (source === 'package') {
+      directory = path.join(f.directory, 'package');
+      cpSync(path.join(f.upstream, 'domains'), path.join(directory, 'domains'), { recursive: true });
+    } else {
+      rmSync(path.dirname(cache), { recursive: true });
+    }
+    const install = () =>
+      spawnSync('/bin/bash', [installer, '--source', directory, '--target', f.target, '--repo', 'core'], { encoding: 'utf8' });
+    const upgrade = install();
+    assert.equal(upgrade.status, 0, `${source}: ${upgrade.stderr}`);
+    assert.equal(readFileSync(f.installed('knowledge/topic.md'), 'utf8'), 'topic three\n');
+    assert.equal(readFileSync(f.installed('references/guide.md'), 'utf8'), 'guide three\n');
+    assert.equal(install().status, 0);
+  }
+});
+
+test('an edited 0.6.0 install is still refused without --force', (t) => {
+  const f = fixture(t);
+  publishKnowledge(f, 'one');
+  installLike060(f);
+  publishKnowledge(f, 'two');
+  const install = (...args) =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core', ...args], { encoding: 'utf8' });
+  const topic = f.installed('knowledge/topic.md');
+  writeFileSync(topic, 'topic one, edited\n');
+  const note = path.join(f.target, '.agents', 'skills', 'mms-fresh', 'references', 'note.md');
+  writeFileSync(note, 'mine\n');
+
+  const refused = install();
+  assert.equal(refused.status, 1);
+  assert.deepEqual(refused.stderr.match(/REFUSED \S+/gu), [
+    'REFUSED .claude/skills/mms-fresh/knowledge/',
+    'REFUSED .agents/skills/mms-fresh/references/',
+  ]);
+  assert.equal(readFileSync(topic, 'utf8'), 'topic one, edited\n');
+  assert.equal(readFileSync(note, 'utf8'), 'mine\n');
+
+  assert.equal(install('--force').status, 0);
+  assert.equal(readFileSync(topic, 'utf8'), 'topic two\n');
+  assert.equal(existsSync(note), false);
+});
+
+test('--help says which installed files are protected from being overwritten', () => {
+  for (const tool of ['install', 'sync']) {
+    const help = spawnSync('/bin/bash', [path.join(root, 'tools', tool), '--help'], { encoding: 'utf8' });
+    assert.equal(help.status, 0);
+    const text = help.stdout.replace(/\s+/gu, ' ');
+    assert.match(text, /--force Overwrite edited files in an installed skill's knowledge\/ and bundled directories/u);
+    assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
+  }
+  // The CLI says the same at the top level, and passes `<command> --help` to the tool's own help.
+  for (const args of [['--help'], ['sync', '--help'], ['install', '--help']]) {
+    const help = spawnSync(process.execPath, [path.join(root, 'bin', 'metamask-skills.mjs'), ...args], { encoding: 'utf8' });
+    assert.equal(help.status, 0);
+    const text = help.stdout.replace(/\s+/gu, ' ');
+    assert.match(text, /--force overwrites? edited files in an installed skill's knowledge\/ and bundled directories/iu);
+    assert.match(text, /Generated files such as SKILL\.md and RULE\.mdc are not protected: every install rewrites them\./u);
+    if (args[0] === '--help') {
+      assert.match(text, /sync and install exit non-zero, and postinstall warns and exits 0/u);
+    }
+  }
+});
+
+// The baseline digest of one directory, as tools/install.mjs computes it from its Git blob ids.
+function baselineDigest(relative, files) {
+  const version = files.map(([name, id]) => `file ${id} ${name}`).sort().join('\n');
+  return createHash('sha256').update(`${relative}\n${version}`).digest('hex').slice(0, 32);
+}
+
+const blobId = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+
+test('an unedited 0.6.0 install from the package alone upgrades, and an edited one is refused', (t) => {
+  // A Windows checkout with core.autocrlf=true ends each line of the baseline and of skill.md with \r.
+  for (const eol of ['\n', '\r\n']) {
+    upgradeFromPackage(t, eol);
+  }
+});
+
+function upgradeFromPackage(t, eol) {
+  const f = fixture(t);
+  publishKnowledge(f, 'one');
+  // 0.6.0 without .skills-cache installed from its own package, which has no Git history.
+  const packaged = path.join(f.directory, 'package');
+  for (const name of ['bin', 'tools', 'package.json']) cpSync(path.join(root, name), path.join(packaged, name), { recursive: true });
+  const shipped = {
+    'domains/testing/skills/fresh/references': [['guide.md', blobId('guide one\n')]],
+    'domains/testing/knowledge': [['topic.md', blobId('topic one\n')]],
+  };
+  writeFileSync(
+    path.join(packaged, 'tools', 'manifest-baseline-0.6.0.txt'),
+    Object.entries(shipped).map(([relative, files]) => `${baselineDigest(relative, files)}${eol}`).join(''),
+  );
+  for (const destination of ['.claude/skills', '.agents/skills']) {
+    const installed = path.join(f.target, destination, 'mms-fresh');
+    cpSync(path.join(f.upstream, 'domains/testing/skills/fresh/references'), path.join(installed, 'references'), { recursive: true });
+    cpSync(path.join(f.upstream, 'domains/testing/knowledge'), path.join(installed, 'knowledge'), { recursive: true });
+  }
+  writeFileSync(path.join(f.target, '.agents/skills/mms-fresh/knowledge/topic.md'), 'topic one, edited\n');
+  publishKnowledge(f, 'two');
+  cpSync(path.join(f.upstream, 'domains'), path.join(packaged, 'domains'), { recursive: true });
+  const skill = path.join(packaged, 'domains/testing/skills/fresh/skill.md');
+  writeFileSync(skill, readFileSync(skill, 'utf8').replaceAll('\n', eol));
+
+  const result = spawnSync('/bin/bash', [path.join(packaged, 'tools', 'install'), '--target', f.target, '--repo', 'core'], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.stderr.match(/REFUSED .*/gu), ['REFUSED .agents/skills/mms-fresh/knowledge/ — installed copy has local changes']);
+  assert.equal(readFileSync(f.installed('knowledge/topic.md'), 'utf8'), 'topic two\n');
+  assert.equal(readFileSync(f.installed('references/guide.md'), 'utf8'), 'guide two\n');
+}
+
+// The baseline is frozen: it records what the v0.6.0 package shipped and never follows later tags.
+test('the 0.6.0 baseline lists every directory the v0.6.0 tag shipped', (t) => {
+  const git = (...args) => spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' });
+  if (git('rev-parse', '--verify', '-q', 'v0.6.0^{commit}').status !== 0) {
+    t.skip('no v0.6.0 tag in this clone');
+    return;
+  }
+  const shipped = new Map();
+  for (const row of git('ls-tree', '-r', '-z', 'v0.6.0', 'domains').stdout.split('\0').filter(Boolean)) {
+    const [, id, file] = /^\d+ blob (\w+)\t(.*)$/su.exec(row);
+    const dir = /^domains\/[^/]+\/(knowledge|skills\/[^/]+\/(references|scripts|assets|adapters|workflows))\//u.exec(file)?.[0];
+    if (dir) shipped.set(dir.slice(0, -1), [...(shipped.get(dir.slice(0, -1)) ?? []), [file.slice(dir.length), id]]);
+  }
+  const expected = [...shipped].map(([dir, files]) => baselineDigest(dir, files));
+  const listed = readFileSync(path.join(root, 'tools', 'manifest-baseline-0.6.0.txt'), 'utf8').trim().split('\n');
+  assert.deepEqual(listed, [...new Set(expected)].sort());
+});
+
+test('a refused 0.6.0 install reads Git history with a few commands, and says when it cannot', (t) => {
+  const f = fixture(t);
+  publishKnowledge(f, 'one');
+  for (let revision = 2; revision <= 5; revision += 1) publishKnowledge(f, `r${revision}`);
+  installLike060(f);
+  writeFileSync(f.installed('references/guide.md'), 'guide edited\n');
+  const install = () =>
+    spawnSync('/bin/bash', [installer, '--source', f.upstream, '--target', f.target, '--repo', 'core'], {
+      encoding: 'utf8',
+      env: { ...process.env, GIT_TRACE2_EVENT: path.join(f.directory, 'trace') },
+    });
+  const refused = install();
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /REFUSED \.claude\/skills\/mms-fresh\/references\/ — installed copy has local changes/u);
+  const gitCommands = readFileSync(path.join(f.directory, 'trace'), 'utf8')
+    .split('\n')
+    .filter((line) => line.includes('"event":"cmd_name"')).length;
+  // Three per checkout for this one-level directory, not one per commit.
+  assert.ok(gitCommands <= 6, `${gitCommands} git commands`);
+
+  writeFileSync(path.join(f.upstream, '.git', 'HEAD'), 'not a ref\n');
+  const unreadable = install();
+  assert.equal(unreadable.status, 1);
+  assert.match(unreadable.stderr, /REFUSED \.claude\/skills\/mms-fresh\/references\/ — no record of what was installed, and Git history could not be read: git rev-list failed in /u);
 });

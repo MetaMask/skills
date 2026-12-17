@@ -259,7 +259,8 @@ and `SKILLS_AUTO_UPDATE` behavior instead of duplicating setup scripts.
 
 ## Manual install (the primitive)
 
-Both flows ultimately invoke `tools/install`:
+Both flows ultimately invoke `tools/install`. Running it directly, or through
+`tools/bootstrap`, needs Node.js (18.18+ or 20+) on `PATH`:
 
 ```bash
 tools/install \
@@ -284,7 +285,7 @@ tools/install \
 | `--save`         | off | Persist CLI domain/maturity/include/exclude choices to `.skills.local`. CLI flags are one-off unless this is passed. |
 | `--include-user` | off      | Also install `scope: user` skills (writes to `$HOME` — outside the target repo). Default skips them with a warning. |
 | `--prune-stale`  | off      | Remove installed project-scope `mms-*` skills that are outside the resolved source/filter selection. |
-| `--force`        | off      | Overwrite installed files that have local changes. Without it, those paths are refused and the command exits non-zero. |
+| `--force`        | off      | Overwrite edited files in an installed skill's `knowledge/` and bundled directories (`references/`, `scripts/`, `assets/`, `adapters/`, `workflows/`). Without it, an edited directory is refused and the command exits non-zero. Generated files such as `SKILL.md` and `RULE.mdc` are not protected: every install rewrites them. |
 | `--dry-run`      | off      | Preview without writing                                                          |
 
 **Install-all default with granular overrides.** Stable skills install for every
@@ -433,6 +434,15 @@ but the pi coding agent warns about any description over 1,024 characters at sta
 description is always-on context for every installed skill, so it is capped
 deliberately. It is enforced by `yarn audit:skills` from
 [`tools/skill-schema.mjs`](tools/skill-schema.mjs), which is the source of truth.
+
+### Route a task through the MetaMask skill catalogue
+
+Add a call to [`mms-catalogue`](domains/general/skills/catalogue/skill.md) at the point where your skill needs specialist guidance. For example:
+
+- `Read and follow mms-catalogue for the current task before writing the brief.` This assesses every installed description and reads the relevant bodies, including partial matches. A relevant explicit-only skill is named as available on explicit request, without reading its body.
+- `Read and follow mms-catalogue for the current task; always include mms-mobile-testing.` This adds the named skill to the default selection, regardless of its description or explicit-only policy.
+
+Reading a skill through the catalogue does not start its workflow. The caller decides when to route and resumes its own workflow afterward. If the runner hides explicit-only skills from its listing, read the installed `mms-catalogue` file directly: `.claude/skills/mms-catalogue/SKILL.md`, `.agents/skills/mms-catalogue/SKILL.md`, or `.cursor/rules/mms-catalogue/mms-catalogue.mdc`.
 
 ### Overlay frontmatter
 

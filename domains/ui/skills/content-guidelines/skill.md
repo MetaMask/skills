@@ -7,7 +7,7 @@ description: >-
   spending cap, Secret Recovery Phrase, and errors. Use when writing or
   reviewing locale files (en.json,
   messages.json), buttons, toasts, empty states, errors, confirmations, or
-  the same standards in stories, constants, and README examples.
+  the same standards in constants and README examples.
   Also use when changing an existing user-facing string, including a
   one-word typo or spelling fix in `en.json` or `messages.json`.
   Also use before writing, suggesting, or reviewing any MetaMask
@@ -36,7 +36,7 @@ Component READMEs are background. When they disagree with this file, follow this
 ## When to use
 
 - Writing or reviewing user-facing product strings in locale files
-- Checking the same standards in stories, constants, README examples, and accessibility text a person can read
+- Checking the same standards in constants, README examples, and accessibility text a person can read
 - Choosing a term (wallet, account, network fee, spending cap, Secret Recovery Phrase)
 
 ## Out of scope
