@@ -17,15 +17,11 @@ base: true
 
 # App lifecycle
 
-Use the shared `#app/platform/lifecycle` capability for every foreground,
-background, inactive and resume signal on MetaMask Mobile. It owns the single
-process-lifetime React Native `AppState` subscription, normalizes states once
-and exposes one signal for React and non-React code.
-
-The target checkout is the source of truth. Read
-`app/platform/lifecycle/README.md`, `index.ts` and `types.ts` in the checkout
-before using the API; if the checkout disagrees with this skill or its overlay,
-the checkout wins.
+Use the shared `#app/platform/lifecycle` capability for app foreground,
+background, inactive and resume signals on MetaMask Mobile. The capability's
+own documentation and source in the target checkout are the source of truth for
+its API and transition behavior; this skill covers when to use it, migration
+and repo workflow.
 
 ## When To Use
 
@@ -61,130 +57,67 @@ Do not use this skill for:
 
 ## Workflow
 
-1. **Choose the entry point from `#app/platform/lifecycle`.** Import from the
-   public entry point, never internal files:
-   - `useAppLifecycleState()` in React components that render from the
-     normalized state. It uses `useSyncExternalStore` and the snapshot is
-     available on the first render.
-   - `useOnAppForeground(handler)` in React components for side effects on
-     resume after `background`, directly or through an intermediate `inactive`.
-     It does not run on mount or after `active -> inactive -> active`
-     interruptions such as Control Center or system alerts.
-   - `useOnAppBackground(handler)` in React components for side effects on the
-     first entry into `background` from `active`, including through an
-     intermediate `inactive`. It ignores duplicate `background` reports and iOS
-     `background -> inactive -> background` peeks that never return to `active`.
-   - `getAppLifecycleState()` and `subscribeAppLifecycle(listener)` in
-     non-React services, adapters and controllers. Use
-     `getAppLifecycleState()` for a one-off read and `subscribeAppLifecycle` for
-     transitions. The listener receives `{ previous, current }` with
-     `previous !== current`; intermediate `inactive` transitions are emitted as
-     is, throwing listeners are logged and isolated so the other listeners
-     still run, and duplicate registrations of the same function stay
-     independent. Call the returned unsubscribe function on cleanup.
+1. **Read the capability in the checkout first.** Open
+   `app/platform/lifecycle/README.md`, `index.ts`, `types.ts`, the
+   implementation, and its tests/test utilities before choosing an entry point
+   or relying on lifecycle behavior. Do not rely on remembered signatures,
+   export names, normalization rules or transition tables from this skill. If
+   the checkout differs from this skill or its overlay, the checkout wins.
 
-2. **Migrate in-scope manual `AppState` callers as you go.** When editing or
+2. **Choose the public entry point from the current docs.** Pick the documented
+   API that matches the need: React state rendering, React foreground/background
+   side effects, non-React reads/subscriptions, or test lifecycle driving.
+   Import from the public `#app/platform/lifecycle` entry point, never internal
+   files, and use the test helper from `#app/platform/lifecycle/testUtils`.
+
+3. **Migrate in-scope manual `AppState` callers as you go.** When editing or
    reviewing a file or feature that already uses `AppState` directly, actively
    migrate that in-scope caller to `#app/platform/lifecycle` in the same change
    or PR. Do not touch unrelated files outside the task's scope, and do not run
    a standalone sweep.
-   - Replace `AppState.currentState` reads with `getAppLifecycleState()` or
-     `useAppLifecycleState()` when the UI must render the state.
-   - Replace `AppState.addEventListener('change', ...)` with
-     `subscribeAppLifecycle`, `useOnAppForeground` or `useOnAppBackground`, as
-     appropriate.
-   - Remove manual `prevState` refs or state, `inactive` guards handled by the
-     capability, and feature-local listener bookkeeping. Keep the caller's
-     current product behavior; if it intentionally treats `inactive` as
-     background or resume, preserve that explicitly through state instead of
-     silently changing behavior, and state any intentional semantic drift in
-     the PR description.
-   - Preserve cleanup (hook cleanup or the returned unsubscribe), and migrate
-     the caller's tests to `createFakeAppLifecycle`.
+   - Replace `AppState.currentState` reads with the documented capability read
+     or state hook.
+   - Replace `AppState.addEventListener('change', ...)` with the documented
+     hook or subscription that matches the caller's need.
+   - Remove manual previous-state tracking and `inactive` guards only when the
+     checkout documents that the chosen entry point already handles them.
+   - Preserve the caller's current product behavior. If it intentionally treats
+     `inactive` differently from the default contract, preserve that explicitly
+     and state any intentional semantic drift in the PR description.
+   - Preserve cleanup (hook cleanup or returned unsubscribe), and migrate the
+     caller's tests to the documented test helper.
 
-3. **Do not recreate lifecycle tracking.** In new or migrated code, never
+4. **Do not recreate lifecycle tracking.** In new or migrated code, never
    import `AppState` from `react-native`; import from
    `#app/platform/lifecycle` instead. Never add a second listener, per-feature
-   subscriber counts, manual previous-state refs, or mount/cold-start flags.
-   There is no synthetic launch event: use `useEffect` for mount work.
+   subscriber counts, manual previous-state refs, or mount/cold-start flags
+   around `AppState`. Read the checkout docs for how mount work and transitions
+   are handled.
 
-4. **Respect normalized states and transition rules.** States are `active`,
-   `background` and `inactive`. React Native's pre-bridge `null`/`unknown` and
-   `extension` normalize to `active`. The capability seeds from
-   `AppState.currentState` on module load and attaches its single
-   `AppState` listener once for the process lifetime. It tracks transitions
-   even with zero subscribers, has no history from before module load, and
-   ignores repeated reports of the same state. If the seeded state is
-   `background`, the next transition to `active` counts as a resume.
+5. **Test through the capability's test helper.** Read the checkout's testing
+   section and `testUtils.ts` for the current driver and reset pattern. Use that
+   helper instead of mocking `react-native`'s `AppState` in touched files, and
+   leave existing `AppState` mocks only in files left untouched.
 
-5. **Test through the capability's fake driver.** Use
-   `createFakeAppLifecycle` from `#app/platform/lifecycle/testUtils` instead of
-   mocking `react-native`'s `AppState`. Call `reset()` before mounting a
-   component or registering hooks or imperative subscribers, then drive
-   transitions with `background()`, `foreground()` and `inactive()`, or pass a
-   raw state to `emit()`. Read the current normalized state with `getState()`.
-   Keep existing `AppState` mocks only in files left untouched.
-
-## Transition contract
-
-| Platform     | Event                                 | Change                                   | `useOnAppForeground` | `useOnAppBackground` |
-| ------------ | ------------------------------------- | ---------------------------------------- | -------------------- | -------------------- |
-| both         | mount / initial active                | no synthetic event                       | no                   | no                   |
-| iOS          | Control Center / system alert         | `active -> inactive`                     | no                   | no                   |
-| iOS          | app leaves foreground                 | `inactive -> background`                 | no                   | yes                  |
-| iOS          | interruption ends without background  | `inactive -> active`                     | no                   | no                   |
-| iOS          | app returns via inactive              | `background -> inactive -> active`       | once, on `active`    | no                   |
-| iOS/Android  | app returns directly from background  | `background -> active`                   | yes                  | no                   |
-| Android      | app leaves foreground                 | `active -> background`                   | no                   | yes                  |
-| iOS          | peeks and returns to background       | `background -> inactive -> background`   | no                   | no                   |
-| both         | duplicate state report                | no event                                 | no                   | no                   |
-
-`useOnAppForeground` runs only when the app becomes `active` after being in
-`background` since it was last `active`, including via an intermediate
-`inactive`. `useOnAppBackground` runs once when entering `background` from
-`active` or `inactive`, and ignores further background reports until the app
-returns to `active`. Entering `inactive` fires neither hook.
-
-## Testing example
-
-```ts
-import { createFakeAppLifecycle } from '#app/platform/lifecycle/testUtils';
-
-const lifecycle = createFakeAppLifecycle();
-
-beforeEach(() => {
-  lifecycle.reset('active');
-});
-
-it('refetches on resume', () => {
-  // render the component or register the subscriber after reset()
-  lifecycle.background();
-  lifecycle.foreground(); // emits background -> active
-  expect(fetchMock).toHaveBeenCalled();
-});
-```
-
-The fake driver exposes `emit(state)`, `background()`, `foreground()`,
-`inactive()`, `reset(initialState?)` and `getState()`. `emit` accepts
-`active`, `background`, `inactive`, `extension`, `unknown` and `null`. Call
-`reset()` before mounting components or subscribing so subscriptions start from
-the desired state and no stale listeners remain.
+6. **Keep the contract in the checkout.** Do not copy API signatures, type
+   definitions, state normalization tables or transition rules into this skill
+   or its overlay. When the capability changes, follow the checkout; update
+   only workflow or repo-specific guidance here when that guidance changes.
 
 ## Troubleshooting
 
-- **Refetch storms on Control Center:** the feature is treating `inactive` as
-  background or resume, or comparing raw previous states itself. iOS opens
-  Control Center as `active -> inactive -> active`; use `useOnAppForeground` so
-  only a return from `background` triggers refetch.
-- **Double lock prompts or loops:** the lock handler runs on every raw
-  `AppState` change, including `inactive`, or both a hand-written listener and
-  the capability are registered. Use one `useOnAppBackground` handler; it
-  ignores repeated background reports and does not fire on `inactive`.
-- **Socket churn:** sockets reconnect on `inactive -> active` or a duplicate
-  foreground report, or tear down on `inactive`. Reconnect on
-  `useOnAppForeground` / a `background -> active` transition only, and keep the
-  shared subscription instead of adding a listener per feature owner.
-- **Timers resuming early:** timers resume on `inactive -> active` or are
-  started by a manual cold-start flag around `AppState`. Pause with
-  `useOnAppBackground`, resume with `useOnAppForeground`, and use `useEffect`
-  for mount work; there is no synthetic launch event.
+- **Refetch storms on Control Center:** check whether the feature treats
+  `inactive` as background or resume, or compares raw previous states itself.
+  Use the documented foreground entry point and confirm its behavior in the
+  checkout.
+- **Double lock prompts or loops:** check for duplicate subscriptions, raw
+  `AppState` listeners or repeated background handling. Use one documented
+  background entry point and verify its semantics against the checkout and its
+  tests.
+- **Socket churn:** check whether reconnect logic reacts to `inactive` or
+  duplicate reports instead of the documented foreground signal, and remove
+  per-feature raw listeners in favour of the shared capability.
+- **Timers resuming early:** check whether timers are paused/resumed on raw
+  `AppState` changes or started by a manual cold-start flag. Use the documented
+  foreground/background entry points and handle mount work without a synthetic
+  launch event; verify the current contract in the checkout.
