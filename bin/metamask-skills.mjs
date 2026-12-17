@@ -35,7 +35,14 @@ Discover skills:
   describe <skill>  Show one skill; accepts skill, mms-skill, or domain/skill
 
 Common selection options:
-  --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --dry-run
+  --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --force --dry-run
+
+  --force overwrites edited files in an installed skill's knowledge/ and bundled
+  directories (references/, scripts/, assets/, adapters/, workflows/). Without it,
+  an edited directory is refused: sync and install exit non-zero, and postinstall
+  warns and exits 0 so \`yarn install\` still succeeds. Generated files such as
+  SKILL.md and RULE.mdc are not protected: every install rewrites them.
+  Run \`metamask-skills sync --help\` or \`metamask-skills install --help\` for every option.
 
 Repo inference:
   1. --repo <name>
@@ -44,8 +51,8 @@ Repo inference:
 
 Source order:
   1. METAMASK_SKILLS_DIR / CONSENSYS_SKILLS_DIR when configured
-  2. <target>/.skills-cache/metamask-skills
-  3. bundled @metamask/skills package snapshot
+  2. bundled @metamask/skills package content, which is this release
+     (or <target>/.skills-cache/metamask-skills when SKILLS_REF names another ref)
 `);
   process.exit(exitCode);
 }
@@ -278,7 +285,7 @@ function isGitDir(dir) {
 // enforce a performance budget — the slowest call is a shallow clone of the
 // skills repo, which is quick on a good connection but can take minutes on a
 // poor one or through a VPN. Cutting a legitimately slow clone short would drop
-// the engineer to the stale bundled snapshot, which is worse than waiting.
+// the engineer to the bundled release instead of the ref they asked for.
 // Override per call with an explicit `timeout`.
 const SPAWN_TIMEOUT_MS = 300_000;
 
@@ -288,6 +295,11 @@ const SPAWN_TIMEOUT_MS = 300_000;
 // legitimately slow clone from the outside, dropping the engineer to the stale
 // bundled snapshot. That is the exact outcome the cap above is written to avoid.
 const DELEGATE_TIMEOUT_MS = SPAWN_TIMEOUT_MS * 2;
+
+// How long an automatic install trusts the last successful `git pull` of a configured
+// checkout. `yarn install` reruns on every branch switch, and each pull costs about a second
+// per source. `yarn skills` always pulls.
+const AUTOMATIC_PULL_MAX_AGE_MINUTES = 24 * 60;
 
 function run(cmd, args, options = {}) {
   return spawnSync(cmd, args, {
@@ -397,6 +409,15 @@ function cacheHoldsPinnedRef(cache) {
   return head.status === 0 && want.status === 0 && head.stdout.trim() === want.stdout.trim();
 }
 
+// The installed package already holds the content of its own release tag, verified by the
+// consumer's lockfile. Only an explicit SKILLS_REF names content it cannot supply.
+function needsPublicSkillsCache(target) {
+  return (
+    contentRef()?.pinned === false &&
+    !getConfigValue(process.env, readSkillsLocal(target), 'METAMASK_SKILLS_DIR')
+  );
+}
+
 function ensurePublicSkillsCache(target) {
   const cache = cacheDir(target);
   const selected = contentRef();
@@ -446,13 +467,48 @@ function ensurePublicSkillsCache(target) {
   }
 }
 
+function gitExecutablesOnWindows() {
+  const result = run('where', ['git'], { timeout: 10_000 });
+  return result.status === 0 ? String(result.stdout ?? '').split(/\r?\n/u).filter(Boolean) : [];
+}
+
+// `$BASH` is a shell variable that interactive shells do not export, and the Unix paths do not
+// exist on Windows, so there the only Bash worth probing ships with Git for Windows.
+function bashCandidates({
+  platform = process.platform,
+  env = process.env,
+  gitExecutables = gitExecutablesOnWindows,
+} = {}) {
+  if (platform !== 'win32') {
+    return [env.BASH, '/opt/homebrew/bin/bash', '/usr/local/bin/bash', '/bin/bash'].filter(Boolean);
+  }
+
+  const win = path.win32;
+  const installRoots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && win.join(env.LOCALAPPDATA, 'Programs')]
+    .filter(Boolean)
+    .map((base) => win.join(base, 'Git'));
+  // git.exe sits in cmd\ or mingw64\bin\ under the install root, which also holds usr\bin\bash.exe.
+  // Taking it from PATH covers installs elsewhere, such as the Git bundled with SmartGit.
+  for (const gitExe of gitExecutables()) {
+    const parent = win.dirname(win.dirname(gitExe));
+    installRoots.push(parent, win.dirname(parent));
+  }
+
+  const bashes = installRoots.flatMap((root) => [win.join(root, 'usr', 'bin', 'bash.exe'), win.join(root, 'bin', 'bash.exe')]);
+  return [env.BASH, ...bashes].filter(Boolean);
+}
+
+// A non-login Git for Windows Bash gets usr\bin but not the directories holding git.exe, so
+// `git` is "command not found" when the caller's PATH lacks Git, as in a plain CMD window.
+function gitDirsForBash(bash) {
+  const win = path.win32;
+  const parent = win.dirname(win.dirname(bash));
+  const root = win.basename(parent).toLowerCase() === 'usr' ? win.dirname(parent) : parent;
+  return [win.join(root, 'cmd'), win.join(root, 'mingw64', 'bin')];
+}
+
 function pickBash() {
-  const candidates = [
-    process.env.BASH,
-    '/opt/homebrew/bin/bash',
-    '/usr/local/bin/bash',
-    '/bin/bash',
-  ].filter(Boolean);
+  const candidates = bashCandidates();
 
   for (const candidate of new Set(candidates)) {
     // Local, and probed up to four times per delegate call — the network cap
@@ -508,9 +564,13 @@ function buildDelegatedEnv(target) {
     }
   }
 
+  // Tells tools/sync which source the engineer did not configure, so it never pulls it: the
+  // cache is already on SKILLS_REF, and the package may be somebody's working checkout.
+  env.SKILLS_MANAGED_SOURCE = '';
   if (!env.METAMASK_SKILLS_DIR) {
     const cache = cacheDir(target);
-    env.METAMASK_SKILLS_DIR = cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
+    env.METAMASK_SKILLS_DIR = needsPublicSkillsCache(target) && cacheHoldsPinnedRef(cache) ? cache : PACKAGE_ROOT;
+    env.SKILLS_MANAGED_SOURCE = env.METAMASK_SKILLS_DIR;
   }
 
   return { env, localConfig };
@@ -525,6 +585,11 @@ function delegate(script, target, repo, args, options = {}) {
 
   const { env } = buildDelegatedEnv(target);
   env.PATH = `${path.dirname(bash)}${path.delimiter}${env.PATH ?? ''}`;
+  env.METAMASK_SKILLS_NODE = process.execPath;
+  if (process.platform === 'win32') {
+    // Appended, so a Git the caller already has on PATH still wins.
+    env.PATH += `${path.delimiter}${gitDirsForBash(bash).join(path.delimiter)}`;
+  }
 
   const delegatedArgs = [path.join(PACKAGE_ROOT, 'tools', script)];
   if (!hasArg(args, '--repo')) {
@@ -863,9 +928,9 @@ function describeSkill(args) {
 
 function sync(args) {
   const { target, repo: repoOverride, passthrough } = parseGlobalArgs(args);
-  const localConfig = readSkillsLocal(target);
-  if (!getConfigValue(process.env, localConfig, 'METAMASK_SKILLS_DIR')) {
-    ensurePublicSkillsCache(target);
+  // The cache may still hold an earlier ref, so a failed refresh must not install from it.
+  if (needsPublicSkillsCache(target) && !ensurePublicSkillsCache(target)) {
+    return 1;
   }
   const repo = resolveRepo(target, repoOverride);
   return delegate('sync', target, repo, passthrough);
@@ -906,14 +971,12 @@ function postinstall(args) {
     return 0;
   }
 
-  const cacheReady = ensurePublicSkillsCache(target);
+  if (needsPublicSkillsCache(target) && !ensurePublicSkillsCache(target)) {
+    warn(`auto-update skipped because ${CONTENT_REF_ENV_KEY} could not be fetched`);
+    return 0;
+  }
 
   try {
-    const { env } = buildDelegatedEnv(target);
-    if (!cacheReady && !env.METAMASK_SKILLS_DIR && !env.CONSENSYS_SKILLS_DIR) {
-      warn('auto-update skipped because no skills source is available');
-      return 0;
-    }
     const repo = resolveRepo(target, repoOverride);
     // An automatic install nobody asked for should be the minimum that works:
     // the base set. An explicit `yarn skills` still defaults to every domain,
@@ -923,7 +986,10 @@ function postinstall(args) {
     // or a --domain flag all still win, so an engineer who opted into a domain
     // does not silently lose it on their next install.
     const result = delegate('sync', target, repo, passthrough, {
-      env: { SKILLS_DEFAULT_SCOPE: 'base' },
+      env: {
+        SKILLS_DEFAULT_SCOPE: 'base',
+        SKILLS_PULL_MAX_AGE_MINUTES: String(AUTOMATIC_PULL_MAX_AGE_MINUTES),
+      },
     });
     // Still 0 — a skills failure must not fail `yarn install`, which is the whole
     // point of this being postinstall. But say so. Without the warning a sync that
@@ -942,6 +1008,7 @@ function postinstall(args) {
 }
 
 export {
+  bashCandidates,
   bodyAfterFrontmatter,
   collectSkills,
   domainMatches,
@@ -950,6 +1017,7 @@ export {
   findSkill,
   formatSkillTable,
   getConfigValue,
+  gitDirsForBash,
   hasArg,
   isTruthy,
   maturityMatches,
@@ -1013,5 +1081,7 @@ if (invokedDirectly()) {
     process.stderr.write(`metamask-skills: ${error instanceof Error ? error.message : String(error)}\n`);
     exitCode = 1;
   }
-  process.exit(exitCode);
+  // Not process.exit(): on macOS a write to a pipe is asynchronous, and exiting
+  // here would cut `list --json | jq` off at 64 KiB.
+  process.exitCode = exitCode;
 }

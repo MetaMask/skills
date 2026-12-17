@@ -664,12 +664,16 @@ describe('corpus: content is safe to publish and links stay current', () => {
         .filter(Boolean)
         .map((src) => [new RegExp(src, 'u'), 'configured private identifier']),
     ];
+    // A public GitHub URL is a deliberate citation that check-public-refs already proves resolves
+    // anonymously, so your own handle as its owner is not a leak.
+    const PUBLIC_GITHUB_URL = /https?:\/\/(?:www\.)?(?:github\.com|raw\.githubusercontent\.com)\/[^\s)>"'`]+/gu;
     const hits = [];
     for (const { rel, body } of allSkillDocs()) {
       body.split('\n').forEach((line, i) => {
         for (const [re, label] of PERSONAL) {
           if (label === 'ssh remote' && KNOWN_FIXTURE_REMOTES.has(rel)) continue;
-          if (re.test(line)) hits.push(`${rel}:${i + 1} (${label})`);
+          const text = label === 'your own handle or identity' ? line.replace(PUBLIC_GITHUB_URL, '') : line;
+          if (re.test(text)) hits.push(`${rel}:${i + 1} (${label})`);
         }
       });
     }
@@ -920,6 +924,36 @@ describe('a refusal is not cleared by re-running', () => {
   test('--force is the only way through', () => {
     assert.equal(run('--force').status, 0);
     assert.equal(readFileSync(installed(target), 'utf8'), 'source v2\n');
+  });
+});
+
+describe('yarn skills --force discards a refused edit', () => {
+  test('sync refuses without the flag and overwrites with it', () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'mms-sync-force-'));
+    const source = path.join(root, 'source');
+    const skillDir = path.join(source, 'domains', 'coding', 'skills', 'guidelines');
+    const target = path.join(root, 'target');
+    mkdirSync(path.join(skillDir, 'references'), { recursive: true });
+    mkdirSync(path.join(source, 'tools'), { recursive: true });
+    mkdirSync(target, { recursive: true });
+    writeFileSync(path.join(skillDir, 'skill.md'), '---\nname: guidelines\ndescription: guidelines\n---\nBody.\n');
+    writeFileSync(path.join(skillDir, 'references', 'a.md'), 'source\n');
+    const installed = path.join(target, '.claude/skills', 'mms-guidelines', 'references', 'a.md');
+    const sync = (...extra) =>
+      runCli(['sync', '--target', target, '--repo', 'core', ...extra], { METAMASK_SKILLS_DIR: source });
+
+    assert.equal(sync().status, 0);
+    writeFileSync(installed, 'edited by hand\n');
+    const refused = sync();
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /re-run with --force/u);
+    assert.equal(readFileSync(installed, 'utf8'), 'edited by hand\n');
+
+    const forced = sync('--force');
+    assert.equal(forced.status, 0, `${forced.stdout}\n${forced.stderr}`);
+    assert.equal(readFileSync(installed, 'utf8'), 'source\n');
+    assert.equal(sync().status, 0, 'the refusal must not come back');
+    rmSync(root, { recursive: true, force: true });
   });
 });
 

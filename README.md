@@ -53,8 +53,8 @@ Or use the installer to drop all `web3-tools/` skills at once:
 metamask-skills list          # discover installable skills for the current repo
 metamask-skills search test   # search skill names and descriptions
 metamask-skills describe testing/mobile-testing
-metamask-skills sync          # infer repo + target, refresh cache, install skills
-metamask-skills postinstall   # refresh cache; sync by default (SKILLS_AUTO_UPDATE=0 opts out)
+metamask-skills sync          # infer repo + target, pull configured checkouts, install skills
+metamask-skills postinstall   # same, base skills only by default (SKILLS_AUTO_UPDATE=0 opts out)
 metamask-skills install       # lower-level installer wrapper
 ```
 
@@ -89,13 +89,16 @@ yarn skills --domain agentic --maturity experimental
 
 The integrated consumer script is intentionally small: `yarn skills` calls the
 published `@metamask/skills` CLI. The CLI infers the current repo from git
-remote/package metadata, keeps a public `MetaMask/skills` checkout in
-`.skills-cache/metamask-skills`, and falls back to the package's bundled skills
-snapshot when offline. It writes managed skills into `.claude/skills/`,
-`.cursor/rules/`, and `.agents/skills/`.
+remote/package metadata and installs the skills bundled in the package, which are
+the ones from that release, so it needs no network. It writes managed skills into
+`.claude/skills/`, `.cursor/rules/`, and `.agents/skills/`.
 
 Optional: set `METAMASK_SKILLS_DIR=~/dev/metamask/skills` in `.skills.local` or
-your shell if you want to use a separate local checkout instead of the cache.
+your shell if you want to use a separate local checkout instead of the package.
+`yarn skills` pulls configured standalone Git checkouts every time. The automatic
+install after `yarn install` pulls each one at most once a day, so run `yarn skills`
+to pick up a newer commit sooner. Linked Git worktrees are used as they are and never
+pulled.
 
 ### For cloud agents (Cursor cloud, Codex cloud, etc.)
 
@@ -170,6 +173,7 @@ resolve on disk after install.
 | `platform`     | MM product eng    | Product analytics and other platform skills  |
 | `agentic`      | MM product eng    | Experimental recipe workflows and runtime proof tools |
 | `assets`       | MM product eng    | Assets domain skills |
+| `ci`           | MM product eng    | `ci-run-triage`, `workflow-fork-testing`, `pr-comment-workflows` |
 | `general`      | All agents        | `codex`, `gemini` CLI usage guides           |
 | `observability` | MM product eng   | Sentry/Grafana telemetry: spans, queries, quota, local Spotlight |
 | `performance`  | MM product eng    | React rendering, hooks, state perf, benchmark design and admission |
@@ -245,16 +249,18 @@ overrides/debugging.
 Source selection is centralized for consistency across org packages:
 
 1. `METAMASK_SKILLS_DIR` / `CONSENSYS_SKILLS_DIR` when configured.
-2. The repo-local `.skills-cache/metamask-skills` checkout maintained by the CLI.
-3. The bundled skills snapshot inside the installed `@metamask/skills` package.
+2. The skills bundled in the installed `@metamask/skills` package. If `SKILLS_REF` names
+   another git ref, the CLI fetches it into `.skills-cache/metamask-skills` and installs
+   from there instead.
 
 `tools/sync` then delegates to `tools/install` with the selected sources. This
-keeps every consumer repo on the same parser, cache refresh, maturity filter,
+keeps every consumer repo on the same parser, source refresh, maturity filter,
 and `SKILLS_AUTO_UPDATE` behavior instead of duplicating setup scripts.
 
 ## Manual install (the primitive)
 
-Both flows ultimately invoke `tools/install`:
+Both flows ultimately invoke `tools/install`. Running it directly, or through
+`tools/bootstrap`, needs Node.js (18.18+ or 20+) on `PATH`:
 
 ```bash
 tools/install \
@@ -279,6 +285,7 @@ tools/install \
 | `--save`         | off | Persist CLI domain/maturity/include/exclude choices to `.skills.local`. CLI flags are one-off unless this is passed. |
 | `--include-user` | off      | Also install `scope: user` skills (writes to `$HOME` — outside the target repo). Default skips them with a warning. |
 | `--prune-stale`  | off      | Remove installed project-scope `mms-*` skills that are outside the resolved source/filter selection. |
+| `--force`        | off      | Overwrite edited files in an installed skill's `knowledge/` and bundled directories (`references/`, `scripts/`, `assets/`, `adapters/`, `workflows/`). Without it, an edited directory is refused and the command exits non-zero. Generated files such as `SKILL.md` and `RULE.mdc` are not protected: every install rewrites them. |
 | `--dry-run`      | off      | Preview without writing                                                          |
 
 **Install-all default with granular overrides.** Stable skills install for every
@@ -427,6 +434,15 @@ but the pi coding agent warns about any description over 1,024 characters at sta
 description is always-on context for every installed skill, so it is capped
 deliberately. It is enforced by `yarn audit:skills` from
 [`tools/skill-schema.mjs`](tools/skill-schema.mjs), which is the source of truth.
+
+### Route a task through the MetaMask skill catalogue
+
+Add a call to [`mms-catalogue`](domains/general/skills/catalogue/skill.md) at the point where your skill needs specialist guidance. For example:
+
+- `Read and follow mms-catalogue for the current task before writing the brief.` This assesses every installed description and reads the relevant bodies, including partial matches. A relevant explicit-only skill is named as available on explicit request, without reading its body.
+- `Read and follow mms-catalogue for the current task; always include mms-mobile-testing.` This adds the named skill to the default selection, regardless of its description or explicit-only policy.
+
+Reading a skill through the catalogue does not start its workflow. The caller decides when to route and resumes its own workflow afterward. If the runner hides explicit-only skills from its listing, read the installed `mms-catalogue` file directly: `.claude/skills/mms-catalogue/SKILL.md`, `.agents/skills/mms-catalogue/SKILL.md`, or `.cursor/rules/mms-catalogue/mms-catalogue.mdc`.
 
 ### Overlay frontmatter
 
