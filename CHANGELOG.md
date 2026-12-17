@@ -16,10 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Update `platform/feature-flags` with **Rollout and kill switch** checks: the remote value carries a `minimumVersion`, the selector's fallback keeps an unreleased feature off when remote flags are empty or invalid, the kill switch gates every entry point (routes, deeplinks, shared-screen entry points, background work), the app is usable with the flag off, and turning a flag off takes effect only at the next fetch. The MetaMask Mobile overlay says where production values live, when remote flags are empty, when a flag change reaches a running app, and which entry points to check. ([#400](https://github.com/MetaMask/skills/pull/400))
-
+- Update `testing/mobile-testing` Appium E2E reference to the current Mobile framework: the real `resolve()` selector shapes and `PlatformDetector` replace the removed `encapsulated()` and `detoxTestID` APIs, `Gestures` take `elemDescription`, the `Appium*` classes are banned, the spec template imports match the repo, and notes point to the condensed Bugbot copies in `tests/.cursor/BUGBOT.md`, `.cursor/bugbot/component-view.md`, and `.cursor/BUGBOT.md`. ([#368](https://github.com/MetaMask/skills/pull/368))
 - Remove remaining `twClassName` references across `testing/mobile-testing`, `testing/knowledge/testing-layers.md`, `performance/check-nesting`, and `coding/coding-guidelines` so Mobile guidance refers only to `className` (and notes checking installed types before moving `className` onto a child in `check-nesting`).
 - `recipe-setup`: recommend harness 0.101.26, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385), [#395](https://github.com/MetaMask/skills/pull/395))
+- Update `platform/feature-flags` with **Rollout and kill switch** checks: the remote value carries a `minimumVersion`, the selector's fallback keeps an unreleased feature off when remote flags are empty or invalid, the kill switch gates every entry point (routes, deeplinks, shared-screen entry points, background work), the app is usable with the flag off, and turning a flag off takes effect only at the next fetch. The MetaMask Mobile overlay says where production values live, when remote flags are empty, when a flag change reaches a running app, and which entry points to check. ([#400](https://github.com/MetaMask/skills/pull/400))
 
 ### Fixed
 
