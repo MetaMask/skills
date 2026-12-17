@@ -33,6 +33,13 @@ Treat these command names as evidence labels from check output or the pull reque
 | React Native component JSX | capability | `check-nesting` when installed | Component nesting changed |
 | User-facing copy | preference | `content-guidelines` | Visible strings changed |
 | Analytics, feature flags, or navigation | capability | The installed `analytics`, `feature-flags`, or `navigation` skill | Matching domain behavior changed |
+| Data services, `fetch`, `useQuery` or `useInfiniteQuery`, polls, and WebSocket or stream code | capability | `network-requests` when installed | A request's time limit, retries, caching, or a screen's loading, failed, offline or slow state changed |
+| `catch` blocks, `.catch`, error boundaries, `Logger.error`, `captureException`, `trackErrorAsAnalytics` | capability | `error-reporting` when installed | What is reported, where, how often, or with what data changed, or a failure became silent |
+| UI components with controls, text, images, or focus | capability | `accessibility` when installed | Labels, roles, state, focus order, touch targets, contrast, or text scaling changed |
+| Screens and components with animation, lists, polling, prefetch, realtime data, heavy images, or blur | capability | `device-capability` | Behavior on a low-end device or a slow or missing connection changed. AGENTS.md requires `getHardwareTier()` and `useNetworkTier()` here |
+| Handlers in `app/core/DeeplinkManager/` | capability | `deeplink-handler` when installed | A deeplink was added or changed |
+| Async effects, listeners, subscriptions, or timers | capability | `race-condition` and `memory-leak` when installed | The order of async work changed, or something is created that must be cleaned up |
+| `package.json`, `yarn.lock`, `.yarn/patches/`, or action references in `.github/workflows/` | capability | `supply-chain-audit` when installed | A dependency was added, upgraded, patched, or pinned |
 | Flaky-test detector scripts and workflows | capability | `flaky-test-detection` when installed | Flaky-test detection, history, analysis, or sticky-comment behavior changed |
 
 `pr-readiness-check` is a preference skill with a Mobile overlay. Invoke it when installed, the frozen diff is available, and application code changed. Put its result under **Author evidence**.

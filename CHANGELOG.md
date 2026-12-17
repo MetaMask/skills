@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Update `testing/mobile-testing` Appium E2E reference to the current Mobile framework: the real `resolve()` selector shapes and `PlatformDetector` replace the removed `encapsulated()` and `detoxTestID` APIs, `Gestures` take `elemDescription`, the `Appium*` classes are banned, the spec template imports match the repo, and notes point to the condensed Bugbot copies in `tests/.cursor/BUGBOT.md`, `.cursor/bugbot/component-view.md`, and `.cursor/BUGBOT.md`. ([#368](https://github.com/MetaMask/skills/pull/368))
 - Remove remaining `twClassName` references across `testing/mobile-testing`, `testing/knowledge/testing-layers.md`, `performance/check-nesting`, and `coding/coding-guidelines` so Mobile guidance refers only to `className` (and notes checking installed types before moving `className` onto a child in `check-nesting`).
 - `recipe-setup`: recommend harness 0.101.26, up from 0.101.4. ([#385](https://github.com/MetaMask/skills/pull/385), [#395](https://github.com/MetaMask/skills/pull/395))
+- `review-pr`: route the specialist skills by name. The shared routing table and the MetaMask Mobile overlay add capability rows for `network-requests`, `error-reporting`, `accessibility`, `race-condition`, `memory-leak`, `deeplink-handler` and `supply-chain-audit`, each with the changed surface and the signal that selects it. The Mobile overlay also routes `device-capability` for screens with animation, lists, polling, prefetch, realtime data, heavy images or blur.
 
 ### Fixed
 

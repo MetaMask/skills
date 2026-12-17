@@ -40,6 +40,13 @@ Capability skills provide specialized review knowledge. Select one only when bot
 | `analytics` | Event calls, schemas, properties, or tracking tests | Product measurement behavior changed | Frozen matching files and analytics references |
 | `feature-flags` | Flag selectors, schemas, gates, or rollout code | Flag behavior or version gating changed | Frozen matching files and flag references |
 | `navigation` | Routes, navigators, resets, or navigation callers | Navigation behavior changed | Frozen matching files and navigation references |
+| `network-requests` | Network calls: data services, `fetch`, query hooks, polls, streams or sockets, and the screens that wait on them | A request's time limit, retries, caching, or its loading, failed, offline or slow state changed | Frozen matching files and network-requests references |
+| `error-reporting` | `catch` blocks, `.catch`, error boundaries, and reporting calls (`captureException`, `Logger.error`, `messenger.captureException`, `trackErrorAsAnalytics`) | What is reported, where, how often, or with what data changed, or a failure became silent | Frozen matching files |
+| `accessibility` | UI components with controls, text, images, or focus | Labels, roles, state, focus order, touch targets, contrast, or text scaling changed | Frozen matching files |
+| `race-condition` | Async code, effects, subscriptions, timers, or shared state | The order or overlap of async work changed | Frozen matching files |
+| `memory-leak` | Effects, listeners, subscriptions, timers, or caches | Something is created that must be released or cleaned up | Frozen matching files |
+| `deeplink-handler` | Deeplink handlers and link routing | A deeplink was added or changed | Frozen matching files |
+| `supply-chain-audit` | `package.json`, lockfiles, patches, `resolutions`, or CI action references | A dependency was added, upgraded, patched, or pinned | Frozen dependency diff |
 | Installed domain skill | Paths owned by that domain | Domain behavior described by the skill changed | Frozen matching files and every file the skill requires |
 | `check-nesting` | React Native component | JSX nesting changed | Frozen component diff |
 | `audit-observability` | Metrics, traces, or logs | Observability behavior changed | Frozen matching files |
