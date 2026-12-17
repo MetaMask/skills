@@ -29,6 +29,9 @@ update it with the metadata, and read the diff.
 
 The clients do not read every field (see their overlays), but set all four
 correctly: core's metadata is what each client's tooling is meant to follow.
+Debug-snapshot metadata that marks identifying data is a Warn under the skill's
+rule; when reviewing it, check whether either client's Sentry allowlist sends
+that controller's state too, which makes it a Fail there.
 
 ## Basic functionality
 

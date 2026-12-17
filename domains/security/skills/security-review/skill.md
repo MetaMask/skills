@@ -91,6 +91,12 @@ reported as not checked, never as a pass.
   an account-mode switch) is still a signature and needs its own confirmation.
 - **Amounts, recipients and chain IDs come from verified state,** not from
   display strings, deeplink parameters or unvalidated remote data.
+- **The signed payload has a fixed shape.** Its type, domain, chain and
+  verifying contract are set by the feature, and caller or remote data cannot
+  override them; an object spread placed after the fixed fields can.
+- **Setup state is tracked per account and chain.** A one-time approval or
+  "ready" flag held once for the whole app signs for the wrong account after a
+  switch, or signs twice when two reads race.
 - **Every account type is handled.** Hardware (Ledger, QR), Snap and non-EVM
   accounts cannot sign silently. The flow works for them or is hidden for them.
 
@@ -117,6 +123,12 @@ Then check every exit for identifying data:
 | Logs | No secret is logged at any level; identifying data stays out of logs that ship |
 | Requests to third parties | No address or identifier in a URL or query string, and no more identifying data in a body than the service needs |
 | Persisted plain storage | Secrets never; identifying data only where the feature needs it, and cleared when the wallet is reset |
+
+Rate each exit by what reaches it today. Metadata that marks identifying
+data for debug snapshots but that no client reads yet is a **Warn**: it becomes
+a leak as soon as a client starts honouring it. It is a **Fail** when the
+client's own Sentry state allowlist, or any other path, sends the same data.
+The overlay says which metadata each client reads.
 
 A client scrubber is not a fix. Scrubbers cover some fields, not all; the
 overlay says which.
@@ -189,15 +201,16 @@ These are a **Fail**:
 - Anything signed or sent without the user seeing and confirming it
 - A secret logged, stored outside secure storage, or sent anywhere
 - A secret or off-chain personal data in state logs, or any identifying data
-  (addresses included) in debug snapshots, error-reporting state, analytics,
-  logs that ship, or a third-party URL
+  (addresses included) that reaches error-reporting state, analytics, logs
+  that ship, or a third-party URL
 - An external request with Basic functionality off
 - A URL or route taken from untrusted input and loaded or navigated to without
   an allowlist
 - A production build that can reach a test or staging host
 - A bundled credential that is not meant to be public
 
-Other gaps are a **Warn**: missing validation with a safe failure, an
+Other gaps are a **Warn**: missing validation with a safe failure, debug
+snapshot metadata that is wrong but not read by any client yet, an
 undocumented env variable, a WebView without a navigation guard that loads only
 local content, plain-storage data that is not identifying but is never cleared.
 
@@ -208,8 +221,9 @@ affected paths accept it in writing.
 
 1. Every signature and transaction goes through the approval flow; nothing is
    signed at init, on a read or in the background.
-2. Amounts, recipients and chain IDs come from verified state; hardware, Snap
-   and non-EVM accounts are handled.
+2. Amounts, recipients and chain IDs come from verified state; the signed
+   payload's shape is fixed; setup state is per account; hardware, Snap and
+   non-EVM accounts are handled.
 3. State logs hold no secrets or off-chain personal data; debug snapshots and
    the error-reporting state allowlist hold nothing identifying.
 4. No identifying data in error reports, analytics, logs or third-party URLs.
