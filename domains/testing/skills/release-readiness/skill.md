@@ -76,16 +76,46 @@ came from.
 
 ### 3. Read the skills
 
-Use the same catalog rule as `mms-planning`. Read the installed `mms-*`
-catalog. Assess every installed `mms-*` skill by its description. Read the
-body of every skill whose area the feature touches, including a partial fit.
-Skip a skill only when the feature has no surface for it. Follow an installed
-`mms-*` skill over a skill outside that catalog when both fit. Name a matching
-skill that is unavailable, with the command to install it. Do not pretend it
-was applied.
+Read and follow `mms-catalogue` for the feature under review, always
+including the skills the repo overlay lists under **Always include**: for
+example, "Read and follow `mms-catalogue` for this feature; always include
+`mms-ui-development`, `mms-network-requests`, …". The catalogue reads every
+installed skill whose area the feature touches plus the named ones, names a
+fitting explicit-only skill as available on explicit request without reading
+it, and names the skills that are missing.
 
-Also read every skill and reference the overlay lists under **Always read**.
-Read each one before the part that uses it, and record which part used it.
+An **explicit-only** skill is one whose frontmatter sets
+`disable-model-invocation: true`. A skill whose description only says to use
+it when asked is not explicit-only: read it if the feature touches its area,
+and otherwise leave it out.
+
+- **Find the catalogue by its file.** It is explicit-only, so the runner's
+  skill list usually hides it. Read its installed file directly:
+  `.claude/skills/mms-catalogue/SKILL.md`,
+  `.agents/skills/mms-catalogue/SKILL.md` or
+  `.cursor/rules/mms-catalogue/mms-catalogue.mdc`.
+- **Reading a skill does not start its workflow.** This check changes nothing
+  (see Ground rules), so a review or fix workflow the catalogue names stays a
+  suggestion in the report.
+- **Conditional rows.** Name a row of the overlay's list that carries a
+  condition (when installed, when the feature has a deeplink, when it adds a
+  package) only when the condition holds. When it does not, list the skill once
+  under "Not needed" with the reason.
+- **A named section is missing.** When an installed skill lacks a section the
+  overlay names, for example because the installed copy is older, say so in
+  the report and check those items against the checklist text instead. Do not
+  count the section as applied.
+- **No catalogue installed:** assess every installed `mms-*` skill by its
+  description. Read the body of each skill whose area the feature touches (a
+  partial fit is read) and of each skill on the overlay's list, with the
+  references and repo files listed beside it. Name a fitting explicit-only skill
+  as available on explicit request without reading it, and name
+  `mms-catalogue` as missing in the report.
+
+The catalogue reads skill bodies. Also read the references and repo files the
+overlay lists with them. For each skill that is missing, give the install
+command from the overlay, and do not pretend it was applied. Read each skill
+before the part that uses it, and record which part used it.
 
 Read each loaded skill in full, including its review checklist, not in pieces.
 A skill used only as background for one checklist line is not applied. When
@@ -280,8 +310,11 @@ and where the recordings and profiles are kept.
 
 ## Skills used and skipped
 
-| Skill | Part | Applied or skipped (reason, install command) |
-| ----- | ---- | -------------------------------------------- |
+| Skill | Part | Applied, available on explicit request, or missing (reason, install command) |
+| ----- | ---- | ---------------------------------------------------------------------------- |
+
+Not needed: <skills from the overlay's list whose condition does not hold, each with the reason>.
+Installed skills with no surface in the feature are not listed.
 ```
 
 The fix column says in one line what to change. It does not contain a patch.

@@ -14,38 +14,49 @@ The device session runs on Android. Read
 [references/mobile-android-build-session.md](references/mobile-android-build-session.md)
 before you send the set-up message, and follow it for every reading.
 
-## Always read
+## Always include
 
-| Read                                                                                                                                                                                                             | For                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `mms-performance`: `SKILL.md` (including its In-flight migrations section) and `references/mm-audit-playbook.md`                                                                                                 | Part 1.1, performance and in-flight migrations                |
-| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                                                                                                 | Part 1.1, network                                             |
-| `mms-network-requests`: `SKILL.md` and `references/simulating-bad-networks.md`                                                                                                                                   | Part 1.1, network: slow, failing, and missing connections     |
-| `mms-device-capability`, and `app/util/deviceCapability/README.md` in the repo                                                                                                                                   | Part 1.1, network: slow, failing, and missing connections     |
-| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                                                                                                 | Part 1.1, code quality and test layers                        |
-| `mms-ui-development`, `mms-accessibility`, and `mms-content-guidelines`, for any feature with screens: apply their review checklists to every UI file of the feature                                             | Part 1.1, code quality and UI                                 |
-| `race-condition` and `memory-leak`, when installed                                                                                                                                                               | Part 1.1, code quality: account and network switches, cleanup |
-| `mms-feature-flags`, including its Rollout and kill switch section                                                                                                                                               | Part 1.1, kill switch, rollout and rollback                   |
-| `mms-error-reporting`: its review checklist, applied to every `catch`, error boundary and reporting call of the feature                                                                                          | Part 1.1, security and privacy: logs and telemetry            |
-| `mms-deeplink-handler`, when the feature adds or changes a deeplink                                                                                                                                              | Part 1.1, in-flight migrations: deeplink parity               |
-| `mms-performance`: `references/bundle-analyze-js.md` and `references/bundle-barrel-exports.md`                                                                                                                   | Part 2.2, bundle share                                        |
-| `supply-chain-audit`, when installed, when the feature adds or upgrades a package                                                                                                                                | Part 1.1, dependencies                                        |
-| `knowledge/testing-layers.md`, bundled with this skill when installed (source: the `testing` domain's `knowledge/testing-layers.md`): the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                                |
-| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                                                                                                          | Part 1.2, the Reassure test and the performance spec          |
-| `mms-performance-testing`, when installed                                                                                                                                                                        | Part 1.2, the performance spec                                |
-| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`                                                                                          | Part 2.2                                                      |
+Name these skills in the `mms-catalogue` call (step 3), and read the files
+listed with them. Each row says which part uses it.
 
-The catalog step adds the rest when the feature touches their area, for example
+| Skill or file                                                                                                                                                                                                                                                                               | For                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `mms-performance`: `SKILL.md` (including its In-flight migrations section) and `references/mm-audit-playbook.md`                                                                                                                                                                            | Part 1.1, performance and in-flight migrations                |
+| `mms-performance`: `references/mm-streaming-realtime.md`, when the feature polls or streams data                                                                                                                                                                                            | Part 1.1, network                                             |
+| `mms-network-requests`: `SKILL.md` and `references/simulating-bad-networks.md`                                                                                                                                                                                                              | Part 1.1, network: slow, failing, and missing connections     |
+| `mms-device-capability`, and `app/util/deviceCapability/README.md` in the repo                                                                                                                                                                                                              | Part 1.1, network: slow, failing, and missing connections     |
+| `mms-coding-guidelines` and `mms-mobile-testing`                                                                                                                                                                                                                                            | Part 1.1, code quality and test layers                        |
+| `mms-ui-development`, `mms-accessibility`, and `mms-content-guidelines`, for any feature with screens: apply their review checklists to every UI file of the feature                                                                                                                        | Part 1.1, code quality and UI                                 |
+| `mms-race-condition` and `mms-memory-leak`, when installed                                                                                                                                                                                                                                  | Part 1.1, code quality: account and network switches, cleanup |
+| `mms-feature-flags`, including its Rollout and kill switch section                                                                                                                                                                                                                          | Part 1.1, kill switch, rollout and rollback                   |
+| `mms-error-reporting`: its review checklist, applied to every `catch`, error boundary and reporting call of the feature                                                                                                                                                                     | Part 1.1, security and privacy: logs and telemetry            |
+| `mms-deeplink-handler`, when the feature adds or changes a deeplink                                                                                                                                                                                                                         | Part 1.1, in-flight migrations: deeplink parity               |
+| `mms-performance`: `references/bundle-analyze-js.md` and `references/bundle-barrel-exports.md`                                                                                                                                                                                              | Part 2.2, bundle share                                        |
+| `mms-supply-chain-audit`, when installed, when the feature adds or upgrades a package                                                                                                                                                                                                       | Part 1.1, dependencies                                        |
+| `knowledge/testing-layers.md`, bundled with this skill when installed (source: the `testing` domain's `knowledge/testing-layers.md`; when neither is present, use the copy installed with `mms-mobile-testing`): the Mobile test-layer policy (component-view, then integration, then unit) | Part 1.1, test layer placement                                |
+| `docs/readme/reassure.md` and `tests/performance/README.md` in the repo                                                                                                                                                                                                                     | Part 1.2, the Reassure test and the performance spec          |
+| `mms-performance-testing`, when installed                                                                                                                                                                                                                                                   | Part 1.2, the performance spec                                |
+| `mms-performance`: `references/mm-power-user-scenario.md`, and the release profiler section of `references/mm-tools.md`                                                                                                                                                                     | Part 2.2                                                      |
+
+The catalogue adds the rest when the feature touches their area, for example
 `mms-analytics`, `mms-navigation`, and `mms-controller-integration`.
 
-Install a missing skill with `yarn skills --include <domain>/<skill> --save`,
-for example `yarn skills --include testing/performance-testing --save` or
-`yarn skills --include security/supply-chain-audit --save`. The accessibility
-skill is `yarn skills --include ui/accessibility --save`, and the error
-reporting skill is
-`yarn skills --include observability/error-reporting --save`. No stable
-security skill exists: the security and privacy items come from the checklist
-and the rules below. Say so in the report.
+Install a missing skill with `yarn skills --include <domain>/<skill> --save`.
+The domains for the skills above:
+
+| Skill                                   | Install with `--include`                            |
+| --------------------------------------- | --------------------------------------------------- |
+| `mms-catalogue`                         | `general/catalogue`                                 |
+| `mms-network-requests`                  | `platform/network-requests`                         |
+| `mms-error-reporting`                   | `observability/error-reporting`                     |
+| `mms-accessibility`                     | `ui/accessibility`                                  |
+| `mms-race-condition`, `mms-memory-leak` | `stability/race-condition`, `stability/memory-leak` |
+| `mms-deeplink-handler`                  | `coding/deeplink-handler`                           |
+| `mms-supply-chain-audit`                | `security/supply-chain-audit`                       |
+| `mms-performance-testing`               | `testing/performance-testing`                       |
+
+No stable security skill exists: the security and privacy items come from the
+checklist and the rules below. Say so in the report.
 
 ## Surface map
 
