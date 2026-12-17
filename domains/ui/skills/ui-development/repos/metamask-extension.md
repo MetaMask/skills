@@ -14,7 +14,8 @@ accessibility rules.
 - Components and enums: `@metamask/design-system-react`. Do not import enums
   from `@metamask/design-system-shared`; that package is listed in the Tailwind
   `content` globs only so its classes are generated.
-- Inventory: the
+- Inventory: `mmds-storybook-mcp`
+  (<https://mmds-storybook-mcp.metamask.tools/mcp>) when connected, or the
   [React components manifest](https://metamask.github.io/metamask-design-system/manifests/components.json),
   confirmed against `node_modules/@metamask/design-system-react/dist/components/index.d.cts`.
 - Deprecation: follow the base Deprecated APIs rule, searching

@@ -1,5 +1,11 @@
 # Reading the MMDS components manifests
 
+If the hosted `mmds-storybook-mcp` server
+(<https://mmds-storybook-mcp.metamask.tools/mcp>) is connected and you are
+working on React web (Extension), query it directly instead of fetching and
+parsing the raw JSON manifest. Use this guide for React Native (Mobile), when
+working without MCP, or when inspecting the manifest directly.
+
 MMDS publishes a Storybook components manifest for each platform:
 
 | Platform | Manifest |

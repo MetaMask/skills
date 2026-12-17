@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `ui/ui-development` and `ui` knowledge: add the hosted `mmds-storybook-mcp` server (`https://mmds-storybook-mcp.metamask.tools/mcp`) as the preferred Storybook discovery source for React web (Extension) when connected, while keeping the hosted components manifests as the No-MCP and React Native fallback and installed package types as the contract.
 - `recipe-cook`: dev and fix-bug templates declare `[PROOF: <path>]` on the steps that write one fixed artifact (`approach.md`, `recipe-decision.json`, `recipe-baseline.json`, `recipe.json` and Mobile fix-bug `evidence-manifest.json`), so the task marker refuses those steps until the file exists and is non-empty. ([#406](https://github.com/MetaMask/skills/pull/406))
 - `perps-review-pr`: a docs-only wording gap on correct behavior and lint-suppression entries moved, split or re-keyed with no net new suppression are `suggestion` / `nitpick` findings, never `must_fix` or `REQUEST_CHANGES`. ([#406](https://github.com/MetaMask/skills/pull/406))
 - Remove local Storybook and story-scaffolding references for `metamask-mobile` and `metamask-extension` across `coding-guidelines`, `component-structure`, `ui-development`, `content-guidelines`, and `mobile-testing`, while keeping all MMDS Storybook and manifest references intact.
