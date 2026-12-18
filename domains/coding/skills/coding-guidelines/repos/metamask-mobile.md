@@ -43,6 +43,12 @@ ComponentName/
 └── index.ts
 ```
 
+## Error Reporting
+
+Where a caught error goes (Sentry, Segment or nothing), reporting it once, and
+writing the report: the `error-reporting` skill
+(`yarn skills --include observability/error-reporting --save`).
+
 ## Documentation Quick Reference
 
 **Core**: `/docs/readme/` (architecture, testing, debugging, performance, environment, expo-environment, troubleshooting, expo-e2e-testing, reassure, release-build-profiler)
