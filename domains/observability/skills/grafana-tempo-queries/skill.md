@@ -45,10 +45,10 @@ curl -s "$GRAFANA_HOST/api/datasources" "${AUTH[@]}" \
   | node -e 'JSON.parse(require("fs").readFileSync(0)).filter(d=>d.type==="tempo").forEach(d=>console.log(d.uid,d.name))'
 ```
 
-An org can have more than one Tempo datasource, each holding different services, and a datasource's name does not show which. Before concluding that a service or tier is not traced, list the services in every Tempo datasource.
+An org can have more than one Tempo datasource, each holding different services, and a datasource's name does not show which. Before concluding that a service or tier is not traced, list the services in every Tempo datasource. A service that sent no spans inside the window is absent from the list, so use a window longer than the service's quietest period.
 
 ```bash
-NOW=$(date +%s); START=$((NOW-3600))
+NOW=$(date +%s); START=$((NOW-86400))
 for ds in <each uid printed above>; do
   echo "== $ds"
   curl -s -G "$GRAFANA_HOST/api/datasources/proxy/uid/$ds/api/v2/search/tag/resource.service.name/values" "${AUTH[@]}" \
