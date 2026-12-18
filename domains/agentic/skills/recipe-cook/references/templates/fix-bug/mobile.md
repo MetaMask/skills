@@ -9,11 +9,14 @@ postRunDebrief: true
 Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after marking step 1, before the first gate it governs. Use its matching flow/platform rules at every gate.
 
 ## Artifact-only runs
-Only a task brief or operator policy in the task inputs that explicitly forbids local commits (no-commit) or live app or account sessions (no-live) changes the steps below. Quote it under `## Run policy` in TASK.md at step 2. Never infer either mode; every other run follows each step exactly as written.
-- No-commit: commit nothing. Where a step commits, instead run `git add -N` on new files, write `git diff --binary <base>` to `artifacts/candidate.patch`, record its sha256 in TASK.md and confirm `git apply --reverse --check artifacts/candidate.patch` passes. The candidate is base HEAD plus that patch; refresh it after every later source change.
-- No-live: never write `artifacts/recipe-baseline.json`, `artifacts/recipe-baseline-run`, `artifacts/recipe.json`, `artifacts/recipe-runs` or `artifacts/evidence-manifest.json`, and never place a stand-in at those paths. Prove the fix with a component or integration test that fails on base (before), passes on the fix (after) and checks the unaffected case (negative); retain commands, exit codes and output excerpts in `artifacts/component-proof.md`.
-- No-live labels: mark every claim `synthetic/component-level` or `live-app`. Each live-app claim stays UNTESTABLE with `live gap: <policy>`, listed under `## Coverage gaps` in TASK.md and in the final report. Steps 3, 4 and 9 do only what the policy allows and record the rest as a live gap.
-- No-live finish: step 10 cannot be marked without its live file. Do steps 13, 14, 15, 17 and 20 and write `artifacts/pr-description.md` and `artifacts/learnings.md` without marking them, then settle with `<task>/mark blocked --reason "no-live policy: <quote>; artifact-only proof retained"`. That stop is the run's outcome, not a failure to repair; never resume toward live proof.
+Only a task brief or operator policy in the task inputs that explicitly forbids local commits or live app or account sessions starts this route. Quote it under `## Run policy` in TASK.md at step 2. Never infer it; every other run follows each step exactly as written. Live after-proof needs a committed clean candidate, so either policy takes the whole route.
+- After marking step 2, mark no later step. Steps 3 to 23 do not apply: their gates need a running app, commits or live recipe files.
+- Never write `artifacts/recipe-baseline.json`, `artifacts/recipe-baseline-run`, `artifacts/recipe.json`, `artifacts/recipe-runs` or `artifacts/evidence-manifest.json`, and never place a stand-in at those paths.
+- Before editing product source, write a component or integration test that fails on base (before) and record its root cause in TASK.md `## Root Cause`; that failure replaces the step 11 baseline as the gate for edits. Then fix, show the test passes (after) and that the unaffected case still holds (negative).
+- Run the repository's lint, type check and unit tests for the changed files by hand. Retain every command, exit code and output excerpt, with the before, after and negative runs, in `artifacts/component-proof.md`.
+- Label every claim `synthetic/component-level` or `live-app`. Each live-app claim stays UNTESTABLE with `live gap: <policy>`, listed under `## Coverage gaps` in TASK.md and in the final report.
+- Commit nothing. Run `git add -N` on new files, write `git diff --binary <base>` to `artifacts/candidate.patch`, record its sha256 in TASK.md and confirm `git apply --reverse --check artifacts/candidate.patch` passes; refresh both after every source change. Self-review that patch into `artifacts/review.md`.
+- Write `artifacts/pr-description.md` and `artifacts/learnings.md` (step 24 formats), then settle with `<task>/mark blocked --reason "artifact-only policy: <quote>; component proof retained"`. That stop is the run's outcome, not a failure to repair; never resume toward live proof.
 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
@@ -46,7 +49,6 @@ Only a task brief or operator policy in the task inputs that explicitly forbids 
 - [ ] 9. Add and commit the reproduction marker
   Add `Logger.log('[<ticket>] BUG_MARKER: <condition>')` at the bug condition and observe it in `metro.log`.
   Commit it alone as `debug(<ticket>): add reproduction marker`. Retain the SHA and log excerpt.
-  No-commit (see Artifact-only runs): keep the marker uncommitted and retain its diff hunk instead of the SHA.
 - [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
@@ -76,7 +78,6 @@ Only a task brief or operator policy in the task inputs that explicitly forbids 
 - [ ] 17. Freeze the clean candidate
   Restore the fix after the revert check. Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
   Commit the fix and regression tests locally. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
-  No-commit: remove the marker, confirm `artifacts/candidate.patch` has no `BUG_MARKER` line, and record base HEAD plus the patch sha256 as the candidate; in steps 18 to 21, that pair stands in for the clean HEAD and `dirty: false`.
 - [ ] 18. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 18` on the clean candidate; the engine runs the frozen check. If a correction is needed, commit it, record the replacement clean HEAD, and repeat this mark. Do not launch validation commands.
 - [ ] 19. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]

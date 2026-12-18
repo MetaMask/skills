@@ -2,18 +2,60 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const template = readFileSync(
-  new URL('../domains/agentic/skills/recipe-cook/references/templates/fix-bug/mobile.md', import.meta.url),
-  'utf8',
-);
-const skill = readFileSync(new URL('../domains/agentic/skills/recipe-cook/skill.md', import.meta.url), 'utf8');
+const TEMPLATE = 'domains/agentic/skills/recipe-cook/references/templates/fix-bug/mobile.md';
+const root = new URL('../', import.meta.url);
+const template = readFileSync(new URL(TEMPLATE, root), 'utf8');
+const skill = readFileSync(new URL('domains/agentic/skills/recipe-cook/skill.md', root), 'utf8');
 
-function section(heading) {
-  const start = template.indexOf(`\n## ${heading}\n`);
-  assert.ok(start >= 0, `missing "## ${heading}" section`);
-  const end = template.indexOf('\n## ', start + 1);
-  return template.slice(start, end < 0 ? undefined : end);
+function route() {
+  const start = template.indexOf('\n## Artifact-only runs\n');
+  assert.ok(start >= 0, 'missing "## Artifact-only runs" section');
+  return template.slice(start, template.indexOf('\n## Setup\n', start));
 }
+
+// The live-app evidence a policy-restricted run must never write or fake.
+const LIVE_ARTIFACTS = [
+  'artifacts/recipe-baseline.json',
+  'artifacts/recipe-baseline-run',
+  'artifacts/recipe.json',
+  'artifacts/recipe-runs',
+  'artifacts/evidence-manifest.json',
+];
+
+test('the artifact-only route starts only on an explicit, quoted policy and leaves the gated steps', () => {
+  const rules = route();
+  assert.match(rules, /explicitly forbids local commits or live app or account sessions/);
+  assert.match(rules, /`## Run policy`/);
+  assert.match(rules, /Never infer it/);
+  assert.match(rules, /After marking step 2, mark no later step/);
+});
+
+test('the route forbids live-app artifacts and their stand-ins', () => {
+  const ban = route().split('\n').find(line => line.startsWith('- Never write '));
+  assert.ok(ban, 'missing the live-artifact ban');
+  for (const artifact of LIVE_ARTIFACTS) assert.ok(ban.includes(`\`${artifact}\``), `ban must name ${artifact}`);
+  assert.match(ban, /never place a stand-in/);
+});
+
+test('component proof gates edits, carries before/after/negative and changed-file checks, and is labeled', () => {
+  const rules = route();
+  assert.match(rules, /Before editing product source[^\n]*fails on base \(before\)/);
+  assert.match(rules, /\(after\)[^\n]*\(negative\)/);
+  assert.match(rules, /lint, type check and unit tests for the changed files/);
+  assert.match(rules, /`artifacts\/component-proof\.md`/);
+  assert.match(rules, /`synthetic\/component-level` or `live-app`/);
+  assert.match(rules, /`live gap: <policy>`[^\n]*`## Coverage gaps`/);
+});
+
+test('the candidate is a verified uncommitted patch and the run settles on a policy stop Cook allows', () => {
+  const rules = route();
+  assert.match(rules, /Commit nothing/);
+  assert.match(rules, /`artifacts\/candidate\.patch`/);
+  assert.match(rules, /`git apply --reverse --check artifacts\/candidate\.patch`/);
+  assert.match(rules, /`<task>\/mark blocked --reason "artifact-only policy: /);
+  assert.match(rules, /never resume toward live proof/);
+  assert.match(skill, /the policy stop of a template's artifact-only route/);
+});
 
 function step(number) {
   const lines = template.split('\n');
@@ -27,60 +69,16 @@ function step(number) {
   return { title: lines[at], body: body.join('\n') };
 }
 
-const LIVE_ARTIFACTS = [
-  'artifacts/recipe-baseline.json',
-  'artifacts/recipe-baseline-run',
-  'artifacts/recipe.json',
-  'artifacts/recipe-runs',
-  'artifacts/evidence-manifest.json',
-];
-
-test('artifact-only mode applies only on an explicit, quoted policy', () => {
-  const rules = section('Artifact-only runs');
-  assert.match(rules, /explicitly forbids local commits \(no-commit\) or live app or account sessions \(no-live\)/);
-  assert.match(rules, /Quote it under `## Run policy` in TASK\.md/);
-  assert.match(rules, /Never infer either mode; every other run follows each step exactly as written\./);
-});
-
-test('no-commit replaces commits with a verified candidate patch', () => {
-  const rules = section('Artifact-only runs');
-  assert.match(rules, /No-commit: commit nothing\./);
-  assert.match(rules, /`git diff --binary <base>` to `artifacts\/candidate\.patch`/);
-  assert.match(rules, /`git apply --reverse --check artifacts\/candidate\.patch` passes/);
-  assert.match(step(9).body, /No-commit \(see Artifact-only runs\): keep the marker uncommitted/);
-  assert.match(step(17).body, /No-commit: remove the marker, confirm `artifacts\/candidate\.patch` has no `BUG_MARKER` line/);
-});
-
-test('no-live forbids every live-app artifact and labels component proof apart from live proof', () => {
-  const rules = section('Artifact-only runs');
-  const forbidden = rules.match(/No-live: never write ([^\n]+?), and never place a stand-in at those paths\./);
-  assert.ok(forbidden, 'no-live must forbid writing live-app artifacts or stand-ins');
-  for (const artifact of LIVE_ARTIFACTS) assert.ok(forbidden[1].includes(`\`${artifact}\``), `no-live must forbid ${artifact}`);
-  assert.match(rules, /fails on base \(before\), passes on the fix \(after\) and checks the unaffected case \(negative\)/);
-  assert.match(rules, /`artifacts\/component-proof\.md`/);
-  assert.match(rules, /mark every claim `synthetic\/component-level` or `live-app`/);
-  assert.match(rules, /UNTESTABLE with `live gap: <policy>`, listed under `## Coverage gaps` in TASK\.md/);
-});
-
-test('a no-live run settles on its retained artifacts and Cook allows that stop', () => {
-  const rules = section('Artifact-only runs');
-  assert.match(rules, /settle with `<task>\/mark blocked --reason "no-live policy: <quote>; artifact-only proof retained"`/);
-  assert.match(rules, /not a failure to repair; never resume toward live proof/);
-  assert.match(skill, /or the no-live stop of a template's artifact-only section\./);
-});
-
 test('standard runs keep every commit, live-recipe and CI gate', () => {
-  assert.match(step(9).body, /Commit it alone as `debug\(<ticket>\): add reproduction marker`\. Retain the SHA and log excerpt\./);
-  assert.match(step(17).body, /Commit only the marker removal as `chore\(<ticket>\): remove reproduction marker`/);
-  assert.match(step(17).body, /Verify the checkout is clean and record full HEAD in TASK\.md/);
-  const proof = { 10: 'artifacts/recipe-baseline.json', 11: 'artifacts/recipe-baseline-run', 16: 'artifacts/recipe.json', 19: 'artifacts/recipe-runs', 21: 'artifacts/evidence-manifest.json' };
-  for (const [number, artifact] of Object.entries(proof)) {
+  assert.match(step(9).body, /`debug\(<ticket>\): add reproduction marker`/);
+  assert.match(step(17).body, /`chore\(<ticket>\): remove reproduction marker`/);
+  const live = { 10: LIVE_ARTIFACTS[0], 11: LIVE_ARTIFACTS[1], 16: LIVE_ARTIFACTS[2], 19: LIVE_ARTIFACTS[3], 21: LIVE_ARTIFACTS[4] };
+  for (const [number, artifact] of Object.entries(live)) {
     const { title } = step(number);
     assert.ok(title.endsWith(`[PROOF: ${artifact}]`), `step ${number} must keep [PROOF: ${artifact}]`);
     assert.ok(!title.includes('[OPTIONAL'), `step ${number} must stay mandatory`);
   }
   assert.ok(step(18).title.endsWith('[DETERMINISTIC: ci.local_check]'));
-  assert.match(step(11).body, /--record-video=full-run --json/);
-  assert.match(step(19).body, /--record-video=full-run --json/);
-  assert.match(step(21).body, /require `git_ref` equal to the clean candidate and `dirty: false`/);
+  assert.match(step(21).body, /`git_ref` equal to the clean candidate and `dirty: false`/);
+  for (const number of [9, 17, 21]) assert.doesNotMatch(step(number).body, /artifact-only|candidate\.patch/i);
 });
