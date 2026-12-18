@@ -32,7 +32,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Rules: proof-rules.md, Plan and baseline.
 - [ ] 7. Record the target and rationale
   Name the package/controller target and fixtures, proven headless through `state`, `command` or `log` without PNGs or UI/client click-to-ACK captures (rules: proof-rules.md, Plan and baseline).
-- [ ] 8. Plan the baseline proof and apply the Mainnet policy
+- [ ] 8. Plan the baseline proof and apply the Mainnet policy [PROOF: artifacts/recipe-decision.json]
   Discover with `mm-harness actions --json` and `mm-harness run --list --json`; write `artifacts/recipe-decision.json` with the shared proof-decision fields (rules: proof-rules.md, Bug fixing).
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
@@ -43,7 +43,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Probe reused recipe entry/setup boundaries with a short bound (if using a `tsx` `command` proof, run `yarn build` first if workspace `dist/` outputs are missing), then run into `<task>/artifacts/recipe-baseline-run` with `--json`.
   Require failure at the reported bug's AC assertion, also when the decision sets `required: false`: with no library recipe, use a headless `command` proof through the public API. Focused tests are never the baseline proof for a runtime claim.
   Once marked, never delete or overwrite `artifacts/recipe-baseline-run`; if the baseline recipe must change, run it into `artifacts/recipe-baseline-run-2` (then `-3`) and record why in TASK.md.
-- [ ] 11. Record the root cause
+- [ ] 11. Record the root cause [PROOF: artifacts/approach.md]
   Write file:line, affected files and the fix plan in `artifacts/approach.md`.
   If the ticket wording has two readings, name both and pick the one its ACs confirm; list the callers of the code you change and the states it can be in (disabled, loading, error, empty, flag on/off), marking which ones the fix covers.
   With `inputs/plan.md`, apply proof-rules.md, Supplied plan.
