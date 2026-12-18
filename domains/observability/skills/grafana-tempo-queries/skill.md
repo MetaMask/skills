@@ -6,7 +6,7 @@ maturity: experimental
 
 # grafana-tempo-queries
 
-Tempo holds **backend** spans. Client spans from the extension and mobile go to Sentry via the SDK's own transport and never appear here — so a Tempo trace normally starts at an inbound server span, and a missing root is expected rather than broken. Mobile sends no trace context to the backend: its `tracePropagationTargets` name no backend host and it does not set `propagateTraceparent`, so a backend trace for a mobile request shares no trace id with the mobile client's spans. To join the two halves, see `sentry-grafana-correlation`.
+Tempo holds **backend** spans, and the spans of the Cloudflare Worker in front of the API (see The edge tier). Client spans from the extension and mobile go to Sentry via the SDK's own transport and never appear here — so a Tempo trace normally starts at an inbound server span, and a missing root is expected rather than broken. Mobile sends no trace context to the backend: its `tracePropagationTargets` name no backend host and it does not set `propagateTraceparent`, so a backend trace for a mobile request shares no trace id with the mobile client's spans. To join the two halves, see `sentry-grafana-correlation`.
 
 ## Setup
 
@@ -15,7 +15,7 @@ Everything goes through Grafana's datasource proxy. Authenticate with a service 
 ```bash
 # Set these once per shell, from your own Grafana instance:
 #   GRAFANA_HOST   e.g. https://grafana.<your-org-domain>
-#   TEMPO_UID      the Tempo datasource uid (see discovery below)
+#   TEMPO_UID      a Tempo datasource uid; an org can have several (see discovery below)
 #   GRAFANA_ORG    the numeric org id the datasource belongs to
 #   GRAFANA_TOKEN  a service account token, Viewer role, scoped to the Tempo datasource
 BASE="$GRAFANA_HOST/api/datasources/proxy/uid/$TEMPO_UID"
@@ -45,9 +45,10 @@ curl -s "$GRAFANA_HOST/api/datasources" "${AUTH[@]}" \
   | node -e 'JSON.parse(require("fs").readFileSync(0)).filter(d=>d.type==="tempo").forEach(d=>console.log(d.uid,d.name))'
 ```
 
-An org can have more than one Tempo datasource, each holding different services, such as production APIs in one and staging services and the edge tier in another. Before concluding that a service or tier is not traced, list the services in every Tempo datasource; the datasource list and its names say nothing about what each one holds.
+An org can have more than one Tempo datasource, each holding different services, such as production APIs in one and the edge tier in another. Before concluding that a service or tier is not traced, list the services in every Tempo datasource; a datasource's name does not show which services it holds.
 
 ```bash
+NOW=$(date +%s); START=$((NOW-3600))
 for ds in <each uid printed above>; do
   echo "== $ds"
   curl -s -G "$GRAFANA_HOST/api/datasources/proxy/uid/$ds/api/v2/search/tag/resource.service.name/values" "${AUTH[@]}" \
@@ -118,10 +119,10 @@ The last one is the important one: `&&` between two brace groups is a **trace-le
 
 ## The edge tier
 
-Requests to MetaMask API hosts under `api.cx.metamask.io` pass a Cloudflare Worker that emits its own spans, which can sit in a different Tempo datasource from the backend services. Find them by resource attribute rather than by service name: `{resource.cloud.provider="cloudflare"}`. Each Worker span carries the requesting client's `geo.country.code` and `geo.locality.name`, its network as `cloudflare.asn`, the Cloudflare location it entered at as `cloudflare.colo`, `cloudflare.ray_id`, `http.response.status_code` and `cloudflare.outcome`.
+Requests to API hosts under `api.cx.metamask.io`, such as `accounts` and `bridge`, pass a Cloudflare Worker that emits its own spans, which can sit in a different Tempo datasource from the backend services. Find them by resource attribute rather than by service name: `{resource.cloud.provider="cloudflare"}`. Worker spans carry the requesting client's `geo.country.code` and `geo.locality.name`, its network as `cloudflare.asn`, the Cloudflare location it entered at as `cloudflare.colo`, `cloudflare.ray_id`, `http.response.status_code` and `cloudflare.outcome`.
 
-- **Where a request came from:** read the Worker span, not the backend service's span, which records the load balancer's address as `client.address`. `{resource.cloud.provider="cloudflare" && span.geo.country.code="XX"}` finds requests from one country.
-- **What it cannot show:** the Worker records only requests that reach it. A request refused before the Worker runs leaves no span there, so zero requests from a country means none were sent from it, all were refused upstream of the Worker, or the Worker's traces were sampled out.
+- **Where a request came from:** read the Worker span, not the backend service's span, which records an internal address as `client.address`, not the client's. `{resource.cloud.provider="cloudflare" && span.geo.country.code="XX"}` finds requests from one country.
+- **What it cannot show:** the Worker records only requests that reach it. Its own refusals show as 403 or 429, but a request refused before it runs leaves no span there, so zero requests from a country means none were sent from it, all were refused upstream of the Worker, or the Worker's traces were sampled out.
 
 ## Reading the response
 
