@@ -1,12 +1,12 @@
 ---
 name: grafana-tempo-queries
-description: Query backend traces in Grafana Tempo with TraceQL — find traces by service or span attribute, fetch a trace by id, inspect its span tree, and enumerate tag values. Covers the datasource-proxy access path, the credential-expiry failure that returns empty results indistinguishable from "no data", the negative control that proves a filter actually applied, and the id/kind/base64 decoding quirks in the response. Use when investigating backend latency, checking what the backend recorded for a request, establishing which infrastructure tiers a trace reaches, or finding where requests come from through the Cloudflare Worker edge tier, which records each request's source country, network and Cloudflare location. Triggers on Tempo, TraceQL, Grafana traces, backend span inspection, "does the backend have this trace", or tracing a request past the API boundary, Cloudflare Worker spans, request source country or ASN.
+description: Query backend traces in Grafana Tempo with TraceQL — find traces by service or span attribute, fetch a trace by id, inspect its span tree, and enumerate tag values. Covers the datasource-proxy access path, the credential-expiry failure that returns empty results indistinguishable from "no data", the negative control that proves a filter actually applied, and the id/kind/base64 decoding quirks in the response. Use when investigating backend latency, checking what the backend recorded for a request, establishing which infrastructure tiers a trace reaches, or finding where requests come from through the Cloudflare Worker spans, which record each request's source country, network and Cloudflare location. Triggers on Tempo, TraceQL, Grafana traces, backend span inspection, "does the backend have this trace", or tracing a request past the API boundary, Cloudflare Worker spans, request source country or ASN.
 maturity: experimental
 ---
 
 # grafana-tempo-queries
 
-Tempo holds **backend** spans, and the spans of the Cloudflare Worker in front of the API (see The edge tier). Client spans from the extension and mobile go to Sentry via the SDK's own transport and never appear here — so a Tempo trace normally starts at an inbound server span, and a missing root is expected rather than broken. Mobile sends no trace context to the backend: its `tracePropagationTargets` name no backend host and it does not set `propagateTraceparent`, so a backend trace for a mobile request shares no trace id with the mobile client's spans. To join the two halves, see `sentry-grafana-correlation`.
+Tempo holds **backend** spans, and the spans of the Cloudflare Worker in front of the API (see Cloudflare Worker spans). Client spans from the extension and mobile go to Sentry via the SDK's own transport and never appear here — so a Tempo trace normally starts at an inbound server span, and a missing root is expected rather than broken. Mobile sends no trace context to the backend: its `tracePropagationTargets` name no backend host and it does not set `propagateTraceparent`, so a backend trace for a mobile request shares no trace id with the mobile client's spans. To join the two halves, see `sentry-grafana-correlation`.
 
 ## Setup
 
@@ -45,7 +45,7 @@ curl -s "$GRAFANA_HOST/api/datasources" "${AUTH[@]}" \
   | node -e 'JSON.parse(require("fs").readFileSync(0)).filter(d=>d.type==="tempo").forEach(d=>console.log(d.uid,d.name))'
 ```
 
-An org can have more than one Tempo datasource, each holding different services, such as production APIs in one and the edge tier in another. Before concluding that a service or tier is not traced, list the services in every Tempo datasource; a datasource's name does not show which services it holds.
+An org can have more than one Tempo datasource, each holding different services, such as production APIs in one and the Cloudflare Worker spans in another. Before concluding that a service or tier is not traced, list the services in every Tempo datasource; a datasource's name does not show which services it holds.
 
 ```bash
 NOW=$(date +%s); START=$((NOW-3600))
@@ -117,7 +117,7 @@ curl -s -G "$BASE/api/v2/search/tag/span.db.system/values" "${AUTH[@]}" \
 
 The last one is the important one: `&&` between two brace groups is a **trace-level** conjunction, not a single-span filter. It answers "does a request into this service reach a database at all", which is how you map how deep a trace goes without reading traces one at a time.
 
-## The edge tier
+## Cloudflare Worker spans
 
 Requests to API hosts under `api.cx.metamask.io`, such as `accounts` and `bridge`, pass a Cloudflare Worker that emits its own spans, which can sit in a different Tempo datasource from the backend services. Find them by resource attribute rather than by service name: `{resource.cloud.provider="cloudflare"}`. Worker spans carry the requesting client's `geo.country.code` and `geo.locality.name`, its network as `cloudflare.asn`, the Cloudflare location it entered at as `cloudflare.colo`, `cloudflare.ray_id`, `http.response.status_code` and `cloudflare.outcome`.
 
