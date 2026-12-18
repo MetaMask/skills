@@ -1,12 +1,12 @@
 ---
 name: grafana-tempo-queries
-description: Query backend traces in Grafana Tempo with TraceQL — find traces by service or span attribute, fetch a trace by id, inspect its span tree, and enumerate tag values. Covers the datasource-proxy access path, the credential-expiry failure that returns empty results indistinguishable from "no data", the negative control that proves a filter actually applied, and the id/kind/base64 decoding quirks in the response. Use when investigating backend latency, checking what the backend recorded for a request, establishing which infrastructure tiers a trace reaches, or finding where requests come from through the Cloudflare Worker spans, which record each request's source country, network and Cloudflare location. Triggers on Tempo, TraceQL, Grafana traces, backend span inspection, "does the backend have this trace", or tracing a request past the API boundary, Cloudflare Worker spans, request source country or ASN.
+description: Query backend traces in Grafana Tempo with TraceQL — find traces by service or span attribute, fetch a trace by id, inspect its span tree, and enumerate tag values. Covers the datasource-proxy access path, the credential-expiry failure that returns empty results indistinguishable from "no data", the negative control that proves a filter actually applied, and the id/kind/base64 decoding quirks in the response. Use when investigating backend latency, checking what the backend recorded for a request, or establishing which infrastructure tiers a trace reaches. Triggers on Tempo, TraceQL, Grafana traces, backend span inspection, "does the backend have this trace", or tracing a request past the API boundary.
 maturity: experimental
 ---
 
 # grafana-tempo-queries
 
-Tempo holds **backend** spans, and the spans of the Cloudflare Worker in front of the API (see Cloudflare Worker spans). Client spans from the extension and mobile go to Sentry via the SDK's own transport and never appear here — so a Tempo trace normally starts at an inbound server span, and a missing root is expected rather than broken. Mobile sends no trace context to the backend: its `tracePropagationTargets` name no backend host and it does not set `propagateTraceparent`, so a backend trace for a mobile request shares no trace id with the mobile client's spans. To join the two halves, see `sentry-grafana-correlation`.
+Tempo holds **backend** spans. Client spans from the extension and mobile go to Sentry via the SDK's own transport and never appear here — so a Tempo trace normally starts at an inbound server span, and a missing root is expected rather than broken. Mobile sends no trace context to the backend: its `tracePropagationTargets` name no backend host and it does not set `propagateTraceparent`, so a backend trace for a mobile request shares no trace id with the mobile client's spans. To join the two halves, see `sentry-grafana-correlation`.
 
 ## Setup
 
@@ -45,7 +45,7 @@ curl -s "$GRAFANA_HOST/api/datasources" "${AUTH[@]}" \
   | node -e 'JSON.parse(require("fs").readFileSync(0)).filter(d=>d.type==="tempo").forEach(d=>console.log(d.uid,d.name))'
 ```
 
-An org can have more than one Tempo datasource, each holding different services, such as production APIs in one and the Cloudflare Worker spans in another. Before concluding that a service or tier is not traced, list the services in every Tempo datasource; a datasource's name does not show which services it holds.
+An org can have more than one Tempo datasource, each holding different services, and a datasource's name does not show which. Before concluding that a service or tier is not traced, list the services in every Tempo datasource.
 
 ```bash
 NOW=$(date +%s); START=$((NOW-3600))
@@ -117,13 +117,6 @@ curl -s -G "$BASE/api/v2/search/tag/span.db.system/values" "${AUTH[@]}" \
 
 The last one is the important one: `&&` between two brace groups is a **trace-level** conjunction, not a single-span filter. It answers "does a request into this service reach a database at all", which is how you map how deep a trace goes without reading traces one at a time.
 
-## Cloudflare Worker spans
-
-Requests to API hosts under `api.cx.metamask.io`, such as `accounts` and `bridge`, pass a Cloudflare Worker that emits its own spans, which can sit in a different Tempo datasource from the backend services. Find them by resource attribute rather than by service name: `{resource.cloud.provider="cloudflare"}`. Worker spans carry the requesting client's `geo.country.code` and `geo.locality.name`, its network as `cloudflare.asn`, the Cloudflare location it entered at as `cloudflare.colo`, `cloudflare.ray_id`, `http.response.status_code` and `cloudflare.outcome`.
-
-- **Where a request came from:** read the Worker span, not the backend service's span, which records an internal address as `client.address`, not the client's. `{resource.cloud.provider="cloudflare" && span.geo.country.code="XX"}` finds requests from one country.
-- **What it cannot show:** the Worker records only requests that reach it. Spans record the response status, 403 and 429 among them, but a span does not show whether the Worker or the origin produced it, and a request refused before the Worker runs leaves no span there, so zero requests from a country means none were sent from it, all were refused upstream of the Worker, or the Worker's traces were sampled out.
-
 ## Reading the response
 
 - **Span and trace ids are base64**, not hex. Decode before comparing them to anything from a header or from Sentry: `Buffer.from(id,"base64").toString("hex")`.
@@ -159,4 +152,4 @@ Prefer an absolute `from`/`to` when the link needs to outlive the event; a relat
 | Id from search not found elsewhere | Leading zeros stripped | Zero-pad to 32 chars |
 | Kind filter matches nothing | Comparing to a number | Compare to `SPAN_KIND_*` |
 | Trace has no root | Root is a client span | Expected; see `sentry-grafana-correlation` |
-| A service or tier looks untraced | Only one Tempo datasource was searched, or the datasource list was filtered by name | List `resource.service.name` in every Tempo datasource, or search by a resource attribute such as `cloud.provider` |
+| A service or tier looks untraced | Only one Tempo datasource was searched, or the datasource list was filtered by name | List `resource.service.name` in every Tempo datasource |
