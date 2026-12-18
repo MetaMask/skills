@@ -1,16 +1,11 @@
 ---
 name: app-lifecycle
 description: >-
-  Use MetaMask Mobile's shared app lifecycle signal from
-  `#app/platform/lifecycle` for new code and for edits or reviews of raw
-  `AppState` callers. Covers `AppState`, `AppState.addEventListener`,
-  `AppState.currentState`, `getAppLifecycleState`, `subscribeAppLifecycle`,
-  `useAppLifecycleState`, `useOnAppForeground`, `useOnAppBackground`, and
-  `createFakeAppLifecycle`, plus foreground/background transitions, `inactive`
-  interruptions, resume after background, state normalization, incremental
-  migration, and lifecycle tests. Not for domain lifecycle flows, screen focus,
-  network transport, or the extension service-worker lifecycle
-  (`extension-lifecycle-decoupling`).
+  Use when adding, testing, or reviewing MetaMask Mobile app lifecycle code:
+  foreground, background, resume, `inactive` interruptions, or migration of
+  direct React Native `AppState` usage to `#app/platform/lifecycle`. Not for
+  screen focus, network connectivity, domain lifecycle, or the Extension
+  service-worker lifecycle.
 maturity: stable
 base: true
 ---
@@ -35,9 +30,8 @@ Triggers include:
 - Editing or reviewing a file that imports `AppState` from `react-native`,
   calls `AppState.addEventListener('change', ...)`, or reads
   `AppState.currentState`.
-- Using or reviewing `#app/platform/lifecycle` APIs: `getAppLifecycleState`,
-  `subscribeAppLifecycle`, `useAppLifecycleState`, `useOnAppForeground`,
-  `useOnAppBackground`, or `createFakeAppLifecycle`.
+- Using or reviewing code that imports from `#app/platform/lifecycle` or its
+  test utilities.
 - Writing or migrating tests for any of the above.
 
 Do not use this skill for:
