@@ -36,7 +36,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Plan the expected buggy evidence and each AC's state (rules: proof-rules.md, Bug fixing).
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
-- [ ] 9. Draft the baseline recipe in reuse order
+- [ ] 9. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
   Pair ordering, portal or z-index screenshots with a bounding-box read.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
@@ -61,8 +61,8 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Call `<task>/mark 14`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 
 ## Validate
-- [ ] 15. Write the fixed-behavior after recipe and plan it
-  `artifacts/recipe.json` keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
+- [ ] 15. Write the fixed-behavior after recipe and plan it [PROOF: artifacts/recipe.json]
+  Write `artifacts/recipe.json`: it keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
 - [ ] 16. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
   Reload with `mm-harness doctor --expect-live`, then `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Extension runtime).
   After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).

@@ -39,7 +39,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 9. Add and commit the reproduction marker
   Add `Logger.log('[<ticket>] BUG_MARKER: <condition>')` at the bug condition and observe it in `metro.log`.
   Commit it alone as `debug(<ticket>): add reproduction marker`. Retain the SHA and log excerpt.
-- [ ] 10. Draft the baseline recipe in reuse order
+- [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
 - [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
@@ -63,8 +63,8 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Follow `/mms-mobile-testing` (rules: proof-rules.md, Tests).
 
 ## Validate
-- [ ] 16. Write the fixed-behavior after recipe and plan it
-  `artifacts/recipe.json` keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
+- [ ] 16. Write the fixed-behavior after recipe and plan it [PROOF: artifacts/recipe.json]
+  Write `artifacts/recipe.json`: it keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
 - [ ] 17. Freeze the clean candidate
   Restore the fix after the revert check. Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
   Commit the fix and regression tests locally. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
@@ -79,7 +79,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Run `/mms-review-pr non-interactive` on this checkout (rules: proof-rules.md, Self-review).
   Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped areas in `artifacts/review.md`.
   If findings require a source or test change, commit the correction locally and record the replacement clean HEAD before refreshing its receipts.
-- [ ] 21. Verify the candidate CI and selected evidence
+- [ ] 21. Verify the candidate CI and selected evidence [PROOF: artifacts/evidence-manifest.json]
   Read the step 18 deterministic receipt and verify it covers the clean candidate's inputs. Repeat its mark if stale.
   Read the selected after attempt's product provenance and require `git_ref` equal to the clean candidate and `dirty: false`. Rerun the after proof in a fresh attempt if the binding is stale or proven behavior changed; otherwise record why no rerun is needed.
   Write `artifacts/evidence-manifest.json` with `before_after_pairs` (rules: proof-rules.md, Coverage and finish). Verify the before evidence uses an accepted baseline and each selected media path matches its retained receipt and the mirrored hash when available. Record the missing or mismatched binding and resolve it before review.
