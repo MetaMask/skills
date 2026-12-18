@@ -18,17 +18,19 @@ git rev-parse --verify origin/<branch>
 
 - On `main` --> abort: "Cannot create a PR from main"
 - Dirty working tree --> abort: "Commit all changes before creating a PR"
-- Branch not on origin --> use the `AskQuestion` tool to ask whether to push, with options "Yes, push" and "No, abort" (default: **No, abort**). Never push without explicit user consent.
+- Branch not on origin --> push if the engineer has already explicitly authorized pushing for this task, either in the request or in their standing instructions. Otherwise, use the `AskQuestion` tool to ask whether to push, with options "Yes, push" and "No, abort" (default: **No, abort**). A current instruction to keep the work local overrides standing authorization.
 
 ### 2. Generate a PR description
 
 Generate a PR description for the current branch (see `pr-description` skill if available).
 
-### 3. Create the PR + identify code owners (in parallel)
+### 3. Submit the PR + identify code owners (in parallel)
 
 Run these two steps concurrently since they are independent:
 
-**3a. Create the PR**
+**3a. Open or update the PR**
+
+Check for an open PR for this branch and intended base. If it is the PR for this work, update its evidence without replacing unrelated content or changing its review status. If the branch is tied to unrelated work, use a separate task branch before publishing. If there is no matching PR, create a draft.
 
 **Prefer `gh` CLI:**
 
@@ -89,7 +91,9 @@ Tell the user they can paste it in `#metamask-mobile-dev` in the "Mobile PRs tha
 
 ### 5. Offer to add PR to review queue
 
-Use the `AskQuestion` tool to ask whether to add the PR to the [PR review queue](https://github.com/orgs/MetaMask/projects/64/views/1), with options "Yes" and "No" (default: **Yes**). If yes, invoke the `pr-review-queue` skill if available.
+When called by `mms-goal`, stop after reporting the draft unless the engineer requested queueing. If they already requested it, invoke `mms-pr-review-queue` if available.
+
+For a standalone PR request, use the `AskQuestion` tool to ask whether to add the PR to the [PR review queue](https://github.com/orgs/MetaMask/projects/64/views/1), with options "Yes" and "No" (default: **Yes**). If yes, invoke `mms-pr-review-queue` if available.
 
 ## Rules
 
