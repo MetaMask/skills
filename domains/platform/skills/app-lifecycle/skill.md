@@ -36,18 +36,15 @@ Triggers include:
 
 Do not use this skill for:
 
-- Untouched legacy `AppState` callers outside the current task, or the
-  capability itself, which owns the shared native `AppState` subscription.
+- Untouched legacy `AppState` callers outside the current task, or changes to
+  the shared lifecycle capability itself.
 - `AppStateEventListener` (`App Opened` / deeplink analytics).
 - Domain or business lifecycle flows such as Perps, Ramps, orders or deposits,
   or feature-owned `*Lifecycle` state machines.
-- Feature-owned policies such as refetch, socket reconnect, timer pause or
-  app-lock behavior. This capability only supplies the lifecycle signal.
-- Screen or route focus and blur; that belongs to `navigation`.
-- Network transport, offline detection or reconnect policy; that belongs to
-  `device-capability`.
-- The MetaMask Extension service-worker lifecycle; use
-  `extension-lifecycle-decoupling`.
+- Feature decisions about refetching, pausing timers, or locking the app.
+- Screen or route focus and blur.
+- Network transport, offline detection, or reconnect policy.
+- The MetaMask Extension service-worker lifecycle.
 
 ## Workflow
 
