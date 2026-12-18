@@ -47,6 +47,8 @@ test('generated shared and client checks compose through the standard installer 
       assert.ok(body.includes('Concrete Production Trigger Gate'), `${repo}: includes concrete production trigger gate`);
       assert.ok(body.includes('Severity calibration'), `${repo}: includes severity calibration`);
       assert.ok(body.includes('Follow-up / re-review convergence'), `${repo}: includes follow-up convergence guidance`);
+      assert.ok(body.includes('Docs and suppression bookkeeping stay non-blocking'), `${repo}: docs wording and suppression relocation stay non-blocking`);
+      assert.ok(body.includes('zero net new suppressions is bookkeeping'), `${repo}: suppression relocation compares net entries per rule`);
       assert.ok(body.includes('Round 2+ Scope Lock'), `${repo}: includes round 2+ scope lock`);
       assert.ok(body.includes('Round 3+ Convergence Gate'), `${repo}: includes round 3+ convergence gate`);
       for (const other of Object.keys(rules).filter(x => x !== client && x !== 'shared')) assert.ok(!body.includes(rules[other]));
@@ -62,6 +64,7 @@ test('generated shared and client checks compose through the standard installer 
       assert.ok(inline.includes('Concrete Production Trigger Gate'));
       assert.ok(inline.includes('Severity calibration'));
       assert.ok(inline.includes('Follow-up / re-review convergence'));
+      assert.ok(inline.includes('Docs and suppression bookkeeping stay non-blocking'));
       assert.ok(inline.includes('Round 2+ Scope Lock'));
       assert.ok(inline.includes('Round 3+ Convergence Gate'));
       assert.ok(!inline.includes('See references/'));

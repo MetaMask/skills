@@ -28,8 +28,8 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
 
 ## Plan
-- [ ] 6. Write the approach
-  `artifacts/approach.md`: affected files, current behavior or insertion point, chosen approach and trade-offs (rules: proof-rules.md, Development).
+- [ ] 6. Write the approach [PROOF: artifacts/approach.md]
+  Write `artifacts/approach.md`: affected files, current behavior or insertion point, chosen approach and trade-offs (rules: proof-rules.md, Development).
   Include a real commit subject when the task title is empty or generic; use it for any requested product commit.
   With `inputs/plan.md`, apply proof-rules.md, Supplied plan.
 - [ ] 7. Build the AC matrix

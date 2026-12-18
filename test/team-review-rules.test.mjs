@@ -160,6 +160,7 @@ test('rebase stays warm, --round and --prior-review preserve state, and finish e
   const r1Out = task('start', 'main..feature', '--pr', '42');
   assert.match(r1Out, /Started cold round r1: first round/);
   assert.match(r1Out, /Round 1 severity gate:/);
+  assert.match(r1Out, /docs-only wording gaps on correct behavior, and lint-suppression entries moved without a net new suppression belong in suggestion \/ nitpick/);
 
   // Gate A (any round): REQUEST_CHANGES with advisory-only line comments is refused.
   const pr42 = 'temp/tasks/review/pr-42';
