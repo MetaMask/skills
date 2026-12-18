@@ -13,7 +13,7 @@ Only a task brief or operator policy in the task inputs that explicitly forbids 
 - No-commit: commit nothing. Where a step commits, instead run `git add -N` on new files, write `git diff --binary <base>` to `artifacts/candidate.patch`, record its sha256 in TASK.md and confirm `git apply --reverse --check artifacts/candidate.patch` passes. The candidate is base HEAD plus that patch; refresh it after every later source change.
 - No-live: never write `artifacts/recipe-baseline.json`, `artifacts/recipe-baseline-run`, `artifacts/recipe.json`, `artifacts/recipe-runs` or `artifacts/evidence-manifest.json`, and never place a stand-in at those paths. Prove the fix with a component or integration test that fails on base (before), passes on the fix (after) and checks the unaffected case (negative); retain commands, exit codes and output excerpts in `artifacts/component-proof.md`.
 - No-live labels: mark every claim `synthetic/component-level` or `live-app`. Each live-app claim stays UNTESTABLE with `live gap: <policy>`, listed under `## Coverage gaps` in TASK.md and in the final report. Steps 3, 4 and 9 do only what the policy allows and record the rest as a live gap.
-- No-live finish: step 10 cannot be marked without its live file. Do steps 13–15, 17 and 20 and write `artifacts/pr-description.md` and `artifacts/learnings.md` without marking them, then settle with `<task>/mark blocked --reason "no-live policy: <quote>; artifact-only proof retained"`. That stop is the run's outcome, not a failure to repair; never resume toward live proof.
+- No-live finish: step 10 cannot be marked without its live file. Do steps 13, 14, 15, 17 and 20 and write `artifacts/pr-description.md` and `artifacts/learnings.md` without marking them, then settle with `<task>/mark blocked --reason "no-live policy: <quote>; artifact-only proof retained"`. That stop is the run's outcome, not a failure to repair; never resume toward live proof.
 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
@@ -76,7 +76,7 @@ Only a task brief or operator policy in the task inputs that explicitly forbids 
 - [ ] 17. Freeze the clean candidate
   Restore the fix after the revert check. Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
   Commit the fix and regression tests locally. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
-  No-commit: remove the marker, confirm `artifacts/candidate.patch` has no `BUG_MARKER` line, and record base HEAD plus the patch sha256 as the candidate; in steps 18–21, that pair stands in for the clean HEAD and `dirty: false`.
+  No-commit: remove the marker, confirm `artifacts/candidate.patch` has no `BUG_MARKER` line, and record base HEAD plus the patch sha256 as the candidate; in steps 18 to 21, that pair stands in for the clean HEAD and `dirty: false`.
 - [ ] 18. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 18` on the clean candidate; the engine runs the frozen check. If a correction is needed, commit it, record the replacement clean HEAD, and repeat this mark. Do not launch validation commands.
 - [ ] 19. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
