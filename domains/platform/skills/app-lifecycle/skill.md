@@ -27,9 +27,9 @@ Triggers include:
 
 - Adding or changing app foreground/background behavior, resume side effects,
   background cleanup, or rendering from the app lifecycle state.
-- Editing or reviewing a file that imports `AppState` from `react-native`,
-  calls `AppState.addEventListener('change', ...)`, or reads
-  `AppState.currentState`.
+- Editing or reviewing `AppState` usage in scope (`AppState` imported from
+  `react-native`, `AppState.addEventListener('change', ...)`, or
+  `AppState.currentState`).
 - Using or reviewing code that imports from `#app/platform/lifecycle` or its
   test utilities.
 - Writing or migrating tests for any of the above.
@@ -52,7 +52,8 @@ Do not use this skill for:
    `app/platform/lifecycle/README.md`, `index.ts`, `types.ts`, the
    implementation, and its tests/test utilities before choosing an entry point
    or relying on lifecycle behavior. Use the checkout to verify exports and
-   transition semantics.
+   transition semantics. If `app/platform/lifecycle/` is absent in the
+   checkout, keep existing `AppState` usage until the capability is available.
 
 2. **Choose the public entry point from the current docs.** Pick the documented
    API that matches the need: React state rendering, React foreground/background
@@ -60,11 +61,11 @@ Do not use this skill for:
    Import from the public `#app/platform/lifecycle` entry point, never internal
    files, and use the test helper from `#app/platform/lifecycle/testUtils`.
 
-3. **Migrate in-scope manual `AppState` callers as you go.** When editing or
-   reviewing a file or feature that already uses `AppState` directly, actively
-   migrate that in-scope caller to `#app/platform/lifecycle` in the same change
-   or PR. Do not touch unrelated files outside the task's scope, and do not run
-   a standalone sweep.
+3. **Migrate in-scope manual `AppState` callers as you go.** When the task
+   touches or reviews a caller's direct `AppState` usage, actively migrate
+   that in-scope caller to `#app/platform/lifecycle` in the same change or PR.
+   Do not migrate unrelated `AppState` callers (even in the same file) and do
+   not run a standalone sweep.
    - Replace `AppState.currentState` reads with the documented capability read
      or state hook.
    - Replace `AppState.addEventListener('change', ...)` with the documented
@@ -72,8 +73,9 @@ Do not use this skill for:
    - Remove manual previous-state tracking and `inactive` guards only when the
      checkout documents that the chosen entry point already handles them.
    - Preserve the caller's current product behavior. If it intentionally treats
-     `inactive` differently from the default contract, preserve that explicitly
-     and state any intentional semantic drift in the PR description.
+     `inactive` differently from the default contract, preserve that
+     explicitly; if you intentionally change behavior to adopt the default
+     contract, state that semantic drift in the PR description.
    - Preserve cleanup (hook cleanup or returned unsubscribe), and migrate the
      caller's tests to the documented test helper.
 
@@ -93,16 +95,14 @@ Do not use this skill for:
 
 - **Refetch storms on Control Center:** check whether the feature treats
   `inactive` as background or resume, or compares raw previous states itself.
-  Use the documented foreground entry point and confirm its behavior in the
-  checkout.
+  Use the documented foreground entry point.
 - **Double lock prompts or loops:** check for duplicate subscriptions, raw
   `AppState` listeners or repeated background handling. Use one documented
-  background entry point and verify its semantics against the checkout and its
-  tests.
+  background entry point.
 - **Socket churn:** check whether reconnect logic reacts to `inactive` or
   duplicate reports instead of the documented foreground signal, and remove
   per-feature raw listeners in favour of the shared capability.
 - **Timers resuming early:** check whether timers are paused/resumed on raw
   `AppState` changes or started by a manual cold-start flag. Use the documented
   foreground/background entry points and handle mount work without a synthetic
-  launch event; verify the current contract in the checkout.
+  launch event.
