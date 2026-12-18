@@ -15,7 +15,7 @@ Everything goes through Grafana's datasource proxy. Authenticate with a service 
 ```bash
 # Set these once per shell, from your own Grafana instance:
 #   GRAFANA_HOST   e.g. https://grafana.<your-org-domain>
-#   TEMPO_UID      the Tempo datasource uid (see discovery below)
+#   TEMPO_UID      a Tempo datasource uid; an org can have several (see discovery below)
 #   GRAFANA_ORG    the numeric org id the datasource belongs to
 #   GRAFANA_TOKEN  a service account token, Viewer role, scoped to the Tempo datasource
 BASE="$GRAFANA_HOST/api/datasources/proxy/uid/$TEMPO_UID"
@@ -43,6 +43,17 @@ Discover the datasource uid rather than guessing it:
 ```bash
 curl -s "$GRAFANA_HOST/api/datasources" "${AUTH[@]}" \
   | node -e 'JSON.parse(require("fs").readFileSync(0)).filter(d=>d.type==="tempo").forEach(d=>console.log(d.uid,d.name))'
+```
+
+An org can have more than one Tempo datasource, each holding different services, and a datasource's name does not show which. Before concluding that a service or tier is not traced, list the services in every Tempo datasource. A service that sent no spans inside the window is absent from the list, so use a window longer than the service's quietest period.
+
+```bash
+NOW=$(date +%s); START=$((NOW-86400))
+for ds in <each uid printed above>; do
+  echo "== $ds"
+  curl -s -G "$GRAFANA_HOST/api/datasources/proxy/uid/$ds/api/v2/search/tag/resource.service.name/values" "${AUTH[@]}" \
+    --data-urlencode "start=$START" --data-urlencode "end=$NOW"
+done
 ```
 
 ## Check the instrument before believing a result
@@ -141,3 +152,4 @@ Prefer an absolute `from`/`to` when the link needs to outlive the event; a relat
 | Id from search not found elsewhere | Leading zeros stripped | Zero-pad to 32 chars |
 | Kind filter matches nothing | Comparing to a number | Compare to `SPAN_KIND_*` |
 | Trace has no root | Root is a client span | Expected; see `sentry-grafana-correlation` |
+| A service or tier looks untraced | Only one Tempo datasource was searched, or the datasource list was filtered by name | List `resource.service.name` in every Tempo datasource |
