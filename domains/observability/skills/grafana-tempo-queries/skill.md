@@ -122,7 +122,7 @@ The last one is the important one: `&&` between two brace groups is a **trace-le
 Requests to API hosts under `api.cx.metamask.io`, such as `accounts` and `bridge`, pass a Cloudflare Worker that emits its own spans, which can sit in a different Tempo datasource from the backend services. Find them by resource attribute rather than by service name: `{resource.cloud.provider="cloudflare"}`. Worker spans carry the requesting client's `geo.country.code` and `geo.locality.name`, its network as `cloudflare.asn`, the Cloudflare location it entered at as `cloudflare.colo`, `cloudflare.ray_id`, `http.response.status_code` and `cloudflare.outcome`.
 
 - **Where a request came from:** read the Worker span, not the backend service's span, which records an internal address as `client.address`, not the client's. `{resource.cloud.provider="cloudflare" && span.geo.country.code="XX"}` finds requests from one country.
-- **What it cannot show:** the Worker records only requests that reach it. Its own refusals show as 403 or 429, but a request refused before it runs leaves no span there, so zero requests from a country means none were sent from it, all were refused upstream of the Worker, or the Worker's traces were sampled out.
+- **What it cannot show:** the Worker records only requests that reach it. Spans record the response status, 403 and 429 among them, but a span does not show whether the Worker or the origin produced it, and a request refused before the Worker runs leaves no span there, so zero requests from a country means none were sent from it, all were refused upstream of the Worker, or the Worker's traces were sampled out.
 
 ## Reading the response
 
