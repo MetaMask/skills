@@ -33,8 +33,20 @@ Always pair measurement with the **power-user scenario on Android** — see [ref
 | FlashList | **v2** | `estimatedItemSize` is deprecated — never flag it as missing; use `getItemType` |
 | Instrumentation | `app/util/trace.ts` `trace()` + `TraceName` (~230) | This is THE way to instrument flows — already wired to Sentry |
 | Reassure | installed (`yarn test:reassure:baseline` / `:branch`) | Write `*.perf-test.tsx`; do not "install" it |
-| React Compiler | on for `app/components/Nav` + `app/components/UI/DeepLinkModal` (`target:'18'`) | Opt new dirs in via `babel.config.js` `pathsToInclude` |
+| React Compiler | on for every non-test file (`scripts/react-compiler.js`; no `target` option, so the plugin default applies) | No opt-in list. A component that breaks the Rules of React is skipped silently; see [In-flight migrations](#in-flight-migrations) |
 | State | Redux + reselect (committed) | Don't recommend Jotai/Zustand; move transient state to `useState`/`useRef`, not a new lib |
+
+## In-flight migrations
+
+New code uses the target of each migration in progress. Code the change does
+not touch may stay as it is: report a miss in new code, and do not migrate
+untouched code in the same change.
+
+| Migration | New code | How to check | Reference |
+|---|---|---|---|
+| React Compiler | Follows the Rules of React, so the compiler optimizes it instead of skipping it | No `react-compiler/react-compiler` warning from `yarn eslint <paths>` (it is a warning, so count warnings, not the exit code). A build with `REACT_COMPILER_LOG_FAILURES=true` writes skipped components to `react-compiler.log` | [mm-react-compiler.md](references/mm-react-compiler.md), [mm-react-compiler-error-triage.md](references/mm-react-compiler-error-triage.md) |
+| BN.js → native `BigInt` | Uses `app/util/number/bigint` for amounts, never `app/util/number` (BN.js). Tests cover 18 decimals and very large values | Lint fences the old module (`import-x/no-restricted-paths`); a new exception in `.eslintrc.js` for the change's files is a finding. oxlint's `no-deprecated` warnings flag the old helpers | [`docs/bigint-migration-guide.md`](https://github.com/MetaMask/metamask-mobile/blob/main/docs/bigint-migration-guide.md): why, the function mapping, behavior changes, burndown by team |
+| Rive | Uses the Nitro runtime `@rive-app/react-native`, never the legacy `rive-react-native` | No import of `rive-react-native` in the change | `docs/readme/animations.md`, `app/animations/README.md` |
 
 ## Pick your stage
 
@@ -95,6 +107,7 @@ Ordered by impact. Each links to the guide with the fix. **The `Where` column li
 | High | FlatList missing perf props on growing lists | 65 FlatList JSX | [js-lists-flatlist-flashlist.md](references/js-lists-flatlist-flashlist.md) |
 | High | AppState listener without cleanup | `app/core/SDKConnectV2/services/connection-registry.ts:487` | [js-memory-leaks.md](references/js-memory-leaks.md) |
 | High | Parameterized selector doing an O(n) `Object.values().flat().find()` scan per call | `selectSingleTokenByAddressAndChainId` `app/selectors/tokensController.ts:183`; also `app/selectors/assets/assets-list.ts`, `app/selectors/moneyAccountController/index.ts` | [mm-state-normalization.md](references/mm-state-normalization.md) |
+| High | `Intl.DateTimeFormat` / `Intl.NumberFormat` built on every call or render (costly on Hermes) | `app/components/UI/Perps/utils/marketHours.ts:20,43` (about 1 s of JS per 13 s on the Perps market list, release profile) | Use the repo's cache, `getIntlNumberFormatter(locale, options)` and `getIntlDateTimeFormatter(locale, options)` in `app/util/intl.ts`, which return one formatter per locale and options. The React Compiler does not fix this: it keeps the constructor in the same cache block as the `.format()` call, so the formatter is rebuilt whenever any input changes. Sweep with `grep -rn "new Intl\." app` |
 | Medium | Async effect without cancellation; setState-chain effects; derived state via useEffect+setState | feature-specific — run the guide's greps | [mm-useeffect-antipatterns.md](references/mm-useeffect-antipatterns.md) |
 | Medium | Inline `useSelector(state => state.x)` bypassing named selectors | 3 files | [mm-redux-antipatterns.md](references/mm-redux-antipatterns.md) |
 | Medium | Lottie where Rive fits (Rive already installed) | 5 files | [js-animations-reanimated.md](references/js-animations-reanimated.md) |

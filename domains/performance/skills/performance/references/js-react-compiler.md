@@ -6,7 +6,7 @@ tags: memoization, react-compiler, memo, useMemo, useCallback
 
 # Skill: React Compiler
 
-> **MetaMask note:** React Compiler is **already installed and configured**. It runs on an opt-in path list in `babel.config.js` (`target:'18'`, currently `app/components/Nav` + `app/components/UI/DeepLinkModal`). For the MetaMask opt-in workflow (healthcheck, plugin ordering, `yarn watch:clean`), see **[mm-react-compiler.md](mm-react-compiler.md)** — that is the canonical file for this repo. The content below is the upstream reference for how the compiler works.
+> **MetaMask note:** React Compiler is **already installed and configured**, and it runs on every non-test file in the app: `scripts/react-compiler.js` is spread into `babel.config.js` with no path allowlist and no `target` override, so the plugin default (`'19'`) applies. There is nothing to opt into. For the MetaMask workflow (fixing a component the compiler skips, plugin ordering, `yarn watch:clean`), see **[mm-react-compiler.md](mm-react-compiler.md)**, the canonical file for this repo. The content below is the upstream reference for how the compiler works; its setup snippets do not describe this repo.
 
 Set up React Compiler to automatically memoize components and eliminate unnecessary re-renders.
 
@@ -42,7 +42,7 @@ const handler = () => doSomething();
 
 ## Step-by-Step Instructions
 
-> **MetaMask: setup is DONE — skip Steps 2–4.** The plugin, runtime, ESLint plugin, and babel config already exist. Do **not** re-install or re-configure. The only step you run is the **healthcheck** (Step 1) before opting a directory into `pathsToInclude`. For the MetaMask opt-in workflow use [mm-react-compiler.md](mm-react-compiler.md). The snippets below are set to **`target: '18'`** to match this repo (upstream Callstack defaults to `'19'`).
+> **MetaMask: setup is DONE — skip Steps 2–4.** The plugin, runtime, ESLint plugin, and babel config already exist, and the compiler already covers the whole app. Do **not** re-install or re-configure, and do not add a `sources` filter or a `target`. The step that still applies is Step 1: run it on code you change to find components the compiler skips. For the MetaMask workflow use [mm-react-compiler.md](mm-react-compiler.md). The snippets below are upstream examples, not this repo's config.
 
 ### Step 1: Check Compatibility
 
@@ -56,7 +56,7 @@ yarn eslint <path>   # react-compiler/react-compiler warnings = components the c
 
 (The standalone `react-compiler-healthcheck` CLI gives a repo-wide count but
 isn't installed; see [mm-react-compiler.md](mm-react-compiler.md) for the
-MetaMask opt-in workflow.)
+MetaMask workflow.)
 
 ### Step 2: Install React Compiler
 
@@ -106,7 +106,7 @@ For non-Expo React Native projects, configure Babel manually:
 ```javascript
 // babel.config.js
 const ReactCompilerConfig = {
-  target: '18', // this repo targets '18' (use '19' only on React 19 / RN ≥ 0.78 if you opt to)
+  target: '19', // upstream example; this repo sets no target, so the plugin default applies
 };
 
 module.exports = function (api) {
@@ -219,7 +219,7 @@ module.exports = function (api) {
 ```javascript
 // babel.config.js
 const ReactCompilerConfig = {
-  target: '18',
+  target: '19',
   sources: (filename) => {
     return filename.includes('src/path/to/dir');
   },
