@@ -28,6 +28,9 @@ test('the artifact-only route starts only on an explicit, quoted policy and leav
   assert.match(rules, /`## Run policy`/);
   assert.match(rules, /Never infer it/);
   assert.match(rules, /After marking step 2, mark no later step/);
+  // Fresh Cook init prepares (launches) Mobile unless the route opts out before materialization.
+  assert.match(rules, /Initialize without `--prepare`/);
+  assert.match(skill, /adding `--prepare` only for `dev` and `fix-bug`, and never when the request explicitly forbids live app or account sessions/);
 });
 
 test('the route forbids live-app artifacts and their stand-ins', () => {

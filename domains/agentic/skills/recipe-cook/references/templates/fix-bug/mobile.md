@@ -10,13 +10,13 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 
 ## Artifact-only runs
 Only a task brief or operator policy in the task inputs that explicitly forbids local commits or live app or account sessions starts this route. Quote it under `## Run policy` in TASK.md at step 2. Never infer it; every other run follows each step exactly as written. Live after-proof needs a committed clean candidate, so either policy takes the whole route.
-- After marking step 2, mark no later step. Steps 3 to 23 do not apply: their gates need a running app, commits or live recipe files.
+- Initialize without `--prepare` and stay on the current branch. After marking step 2, mark no later step. Steps 3 to 23 do not apply: their gates need a running app, commits or live recipe files.
 - Never write `artifacts/recipe-baseline.json`, `artifacts/recipe-baseline-run`, `artifacts/recipe.json`, `artifacts/recipe-runs` or `artifacts/evidence-manifest.json`, and never place a stand-in at those paths.
 - Before editing product source, write a component or integration test that fails on base (before) and record its root cause in TASK.md `## Root Cause`; that failure replaces the step 11 baseline as the gate for edits. Then fix, show the test passes (after) and that the unaffected case still holds (negative).
 - Run the repository's lint, type check and unit tests for the changed files by hand. Retain every command, exit code and output excerpt, with the before, after and negative runs, in `artifacts/component-proof.md`.
 - Label every claim `synthetic/component-level` or `live-app`. Each live-app claim stays UNTESTABLE with `live gap: <policy>`, listed under `## Coverage gaps` in TASK.md and in the final report.
 - Commit nothing. Run `git add -N` on new files, write `git diff --binary <base>` to `artifacts/candidate.patch`, record its sha256 in TASK.md and confirm `git apply --reverse --check artifacts/candidate.patch` passes; refresh both after every source change. Self-review that patch into `artifacts/review.md`.
-- Write `artifacts/pr-description.md` and `artifacts/learnings.md` (step 24 formats), then settle with `<task>/mark blocked --reason "artifact-only policy: <quote>; component proof retained"`. That stop is the run's outcome, not a failure to repair; never resume toward live proof.
+- Write `artifacts/pr-description.md` and `artifacts/learnings.md` (the Learnings v1 format from step 24), then settle with `<task>/mark blocked --reason "artifact-only policy: <quote>; component proof retained"`. That stop is the run's outcome, not a failure to repair; never resume toward live proof.
 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
