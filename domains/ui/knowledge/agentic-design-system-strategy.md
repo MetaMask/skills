@@ -28,7 +28,7 @@ One knowledge layer, three deliveries. MMDS holds tokens, components, and patter
 
 | Moment | What happens |
 | :---- | :---- |
-| **Create** | Agents read current MMDS guidance before building — through skills, installed package types, the hosted Storybook components manifests, and Figma MCP with Code Connect when connected. |
+| **Create** | Agents read current MMDS guidance before building — through skills, installed package types, `mmds-storybook-mcp` (when connected) or the hosted Storybook components manifests, and Figma MCP with Code Connect when connected. |
 | **Review** | Deterministic checks (ESLint, fitness functions) plus agentic review for judgment calls. |
 | **Audit** | Recurring queries across existing screens to find drift, custom UI, and documentation gaps. |
 
@@ -36,7 +36,7 @@ One knowledge layer, three deliveries. MMDS holds tokens, components, and patter
 
 - **Consumer skills** (`ui-development` repo overlays) route agents to current MMDS guidance for product UI create and review workflows.
 - **Provider skills** (future `design-system` domain) support MMDS authoring, release, and documentation maintenance.
-- **Baseline delivery:** the installed package types in the consumer repo, the hosted Storybook components manifests ([React](https://metamask.github.io/metamask-design-system/manifests/components.json), [React Native](https://metamask.github.io/metamask-design-system/react-native/manifests/components.json)), and the consumer Tailwind configuration. Installed types win when sources disagree, because the manifests track MMDS `main`.
+- **Baseline delivery:** the installed package types in the consumer repo, the hosted Storybook components manifests ([React](https://metamask.github.io/metamask-design-system/manifests/components.json), [React Native](https://metamask.github.io/metamask-design-system/react-native/manifests/components.json)), and the consumer Tailwind configuration. When connected, the hosted `mmds-storybook-mcp` server (<https://mmds-storybook-mcp.metamask.tools/mcp>) queries the React web Storybook docs and manifests directly. Installed types win when sources disagree, because both `mmds-storybook-mcp` and the manifests track MMDS `main`.
 
 ## Foundation workstreams
 

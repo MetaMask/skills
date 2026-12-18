@@ -30,8 +30,9 @@ setup live in `component-scaffold`, where the repository has them.
 
 ## Sources, in order
 
-Work from them in this order. None of these needs an MCP server. The Design
-Brain step uses a Notion connector when one can reach the MetaMask workspace.
+Work from them in this order. The baseline works with no MCP server connected.
+When `mmds-storybook-mcp` is connected, use it in step 2; the Design Brain step
+uses a Notion connector when one can reach the MetaMask workspace.
 
 1. **Installed package types (`node_modules`).** The installed version is the
    contract for the code you are changing. Read the export index and the
@@ -41,18 +42,25 @@ Brain step uses a Notion connector when one can reach the MetaMask workspace.
    `node_modules/@metamask/design-system-shared/dist/types/`. Read them
    there, but import components and enums from the platform package. When
    the types disagree with anything else on this list, the types win.
-2. **Hosted Storybook components manifest**, for discovery and story
-   snippets:
-   - React (Extension): <https://metamask.github.io/metamask-design-system/manifests/components.json>
-   - React Native (Mobile): <https://metamask.github.io/metamask-design-system/react-native/manifests/components.json>
+2. **MMDS Storybook (`mmds-storybook-mcp` or hosted components manifest)**,
+   for discovery, docs, and story snippets:
+   - **When connected (React web / Extension):** query the hosted
+     `mmds-storybook-mcp` server
+     (<https://mmds-storybook-mcp.metamask.tools/mcp>) for component discovery,
+     documentation, props, and story snippets. It currently covers React web
+     only; React Native (Mobile) uses the hosted manifest below.
+   - **Without MCP (fallback, and React Native):** fetch the hosted Storybook
+     components manifest:
+     - React (Extension): <https://metamask.github.io/metamask-design-system/manifests/components.json>
+     - React Native (Mobile): <https://metamask.github.io/metamask-design-system/react-native/manifests/components.json>
 
-   The manifests are built from MMDS `main`, so they can list components or
-   props that are newer than the version the consumer repo installs. Confirm
-   anything you find there against the installed types before you use it.
-   Story `import` snippets sometimes pull enums from
+   Both `mmds-storybook-mcp` and the manifests track MMDS `main`, so they can
+   list components or props that are newer than the version the consumer repo
+   installs. Confirm anything you find there against the installed types before
+   you use it. Story `import` snippets sometimes pull enums from
    `@metamask/design-system-shared`; in product code, import them from the
    platform package (`@metamask/design-system-react` or
-   `@metamask/design-system-react-native`). How to read a manifest:
+   `@metamask/design-system-react-native`). How to read a manifest directly:
    [references/reading-mmds-manifests.md](references/reading-mmds-manifests.md).
 3. **Design Brain, when Notion is available.** Query
    [Design Brain — Lessons & Rules](https://www.notion.so/b71f86d67d68827395a001f7ee7a8a86)
@@ -88,12 +96,13 @@ Custom UI without a recorded reason is a finding, not an automatic failure.
 
 ## Choosing a component
 
-- Before building anything, look up the component by name in the manifest
-  and the installed exports. For a pattern, use the first place that has it:
-  Storybook or the manifest docs, then the Design Brain when Notion is
-  available, then the component README at the installed tag, then existing
-  repository usage. Never invent a component, a prop, or a variant, and never
-  port an API from the other platform or another UI library.
+- Before building anything, look up the component by name via
+  `mmds-storybook-mcp` (when connected) or the hosted manifest, and confirm it
+  in the installed exports. For a pattern, use the first place that has it:
+  Storybook (`mmds-storybook-mcp` or the manifest docs), then the Design Brain
+  when Notion is available, then the component README at the installed tag,
+  then existing repository usage. Never invent a component, a prop, or a
+  variant, and never port an API from the other platform or another UI library.
 - Choose in this order, and record the reason whenever you go past step 1:
   1. An MMDS component exported by the installed platform package.
   2. A non-deprecated legacy component-library component, only when MMDS does
