@@ -51,9 +51,8 @@ Do not use this skill for:
 1. **Read the capability in the checkout first.** Open
    `app/platform/lifecycle/README.md`, `index.ts`, `types.ts`, the
    implementation, and its tests/test utilities before choosing an entry point
-   or relying on lifecycle behavior. Do not rely on remembered signatures,
-   export names, normalization rules or transition tables from this skill. If
-   the checkout differs from this skill or its overlay, the checkout wins.
+   or relying on lifecycle behavior. Use the checkout to verify exports and
+   transition semantics.
 
 2. **Choose the public entry point from the current docs.** Pick the documented
    API that matches the need: React state rendering, React foreground/background
@@ -89,11 +88,6 @@ Do not use this skill for:
    section and `testUtils.ts` for the current driver and reset pattern. Use that
    helper instead of mocking `react-native`'s `AppState` in touched files, and
    leave existing `AppState` mocks only in files left untouched.
-
-6. **Keep the contract in the checkout.** Do not copy API signatures, type
-   definitions, state normalization tables or transition rules into this skill
-   or its overlay. When the capability changes, follow the checkout; update
-   only workflow or repo-specific guidance here when that guidance changes.
 
 ## Troubleshooting
 
