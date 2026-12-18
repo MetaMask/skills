@@ -6,7 +6,7 @@ const template = readFileSync(
   new URL('../domains/agentic/skills/recipe-cook/references/templates/fix-bug/mobile.md', import.meta.url),
   'utf8',
 );
-const skill = readFileSync(new URL('../domains/agentic/skills/recipe-cook/SKILL.md', import.meta.url), 'utf8');
+const skill = readFileSync(new URL('../domains/agentic/skills/recipe-cook/skill.md', import.meta.url), 'utf8');
 
 function section(heading) {
   const start = template.indexOf(`\n## ${heading}\n`);
