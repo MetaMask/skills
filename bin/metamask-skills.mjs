@@ -10,6 +10,8 @@ const PACKAGE_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_REPO = 'https://github.com/MetaMask/skills.git';
 const CACHE_RELATIVE_DIR = path.join('.skills-cache', 'metamask-skills');
 const SOURCE_ENV_KEYS = ['METAMASK_SKILLS_DIR', 'CONSENSYS_SKILLS_DIR'];
+// tools/sync exits with this when it installed the public skills without the private overlay.
+const OVERLAY_SKIPPED_EXIT = 3;
 const TARGET_REPO_ENV_KEY = 'METAMASK_SKILLS_TARGET_REPO';
 const CONTENT_REF_ENV_KEY = 'SKILLS_REF';
 
@@ -296,6 +298,10 @@ const SPAWN_TIMEOUT_MS = 300_000;
 // bundled snapshot. That is the exact outcome the cap above is written to avoid.
 const DELEGATE_TIMEOUT_MS = SPAWN_TIMEOUT_MS * 2;
 
+// The private overlay is optional, so a stalled pull of it must end well before
+// DELEGATE_TIMEOUT_MS would end the public install with it.
+const OVERLAY_TIMEOUT_SECONDS = 120;
+
 // How long an automatic install trusts the last successful `git pull` of a configured
 // checkout. `yarn install` reruns on every branch switch, and each pull costs about a second
 // per source. `yarn skills` always pulls.
@@ -543,7 +549,7 @@ function validateConfiguredSource(name, dir) {
   return resolved;
 }
 
-function buildDelegatedEnv(target) {
+function buildDelegatedEnv(target, { allowBrokenOverlay = false } = {}) {
   // tools/sync runs `git pull` against each configured source, and one of them is
   // a private repo. Without this, an engineer whose credentials aren't cached gets
   // a git prompt blocking on stdin during `yarn install`, with no indication why.
@@ -558,7 +564,11 @@ function buildDelegatedEnv(target) {
 
   for (const key of SOURCE_ENV_KEYS) {
     const value = getConfigValue(env, localConfig, key);
-    const resolved = validateConfiguredSource(key, value);
+    // tools/sync reports an unusable overlay itself and installs the public skills without it.
+    const resolved =
+      allowBrokenOverlay && value && key === 'CONSENSYS_SKILLS_DIR'
+        ? path.resolve(expandHome(value))
+        : validateConfiguredSource(key, value);
     if (resolved) {
       env[key] = resolved;
     }
@@ -583,9 +593,10 @@ function delegate(script, target, repo, args, options = {}) {
     return 1;
   }
 
-  const { env } = buildDelegatedEnv(target);
+  const { env } = buildDelegatedEnv(target, { allowBrokenOverlay: true });
   env.PATH = `${path.dirname(bash)}${path.delimiter}${env.PATH ?? ''}`;
   env.METAMASK_SKILLS_NODE = process.execPath;
+  env.SKILLS_OVERLAY_TIMEOUT_SECONDS ||= String(OVERLAY_TIMEOUT_SECONDS);
   if (process.platform === 'win32') {
     // Appended, so a Git the caller already has on PATH still wins.
     env.PATH += `${path.delimiter}${gitDirsForBash(bash).join(path.delimiter)}`;
@@ -997,7 +1008,9 @@ function postinstall(args) {
     // no Bash) was indistinguishable from a clean run: the caller's `|| echo` guard
     // cannot fire on a 0, and anything downstream counting directories on disk sees
     // the previous install and reports it as current.
-    if (result !== 0) {
+    if (result === OVERLAY_SKIPPED_EXIT) {
+      warn('public skills were installed WITHOUT the private overlay: CONSENSYS_SKILLS_DIR was skipped (see above). Fix it, then run `yarn skills`.');
+    } else if (result !== 0) {
       warn(`auto-update failed (exit ${result}); skills were not updated. Run \`yarn skills\` to see why.`);
     }
     return 0;

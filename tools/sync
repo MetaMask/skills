@@ -22,7 +22,9 @@
 # Env (at least one required):
 #   METAMASK_SKILLS_DIR   Path to local MetaMask/skills source (checkout, cache, or package).
 #   CONSENSYS_SKILLS_DIR  Path to local Consensys/skills source (private overlay).
-#                         When both set, private overrides public on name conflict.
+#                         When both set, private overrides public on name conflict. An
+#                         overlay that cannot be used is skipped: the public skills still
+#                         install, and sync exits 3.
 #   SKILLS_DOMAINS        Comma-separated domain filter (overrides saved + prompt).
 #                         'none' = base skills only, 'all' = every domain.
 #   SKILLS_DEFAULT_SCOPE  Set to 'base' to make the fallback base-only. Exported by
@@ -33,6 +35,10 @@
 #                         Skip `git pull` for a source pulled successfully within this many
 #                         minutes. Exported by `metamask-skills postinstall`; unset, every
 #                         run pulls.
+#   SKILLS_OVERLAY_TIMEOUT_SECONDS
+#                         Give up on updating CONSENSYS_SKILLS_DIR after this long. Set by the
+#                         CLI, whose own timeout would otherwise end the public install too;
+#                         unset, a pull may wait for a credential prompt.
 #   SKILLS_MATURITY       Minimum maturity: experimental, stable, deprecated.
 #   SKILLS_INCLUDE        Comma-separated skill opt-ins (domain/skill or skill).
 #   SKILLS_EXCLUDE        Comma-separated skill opt-outs (domain/skill or skill).
@@ -138,6 +144,23 @@ done
 SOURCES=()
 PRIMARY_SKILLS_DIR=""
 
+# Exit status when everything worked except that the private overlay was left out.
+# bin/metamask-skills.mjs reads it to tell this apart from a failed install.
+OVERLAY_SKIPPED_EXIT=3
+OVERLAY_SKIPPED=""
+
+# Leaves CONSENSYS_SKILLS_DIR out of this run, so a broken overlay cannot cost the engineer
+# the public skills. Without a public source there is nothing left to install.
+skip_overlay() {
+  OVERLAY_SKIPPED="$1"
+  if [[ -z "${METAMASK_SKILLS_DIR:-}" ]]; then
+    echo "Error: CONSENSYS_SKILLS_DIR ($CONSENSYS_SKILLS_DIR) $OVERLAY_SKIPPED, and no public source is configured." >&2
+    exit 1
+  fi
+  echo "Warning: skipping the private overlay: CONSENSYS_SKILLS_DIR ($CONSENSYS_SKILLS_DIR) $OVERLAY_SKIPPED." >&2
+  SOURCES=("$METAMASK_SKILLS_DIR")
+}
+
 validate_source() {
   local name="$1" dir="$2" clone_hint="$3"
   if [[ ! -d "$dir/domains" || ! -d "$dir/tools" ]]; then
@@ -147,20 +170,23 @@ $name points to "$dir", but that's not a MetaMask skills source.
 Either fix the path or clone the source repo there:
   git clone $clone_hint "$dir"
 EOF
-    exit 1
+    return 1
   fi
 }
 
 if [[ -n "${METAMASK_SKILLS_DIR:-}" ]]; then
-  validate_source "METAMASK_SKILLS_DIR" "$METAMASK_SKILLS_DIR" "https://github.com/MetaMask/skills.git"
+  validate_source "METAMASK_SKILLS_DIR" "$METAMASK_SKILLS_DIR" "https://github.com/MetaMask/skills.git" || exit 1
   SOURCES+=("$METAMASK_SKILLS_DIR")
   PRIMARY_SKILLS_DIR="$METAMASK_SKILLS_DIR"
 fi
 
 if [[ -n "${CONSENSYS_SKILLS_DIR:-}" ]]; then
-  validate_source "CONSENSYS_SKILLS_DIR" "$CONSENSYS_SKILLS_DIR" "git@github.com:Consensys/skills.git"
-  SOURCES+=("$CONSENSYS_SKILLS_DIR")
-  [[ -z "$PRIMARY_SKILLS_DIR" ]] && PRIMARY_SKILLS_DIR="$CONSENSYS_SKILLS_DIR"
+  if ! validate_source "CONSENSYS_SKILLS_DIR" "$CONSENSYS_SKILLS_DIR" "git@github.com:Consensys/skills.git"; then
+    skip_overlay "is not a skills source"
+  else
+    SOURCES+=("$CONSENSYS_SKILLS_DIR")
+    [[ -n "$PRIMARY_SKILLS_DIR" ]] || PRIMARY_SKILLS_DIR="$CONSENSYS_SKILLS_DIR"
+  fi
 fi
 
 if [[ ${#SOURCES[@]} -eq 0 ]]; then
@@ -205,11 +231,46 @@ EOF
   exit 1
 fi
 
+# Runs `git pull`, for at most `limit` seconds when one is given. The pull then gets its own
+# process group, because ending only `git` leaves its ssh child running and holding our output.
+git_pull() {
+  local src="$1" limit="$2" deadline status=0
+  if [[ -z "$limit" ]]; then
+    git -C "$src" pull --ff-only
+    return
+  fi
+  set -m
+  git -C "$src" pull --ff-only </dev/null &
+  pull_pid=$!
+  set +m
+  deadline=$((SECONDS + limit))
+  while kill -0 "$pull_pid" 2>/dev/null; do
+    if [[ "$SECONDS" -ge "$deadline" ]]; then
+      echo "git pull did not finish within ${limit}s" >&2
+      stop_pull
+      return 1
+    fi
+    sleep 0.1
+  done
+  wait "$pull_pid" || status=$?
+  pull_pid=""
+  return "$status"
+}
+
+# TERM first, so git can remove its own lock files.
+stop_pull() {
+  [[ -n "$pull_pid" ]] || return 0
+  kill -TERM -- "-$pull_pid" 2>/dev/null || true
+  sleep 1
+  kill -KILL -- "-$pull_pid" 2>/dev/null || true
+  pull_pid=""
+}
+
 pull_source() (
-  local src="$1" git_dir lock_dir deadline status
+  local src="$1" limit="${2:-}" git_dir lock_dir deadline status pull_pid=""
   git_dir="$(git -C "$src" rev-parse --absolute-git-dir)" || exit 1
   lock_dir="$git_dir/skills-sync.lock.d"
-  deadline=$((SECONDS + 300))
+  deadline=$((SECONDS + ${limit:-300}))
   # Every caller of this checkout must share the lock, including automatic
   # postinstall syncs that do not run through a farm's prepare wrapper.
   # `mkdir -m` creates the directory and then fails on its chmod under Git for Windows, which
@@ -225,6 +286,7 @@ pull_source() (
   release_source_lock() {
     status=$?
     trap - EXIT
+    stop_pull
     if ! rmdir "$lock_dir"; then
       [[ "$status" -ne 0 ]] || status=1
     fi
@@ -237,7 +299,7 @@ pull_source() (
   # Record only a successful pull. FETCH_HEAD cannot stand in: a failed fetch updates it too.
   # `&&`, because the caller's `if !` turns off `set -e` in here.
   # A stamp that cannot be written only means the next run pulls again.
-  git -C "$src" pull --ff-only && { touch "$git_dir/skills-sync.pulled" 2>/dev/null || true; }
+  git_pull "$src" "$limit" && { touch "$git_dir/skills-sync.pulled" 2>/dev/null || true; }
 )
 
 pulled_recently() {
@@ -264,8 +326,15 @@ for src in "${SOURCES[@]}"; do
   fi
 
   echo "Updating $src"
-  if ! pull_output=$(pull_source "$src" 2>&1); then
+  pull_limit=""
+  [[ "$src" == "${CONSENSYS_SKILLS_DIR:-}" ]] && pull_limit="${SKILLS_OVERLAY_TIMEOUT_SECONDS:-}"
+  if ! pull_output=$(pull_source "$src" "$pull_limit" 2>&1); then
     printf '%s\n' "$pull_output" | sed 's/^/  /' >&2
+    # When both variables name one checkout, skipping it would still install from it.
+    if [[ "$src" == "${CONSENSYS_SKILLS_DIR:-}" && "$src" != "${METAMASK_SKILLS_DIR:-}" ]]; then
+      skip_overlay "could not be updated, and potentially stale skills are not installed"
+      continue
+    fi
     cat >&2 <<EOF
 Error: failed to update configured skill source: $src
 Refusing to install potentially stale skills. Fix the checkout (commit/stash/rebase, restore connectivity, or point the env var at an up-to-date source) and rerun.
@@ -482,83 +551,8 @@ else
   fi
 fi
 
-# Validate the resolved selection against the domains that actually exist. A typo
-# used to install the base set and exit 0, which reads as success — now that
-# SKILLS_DOMAINS is the documented opt-in on a default-on path, a silent no-op is
-# the wrong failure mode. `all`/`none` are sentinels, not directories.
-if [[ -n "$DOMAINS" && "$DOMAINS" != "all" && "$DOMAINS" != "none" ]]; then
-  known_domains=$(list_domains)
-  unknown=""
-  IFS=',' read -ra _requested <<< "$DOMAINS"
-  for _d in "${_requested[@]}"; do
-    _d="${_d// /}"
-    [[ -z "$_d" ]] && continue
-    grep -qxF "$_d" <<< "$known_domains" || unknown+="${unknown:+, }$_d"
-  done
-  if [[ -n "$unknown" ]]; then
-    echo "Error: unknown domain(s): $unknown  (source: $SOURCE)" >&2
-    echo "  Available: $(echo "$known_domains" | tr '\n' ' ')" >&2
-    exit 1
-  fi
-fi
-
-echo
-echo "Maturity: $MATURITY_FILTER  (source: $MATURITY_SOURCE)"
-if [[ "$DOMAINS" == "none" ]]; then
-  echo "Domains: <base skills only>  (source: $SOURCE)"
-elif [[ -z "$DOMAINS" || "$DOMAINS" == "all" ]]; then
-  echo "Domains: <all>  (source: $SOURCE)"
-else
-  echo "Domains: $DOMAINS  (source: $SOURCE)"
-fi
-if [[ -n "$INCLUDE_FILTER" ]]; then
-  echo "Include skills: $INCLUDE_FILTER  (source: $INCLUDE_SOURCE)"
-fi
-if [[ -n "$EXCLUDE_FILTER" ]]; then
-  echo "Exclude skills: $EXCLUDE_FILTER  (source: $EXCLUDE_SOURCE)"
-fi
-echo "Prune stale: $PRUNE_STALE"
-
-# Persist if interactive selection produced something new, or if CLI config was
-# explicitly marked --save. Plain CLI flags remain one-off by default.
-if $SAVE && { [[ "$SOURCE" == "interactive (--select)" ]] || $SAVE_REQUESTED; }; then
-  source_config_lines=""
-  if [[ -f "$CONFIG_FILE" ]]; then
-    source_config_lines=$(awk '/^(export[[:space:]]+)?(METAMASK_SKILLS_DIR|CONSENSYS_SKILLS_DIR)=/{print}' "$CONFIG_FILE")
-  fi
-  {
-    cat <<EOF
-# Auto-generated by MetaMask/skills tools/sync.
-# Edit to change what \`yarn skills\` installs by default.
-# Use \`--reset\` to wipe; CLI flags are one-off unless passed with \`--save\`.
-# SKILLS_INCLUDE and SKILLS_EXCLUDE accept comma-separated domain/skill or skill names.
-EOF
-    [[ -z "$source_config_lines" ]] || printf '%s\n' "$source_config_lines"
-    cat <<EOF
-SKILLS_DOMAINS=$DOMAINS
-SKILLS_MATURITY=$MATURITY_FILTER
-SKILLS_INCLUDE=$INCLUDE_FILTER
-SKILLS_EXCLUDE=$EXCLUDE_FILTER
-EOF
-  } > "$CONFIG_FILE"
-  echo "Saved to $CONFIG_FILE"
-fi
-
-# ---- delegate to install ----
-echo
-INSTALL_ARGS=(--target "$TARGET")
-[[ -n "$REPO_NAME" ]] && INSTALL_ARGS+=(--repo "$REPO_NAME")
-for src in "${SOURCES[@]}"; do
-  INSTALL_ARGS+=(--source "$src")
-done
-[[ -n "$DOMAINS" ]] && INSTALL_ARGS+=(--domain "$DOMAINS")
-INSTALL_ARGS+=(--maturity "$MATURITY_FILTER")
-[[ -n "$INCLUDE_FILTER" ]] && INSTALL_ARGS+=(--include "$INCLUDE_FILTER")
-[[ -n "$EXCLUDE_FILTER" ]] && INSTALL_ARGS+=(--exclude "$EXCLUDE_FILTER")
-$INCLUDE_USER && INSTALL_ARGS+=(--include-user)
-$PRUNE_STALE && INSTALL_ARGS+=(--prune-stale)
-$FORCE && INSTALL_ARGS+=(--force)
-$DRY_RUN && INSTALL_ARGS+=(--dry-run)
+# `perps, testing` names the same domains as `perps,testing`.
+DOMAINS="${DOMAINS//[[:space:]]/}"
 
 INSTALL_BIN=""
 # Run the tools/install that shipped alongside THIS script.
@@ -603,4 +597,188 @@ if [[ -z "$INSTALL_BIN" ]]; then
   echo "  Sources: ${SOURCES[*]}" >&2
   exit 1
 fi
-exec bash "$INSTALL_BIN" "${INSTALL_ARGS[@]}"
+
+has_skills() {
+  local file
+  for file in "$1"/domains/*/skills/*/skill.md; do
+    [[ -f "$file" ]] && return 0
+  done
+  return 1
+}
+
+# An overlay skill the installer rejects would stop the whole install, public skills
+# included, so try it first. A dry run writes nothing. If a public skill is what fails, the
+# install below, which then has only the public source, fails as well and says so.
+if [[ -n "${CONSENSYS_SKILLS_DIR:-}" && -n "${METAMASK_SKILLS_DIR:-}" && -z "$OVERLAY_SKIPPED" ]]; then
+  OVERLAY_ARGS=(--dry-run --target "$TARGET" --source "$METAMASK_SKILLS_DIR" --source "$CONSENSYS_SKILLS_DIR" --domain "$DOMAINS" --maturity "$MATURITY_FILTER")
+  [[ -n "$REPO_NAME" ]] && OVERLAY_ARGS+=(--repo "$REPO_NAME")
+  [[ -n "$INCLUDE_FILTER" ]] && OVERLAY_ARGS+=(--include "$INCLUDE_FILTER")
+  [[ -n "$EXCLUDE_FILTER" ]] && OVERLAY_ARGS+=(--exclude "$EXCLUDE_FILTER")
+  $INCLUDE_USER && OVERLAY_ARGS+=(--include-user)
+  if ! overlay_errors=$(bash "$INSTALL_BIN" "${OVERLAY_ARGS[@]}" 2>&1 >/dev/null); then
+    printf '%s\n' "$overlay_errors" | sed 's/^/  /' >&2
+    skip_overlay "has skills that cannot be installed"
+  fi
+fi
+
+# Validate the resolved selection against the domains that actually exist. A typo
+# used to install the base set and exit 0, which reads as success — now that
+# SKILLS_DOMAINS is the documented opt-in on a default-on path, a silent no-op is
+# the wrong failure mode. `all`/`none` are sentinels, not directories.
+#
+# With an overlay configured, an automatic install warns instead: the domain may be a private
+# one that a stale overlay does not have yet, which must not cost the engineer everything else.
+DOMAINS_IGNORED=false
+if [[ -n "$DOMAINS" && "$DOMAINS" != "all" && "$DOMAINS" != "none" ]]; then
+  known_domains=$(list_domains)
+  unknown=""
+  known=""
+  IFS=',' read -ra _requested <<< "$DOMAINS"
+  for _d in "${_requested[@]}"; do
+    _d="${_d// /}"
+    [[ -z "$_d" ]] && continue
+    if grep -qxF "$_d" <<< "$known_domains"; then
+      known+="${known:+,}$_d"
+    else
+      unknown+="${unknown:+, }$_d"
+    fi
+  done
+  if [[ -n "$unknown" && -n "${CONSENSYS_SKILLS_DIR:-}" && -z "$OVERLAY_SKIPPED" && "$SOURCE" != "--domain flag" ]] && ! has_skills "$CONSENSYS_SKILLS_DIR"; then
+    skip_overlay "has no skills in it"
+  fi
+  if [[ -n "$unknown" && -n "${CONSENSYS_SKILLS_DIR:-}" ]] &&
+    [[ "${SKILLS_DEFAULT_SCOPE:-}" == "base" || ( -n "$OVERLAY_SKIPPED" && "$SOURCE" != "--domain flag" ) ]]; then
+    DOMAINS_IGNORED=true
+    echo "Warning: ignoring domain(s) not found: $unknown  (source: $SOURCE)" >&2
+    echo "  If they are private, update the checkout in CONSENSYS_SKILLS_DIR ($CONSENSYS_SKILLS_DIR)." >&2
+    DOMAINS="${known:-none}"
+  elif [[ -n "$unknown" ]]; then
+    echo "Error: unknown domain(s): $unknown  (source: $SOURCE)" >&2
+    echo "  Available: $(echo "$known_domains" | tr '\n' ' ')" >&2
+    [[ -z "${CONSENSYS_SKILLS_DIR:-}" ]] ||
+      echo "  If it is private, CONSENSYS_SKILLS_DIR ($CONSENSYS_SKILLS_DIR) ${OVERLAY_SKIPPED:-may be on an old commit or branch}." >&2
+    exit 1
+  fi
+fi
+
+echo
+echo "Maturity: $MATURITY_FILTER  (source: $MATURITY_SOURCE)"
+if [[ "$DOMAINS" == "none" ]]; then
+  echo "Domains: <base skills only>  (source: $SOURCE)"
+elif [[ -z "$DOMAINS" || "$DOMAINS" == "all" ]]; then
+  echo "Domains: <all>  (source: $SOURCE)"
+else
+  echo "Domains: $DOMAINS  (source: $SOURCE)"
+fi
+if [[ -n "$INCLUDE_FILTER" ]]; then
+  echo "Include skills: $INCLUDE_FILTER  (source: $INCLUDE_SOURCE)"
+fi
+if [[ -n "$EXCLUDE_FILTER" ]]; then
+  echo "Exclude skills: $EXCLUDE_FILTER  (source: $EXCLUDE_SOURCE)"
+fi
+if $PRUNE_STALE && { [[ -n "$OVERLAY_SKIPPED" ]] || $DOMAINS_IGNORED; }; then
+  # The installed skills of the missing overlay or domain would all look stale.
+  PRUNE_STALE=false
+  echo "Warning: not pruning, because private skills are missing from this run" >&2
+fi
+echo "Prune stale: $PRUNE_STALE"
+
+# Persist if interactive selection produced something new, or if CLI config was
+# explicitly marked --save. Plain CLI flags remain one-off by default.
+if $SAVE && { [[ "$SOURCE" == "interactive (--select)" ]] || $SAVE_REQUESTED; } && [[ -n "$OVERLAY_SKIPPED" ]]; then
+  echo "Warning: selection not saved, because the private overlay was skipped" >&2
+elif $SAVE && { [[ "$SOURCE" == "interactive (--select)" ]] || $SAVE_REQUESTED; }; then
+  source_config_lines=""
+  if [[ -f "$CONFIG_FILE" ]]; then
+    source_config_lines=$(awk '/^(export[[:space:]]+)?(METAMASK_SKILLS_DIR|CONSENSYS_SKILLS_DIR)=/{print}' "$CONFIG_FILE")
+  fi
+  {
+    cat <<EOF
+# Auto-generated by MetaMask/skills tools/sync.
+# Edit to change what \`yarn skills\` installs by default.
+# Use \`--reset\` to wipe; CLI flags are one-off unless passed with \`--save\`.
+# SKILLS_INCLUDE and SKILLS_EXCLUDE accept comma-separated domain/skill or skill names.
+EOF
+    [[ -z "$source_config_lines" ]] || printf '%s\n' "$source_config_lines"
+    cat <<EOF
+SKILLS_DOMAINS=$DOMAINS
+SKILLS_MATURITY=$MATURITY_FILTER
+SKILLS_INCLUDE=$INCLUDE_FILTER
+SKILLS_EXCLUDE=$EXCLUDE_FILTER
+EOF
+  } > "$CONFIG_FILE"
+  echo "Saved to $CONFIG_FILE"
+fi
+
+# Whether to keep the installed skill directory `$1` rather than put the public version there.
+# The origin is what tools/install.mjs recorded. Older versions recorded none; then keep it if
+# the overlay has that skill, because a stale copy is easier to put right than a lost override.
+keep_installed() {
+  local origin=""
+  [[ -d "$1" ]] || return 1
+  if [[ -f "$1/.mms-install-origin" ]]; then
+    read -r origin <"$1/.mms-install-origin" || true
+    [[ "$origin" == "overlay" ]]
+  else
+    [[ -f "$CONSENSYS_SKILLS_DIR/$2" ]]
+  fi
+}
+
+# Public skills whose installed copy is the overlay's. Reinstalling the public version
+# would undo the override until the overlay is back. One awk reads every name, because
+# starting a process per skill takes minutes under Git for Windows.
+overridden_by_overlay() {
+  local file name id dir
+  while IFS=$'\t' read -r file name; do
+    file="${file#"$METAMASK_SKILLS_DIR"/}"
+    for dir in .claude/skills .agents/skills .cursor/rules; do
+      keep_installed "$TARGET/$dir/mms-$name" "$file" || continue
+      id="${file#domains/}"
+      id="${id%/skill.md}"
+      printf '%s\n' "${id/\/skills\///}"
+      break
+    done
+  done < <(awk '
+    FNR == 1 { named = 0 }
+    !named && sub(/^name:[[:space:]]*/, "") { sub(/\r$/, ""); named = 1; print FILENAME "\t" $0 }
+  ' "$METAMASK_SKILLS_DIR"/domains/*/skills/*/skill.md 2>/dev/null)
+}
+
+if [[ -n "$OVERLAY_SKIPPED" ]]; then
+  kept=$(overridden_by_overlay | paste -sd, -)
+  if [[ -n "$kept" ]]; then
+    echo "Keeping the installed private version of: $kept"
+    EXCLUDE_FILTER="${EXCLUDE_FILTER:+$EXCLUDE_FILTER,}$kept"
+  fi
+fi
+
+# ---- delegate to install ----
+echo
+INSTALL_ARGS=(--target "$TARGET")
+[[ -n "$REPO_NAME" ]] && INSTALL_ARGS+=(--repo "$REPO_NAME")
+for src in "${SOURCES[@]}"; do
+  INSTALL_ARGS+=(--source "$src")
+done
+[[ -n "$DOMAINS" ]] && INSTALL_ARGS+=(--domain "$DOMAINS")
+INSTALL_ARGS+=(--maturity "$MATURITY_FILTER")
+[[ -n "$INCLUDE_FILTER" ]] && INSTALL_ARGS+=(--include "$INCLUDE_FILTER")
+[[ -n "$EXCLUDE_FILTER" ]] && INSTALL_ARGS+=(--exclude "$EXCLUDE_FILTER")
+$INCLUDE_USER && INSTALL_ARGS+=(--include-user)
+$PRUNE_STALE && INSTALL_ARGS+=(--prune-stale)
+$FORCE && INSTALL_ARGS+=(--force)
+$DRY_RUN && INSTALL_ARGS+=(--dry-run)
+
+[[ -n "$OVERLAY_SKIPPED" ]] || exec bash "$INSTALL_BIN" "${INSTALL_ARGS[@]}"
+
+install_status=0
+bash "$INSTALL_BIN" "${INSTALL_ARGS[@]}" || install_status=$?
+cat >&2 <<EOF
+
+Error: the private overlay was skipped. Its skills were not installed or updated.
+  CONSENSYS_SKILLS_DIR=$CONSENSYS_SKILLS_DIR
+  It $OVERLAY_SKIPPED (details above).
+Fix the checkout (commit/stash/rebase, restore connectivity) or the path, then rerun \`yarn skills\`.
+To install only the public skills: CONSENSYS_SKILLS_DIR= yarn skills
+EOF
+[[ "$install_status" -eq 0 ]] || exit "$install_status"
+exit "$OVERLAY_SKIPPED_EXIT"

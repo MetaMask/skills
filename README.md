@@ -394,6 +394,12 @@ Engineers without access to the private repo simply don't set
 `CONSENSYS_SKILLS_DIR` — the public set installs cleanly on its own, including the
 `agentic` recipe skills.
 
+If `CONSENSYS_SKILLS_DIR` cannot be used (the path is wrong, `git pull` fails or stalls, or it
+holds a skill the installer rejects), `tools/sync` skips the overlay, installs the public skills, and
+prints which check failed. `yarn skills` then exits 3; `postinstall` warns and still exits 0.
+Private skills already installed are left alone. (An override installed by 0.7.0 or earlier is
+recognised only while the overlay checkout is still on disk.)
+
 ## Authoring a skill
 
 ```

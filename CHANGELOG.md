@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Install the public skills when `CONSENSYS_SKILLS_DIR` cannot be used. A wrong path, a failed or stalled `git pull`, or an overlay skill the installer rejects used to stop the whole install, so `yarn install` exited 0 with no skills. The overlay is now skipped and named in the error, private skills already installed are kept and nothing is pruned. `yarn skills` exits 3 and `postinstall` warns. An overlay version of a public skill is now rejected when its frontmatter is unclosed or its `name`, `description`, `maturity` or `base` is invalid, and one that omits `base` takes it from the public version.
+- Install `assets/explain-video` again. Its layout test fixture linked from `scripts/` to `assets/`, which `tools/install` refuses, so any install with `--maturity experimental` stopped before writing a file. The tests now copy those directories into a temporary fixture.
 - Recognize unedited 0.6.0 installs when the skills source is a Windows checkout with `core.autocrlf=true`, explain `--force` in `metamask-skills --help`, and stop cutting `metamask-skills list --json` off at 64 KiB when it is piped on macOS. ([#387](https://github.com/MetaMask/skills/pull/387))
 
 ## [0.7.0]

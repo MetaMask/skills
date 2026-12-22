@@ -90,6 +90,9 @@ const MANAGED_BANNER =
 // against that record, not against source, so a routine update still applies however far
 // source has moved and only a local edit refuses. --force overwrites without comparing.
 const MANIFEST_NAME = '.mms-install-manifest';
+// Says whether an installed skill is the `public` version or the private `overlay`'s.
+// tools/sync reads it to tell which copies to keep when the overlay is unusable.
+const ORIGIN_NAME = '.mms-install-origin';
 const SHEBANG = Buffer.from('#!');
 
 // Skills renamed or folded into another. Hand-authored skills under these names are left alone.
@@ -346,7 +349,7 @@ function splitSkill(text) {
   const open = lines.indexOf('---');
   const close = open === -1 ? -1 : lines.indexOf('---', open + 1);
   if (open === -1) return { frontmatter: [], body: '' };
-  if (close === -1) return { frontmatter: lines.slice(open + 1), body: '' };
+  if (close === -1) return { frontmatter: lines.slice(open + 1), body: '', unclosed: true };
   return {
     frontmatter: lines.slice(open + 1, close),
     // Bare `---` lines are dropped from the body too, as every installer so far has done.
@@ -467,17 +470,46 @@ function domainAllowed(filter, domain) {
   return filter === '' || filter === 'all' || filter.split(',').includes(domain);
 }
 
-// One entry per domain/skill across all sources; a later source replaces an earlier one.
+// One entry per domain/skill across all sources; a later source replaces an earlier one, but
+// a directory without a skill.md has nothing to replace it with.
 function resolveSkills(sources) {
   const resolved = new Map();
   for (const source of sources) {
     for (const domain of subdirectories(`${source}/domains`)) {
       for (const id of subdirectories(`${source}/domains/${domain}/skills`)) {
-        resolved.set(`${domain}/${id}`, { source, domain, id, dir: `${source}/domains/${domain}/skills/${id}` });
+        const dir = `${source}/domains/${domain}/skills/${id}`;
+        const replaces = resolved.get(`${domain}/${id}`);
+        if (replaces && !isFile(`${dir}/skill.md`)) {
+          printError(`Warning: no skill.md in ${dir}, using the earlier source`);
+          continue;
+        }
+        resolved.set(`${domain}/${id}`, { source, domain, id, dir, replaces });
       }
     }
   }
   return [...resolved.values()];
+}
+
+const baseValue = (frontmatter) => frontmatterValue(frontmatter, 'base') || frontmatterValue(frontmatter, 'mandatory');
+
+function isBase(skill, frontmatter = splitSkill(readFileSync(`${skill.dir}/skill.md`, 'utf8')).frontmatter) {
+  const value = baseValue(frontmatter);
+  if (value || !isFile(`${skill.replaces?.dir}/skill.md`)) return isTruthy(value);
+  return isBase(skill.replaces);
+}
+
+function metadataProblems({ file, id, name, description, maturity, base, unclosed, replaces }) {
+  const problems = Object.entries({ name, description }).filter(([, value]) => !value).map(([key]) => `${file} missing ${key}`);
+  if (unclosed) problems.push(`${file} has no closing --- after its frontmatter`);
+  // The name becomes part of every path written for this skill.
+  if (name && !NAME_PATTERN.test(name)) problems.push(`${file} has an invalid name '${name}'`);
+  // A skill that replaces another also hides it, so a mistake here would lose both versions.
+  if (replaces) {
+    if (!MATURITY_VALUES.includes(maturity)) problems.push(`${file} has an invalid maturity '${maturity}'`);
+    if (!/^(?:true|yes|1|false|no|0)?$/iu.test(base)) problems.push(`${file} has an invalid base '${base}'`);
+    if (name && name !== id) problems.push(`${file} is named '${name}', not '${id}' like its directory`);
+  }
+  return problems;
 }
 
 // Reads a skill and applies the filters. `notes` are log lines; `selected` is whether it
@@ -486,16 +518,19 @@ function loadSkill(skill, options) {
   const file = `${skill.dir}/skill.md`;
   if (!isFile(file)) return { ...skill, missing: true, selected: false, notes: [] };
   const text = readFileSync(file, 'utf8');
-  const { frontmatter, body } = splitSkill(text);
+  const { frontmatter, body, unclosed } = splitSkill(text);
   const loaded = {
     ...skill,
     file,
     text,
     body,
+    unclosed,
     selected: false,
     notes: [],
     name: frontmatterValue(frontmatter, 'name'),
     description: frontmatterValue(frontmatter, 'description'),
+    maturity: frontmatterValue(frontmatter, 'maturity') || 'stable',
+    base: baseValue(frontmatter),
     scope: frontmatterValue(frontmatter, 'scope'),
     explicitOnly: isTruthy(frontmatterValue(frontmatter, 'disable-model-invocation')),
   };
@@ -505,11 +540,14 @@ function loadSkill(skill, options) {
     loaded.notes.push('skipped (explicitly excluded by --exclude/SKILLS_EXCLUDE)');
     return loaded;
   }
+  // A damaged file cannot be trusted to say it should be filtered out, which would hide the
+  // version it replaces. Selecting it makes sourceProblems() report it.
+  if (skill.replaces && metadataProblems(loaded).length > 0) return { ...loaded, selected: true };
   if (listMatches(options.include, skill.domain, skill.id)) {
     loaded.notes.push('included (explicit skill opt-in)');
     return { ...loaded, selected: true };
   }
-  const maturity = frontmatterValue(frontmatter, 'maturity') || 'stable';
+  const { maturity } = loaded;
   if (!maturityAllowed(options.maturity, maturity)) {
     loaded.notes.push(`skipped (maturity=${maturity} excluded by --maturity=${options.maturity})`);
     return loaded;
@@ -520,8 +558,10 @@ function loadSkill(skill, options) {
     // cadence, so the two can legitimately be out of step. Accepting the old key keeps
     // un-renamed content working instead of silently installing zero base skills. Remove
     // once every source has migrated.
-    const base = frontmatterValue(frontmatter, 'base') || frontmatterValue(frontmatter, 'mandatory');
-    if (!isTruthy(base)) {
+    //
+    // A version that says nothing about `base` takes it from the one it replaces. Otherwise an
+    // overlay copy that is truncated or predates the key silently drops a public base skill.
+    if (!isBase(skill, frontmatter)) {
       loaded.notes.push(`skipped (domain=${skill.domain} excluded by --domain)`);
       return loaded;
     }
@@ -626,6 +666,12 @@ class Installer {
     return isFile(manifest) ? toLines(readFileSync(manifest, 'utf8')) : [];
   }
 
+  recordOrigin(skill, destDir) {
+    if (this.options.dryRun) return;
+    const overlay = skill.source !== this.options.sources[0] || skill.source === process.env.CONSENSYS_SKILLS_DIR;
+    writeIfChanged(`${destDir}/${ORIGIN_NAME}`, overlay ? 'overlay\n' : 'public\n');
+  }
+
   // Makes `destDir/name` match `tree` and records its hash.
   installTree(destDir, name, tree, current) {
     for (const leftover of leftovers(`${destDir}/${name}`)) rmSync(leftover, { recursive: true, force: true });
@@ -639,13 +685,10 @@ class Installer {
 
   // Problems that must stop the install before anything is written.
   sourceProblems(skill) {
-    const missing = ['name', 'description'].filter((key) => !skill[key]).map((key) => `${skill.file} missing ${key}`);
-    // The name becomes part of every path written for this skill.
-    const invalid = skill.name && !NAME_PATTERN.test(skill.name) ? [`${skill.file} has an invalid name '${skill.name}'`] : [];
     const links = [...BUNDLE_DIRS.map((name) => `${skill.dir}/${name}`), `${skill.source}/domains/${skill.domain}/knowledge`]
       .flatMap((dir) => unsafeLinks(dir, this.sourceTree(dir)))
       .map((file) => `${file} links outside its directory or to a missing file`);
-    return [...missing, ...invalid, ...links];
+    return [...metadataProblems(skill), ...links];
   }
 
   copyBundles(skill, destDir, label) {
@@ -725,12 +768,13 @@ class Installer {
     const dir = `${skill.source}/domains/${skill.domain}/${name}`;
     const source = this.sourceTree(dir);
     if (source) this.action(`${label}/${name}/`);
+    // Before the dry-run return, so a dry run also fails on an ambiguous citation.
+    const tree = this.knowledgeTree(skill, source);
     if (this.options.dryRun) {
       if (!source && existsSync(dest)) this.action(`${label}/${name}/ (remove stale)`);
       return;
     }
     const current = readTree(dest);
-    const tree = this.knowledgeTree(skill, source);
     if (this.refuseIfDrifted({ destDir, name, label, skill, dir, source, tree, current })) return;
     if (source || tree.size > 0) this.installTree(destDir, name, tree, current);
     else rmSync(dest, { recursive: true, force: true });
@@ -771,7 +815,10 @@ class Installer {
       openaiYaml(skill),
     );
 
-    for (const { dir, label } of [claude, cursor, agents]) this.copyResources(skill, `${dir}/${outName}`, `${label}/${outName}`);
+    for (const { dir, label } of [claude, cursor, agents]) {
+      this.copyResources(skill, `${dir}/${outName}`, `${label}/${outName}`);
+      this.recordOrigin(skill, `${dir}/${outName}`);
+    }
   }
 
   // Writes to the engineer's home dirs instead of the consuming repo, and only to operator
