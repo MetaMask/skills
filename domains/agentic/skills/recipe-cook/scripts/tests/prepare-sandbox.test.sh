@@ -41,6 +41,12 @@ case "${1:-}" in
     printf 'launch pass\n'
     ;;
   fixtures)
+    if [ "${2:-}" = init ]; then
+      [ "${FAKE_INIT_FAIL:-0}" != 1 ] || { echo 'init diagnostics' >&2; exit 9; }
+      echo 'Next for Perps orders: mm-harness fixtures init --from <funded-fixture> --force'
+      : >"$FAKE_FIXTURE_FILE"
+      exit 0
+    fi
     printf 'fixture application\n'
     [ "${FAKE_SET_FAIL:-0}" != 1 ] || exit 9
     ;;
@@ -213,6 +219,7 @@ NODE
         --task-file) fake_text_file="$2"; shift 2 ;;
         --task-dir-label) fake_label="$2"; shift 2 ;;
         --mark-command) fake_mark_cmd="$2"; shift 2 ;;
+        --var) shift 2 ;;
         --package-templates|--package-id|--dir|--domain-dir) fake_sources+=("$1" "$2"); shift 2 ;;
         --json) shift ;;
         *) echo "fake task init: unknown argument: $1" >&2; exit 2 ;;
@@ -327,6 +334,28 @@ Resolve the reported problem, then rerun preparation."
       return 1
     }
     run_step doctor "doctor --fix" doctor --fix --json || emit_error "$fake_fail"
+    # Same shape as harness 0.103.0: a readiness record without `error`; the
+    # numbered fixture options live only in the doctor report.
+    if [ -n "${FAKE_FIXTURE_FILE:-}" ] && [ ! -e "$FAKE_FIXTURE_FILE" ]; then
+      if [ "${FAKE_NO_DOCTOR_REPORT:-0}" != 1 ]; then
+        node -e '
+          const [file, failed, required, status] = process.argv.slice(1);
+          const checks = JSON.parse(required).map((id) => ({
+            id, status: "fail", required: true, message: `${id} is broken`,
+            ...(id === "manifest" ? {} : { userAction: `repair ${id}` }),
+          }));
+          require("node:fs").writeFileSync(file, JSON.stringify({
+            checks,
+            failed: JSON.parse(failed),
+            requiredChecks: { failed: JSON.parse(required) },
+            fixture: { status },
+            nextActions: ["1) fixtures init --from <path>", "2) fixtures init --dev"],
+          }));
+        ' "$fake_artifacts/prepare/doctor.json" "${FAKE_FAILED:-[\"wallet-fixture\"]}" "${FAKE_REQUIRED:-[]}" "${FAKE_FIXTURE_STATUS:-missing}"
+      fi
+      printf '{"schemaVersion":1,"steps":[{"id":"doctor","status":"fail","reason":"doctor --fix incomplete"}],"ready":false}\n'
+      exit 1
+    fi
     run_step status "status" status --json || emit_error "$fake_fail"
     case "$fake_platform" in
       extension)
@@ -507,6 +536,77 @@ test "$numbered_status" -eq 1
 grep -qx 'STOP: show the exact numbered options from the output above; wait for a NEW human reply; do not rerun yet.' <<<"$numbered_output"
 grep -qx 'After the human reply, run the selected recovery, then rerun exactly this prepare-sandbox command synchronously:' <<<"$numbered_output"
 refute grep -q 'no choice to make' <<<"$numbered_output"
+
+# Headless Core with no wallet fixture takes the disposable test wallet and reruns once.
+fixture_case() { # name platform checkout-package expected-status expected-init-count [VAR=value...]
+  local name="$1" platform="$2" package="$3" want_status="$4" want_inits="$5" case_status
+  case_dir="$root/fixture-$1"
+  shift 5
+  mkdir -p "$case_dir/checkout" "$case_dir/task/artifacts/prepare"
+  printf '{"name":"%s"}\n' "$package" >"$case_dir/checkout/package.json"
+  # A report left by an earlier attempt must never authorize a wallet.
+  printf '{"failed":["wallet-fixture"],"fixture":{"status":"missing"}}\n' >"$case_dir/task/artifacts/prepare/doctor.json"
+  : >"$case_dir/log"
+  set +e
+  fixture_output="$(
+    cd "$case_dir/checkout"
+    env PATH="$bin:$PATH" FAKE_LOG="$case_dir/log" FAKE_ADAPTER="$platform" FAKE_FIXTURE_FILE="$case_dir/fixture" "$@" \
+      "$init" --task-kind dev --platform "$platform" --slug "fixture-$name" --task-dir "$case_dir/task" --prepare 2>&1
+  )"
+  case_status=$?
+  set -e
+  test "$case_status" -eq "$want_status"
+  test "$(grep -c '^fixtures init' "$case_dir/log" || true)" -eq "$want_inits"
+  refute grep -q -- '--force' "$case_dir/log"
+}
+# The wallet choice stays with the engineer: options shown, nothing created.
+expect_fixture_choice() {
+  grep -q '^2) fixtures init --dev' <<<"$fixture_output"
+  grep -q '^STOP: show the exact numbered options' <<<"$fixture_output"
+  refute grep -q 'CORE FIXTURE' <<<"$fixture_output"
+  test ! -e "$case_dir/fixture"
+  test ! -e "$case_dir/task/artifacts/sandbox.json"
+}
+core_package=@metamask/core-monorepo
+fixture_case core-missing core "$core_package" 0 1
+grep -q '^fixtures init --dev --adapter core --target ' "$case_dir/log"
+grep -q '^CORE FIXTURE: .*TASK\.md.*final reply' <<<"$fixture_output"
+grep -q '^BASE UNKNOWN: .*continue on this base' <<<"$fixture_output"
+refute grep -q '^STOP' <<<"$fixture_output"
+refute grep -q -- '--force' <<<"$fixture_output"
+test -f "$case_dir/task/artifacts/sandbox.json"
+fixture_case core-init-fails core "$core_package" 1 1 FAKE_INIT_FAIL=1
+expect_fixture_choice
+grep -q '^init diagnostics$' <<<"$fixture_output"
+fixture_case core-invalid core "$core_package" 1 0 FAKE_FIXTURE_STATUS=incomplete
+expect_fixture_choice
+# Another failure is repaired first; the rerun then creates the wallet, so no choice is shown.
+for other in FAKE_FAILED='["wallet-fixture","deps"]' FAKE_REQUIRED='["manifest","core-controller-actions"]'; do
+  fixture_case "core-other-${other%%=*}" core "$core_package" 1 0 "$other"
+  grep -q '^STOP: no choice to make' <<<"$fixture_output"
+  refute grep -q '^[0-9])' <<<"$fixture_output"
+  case "$other" in
+    FAKE_FAILED=*) grep -q '^deps: failed$' <<<"$fixture_output" ;;
+    *) grep -q '^manifest: manifest is broken$' <<<"$fixture_output" ;;
+  esac
+done
+grep -q '^repair core-controller-actions$' <<<"$fixture_output"
+fixture_case core-stale-report core "$core_package" 1 0 FAKE_NO_DOCTOR_REPORT=1
+# Mobile and Extension never auto-pick, even when the missing fixture is the only
+# failure or when --platform core names the wrong checkout. The platform and the
+# checkout are guarded separately, so each is wrong on its own here.
+for wallet_platform in extension mobile; do
+  fixture_case "$wallet_platform-in-core" "$wallet_platform" "$core_package" 1 0
+  expect_fixture_choice
+done
+fixture_case extension extension metamask-crx 1 0
+expect_fixture_choice
+fixture_case mobile mobile metamask 1 0
+expect_fixture_choice
+fixture_case extension-as-core core metamask-crx 1 0
+expect_fixture_choice
+fixture_case mobile-as-core core metamask 1 0
+expect_fixture_choice
 
 # A zero harness exit is not readiness: sandbox.json must be a regular file the
 # harness wrote with ready: true, or prepare-sandbox stops with the rerun hint.
@@ -846,7 +946,7 @@ for template in "$skill"/references/templates/{dev,fix-bug}/{core,extension,mobi
   grep -q 'Read and apply .*references/proof-rules.md' "$template"
 done
 for template in "$skill"/references/templates/fix-bug/{core,extension,mobile}.md "$skill"/references/templates/dev/{extension,mobile}.md; do
-  grep -Fq 'Repeat its mark after source or test changes' "$template"
+  grep -Eq 'Repeat its mark (after source or test changes|if stale)' "$template"
 done
 grep -q "follow Cook's Finish before marking no-change" "$shared_rules"
 for template in "$skill"/references/templates/fix-bug/*.md; do
