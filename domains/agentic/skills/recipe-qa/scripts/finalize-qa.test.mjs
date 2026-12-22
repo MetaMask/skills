@@ -382,7 +382,7 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   // The early gate accepts it only as a declared failure, and seals nothing.
   const smokeOnly = { packages: { visible: 'failed' }, smoke: f.initial.smoke };
   assert.notEqual((await f.invokeCli(smokeOnly, '--check-only')).status, 0);
-  assert.notEqual((await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'PASS WITH GAPS')).status, 0);
+  assert.match((await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'PASS WITH GAPS')).stderr, /--check-only accepts only FAIL/);
   const gate = await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'FAIL');
   assert.equal(gate.status, 0, gate.stderr);
   assert.equal(JSON.parse(gate.stdout).status, 'fail');
