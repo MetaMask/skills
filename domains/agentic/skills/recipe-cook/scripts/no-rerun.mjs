@@ -32,34 +32,47 @@ if (!existsSync(pointer)) {
 
 let attempt;
 let product;
-let started;
+let summary;
 try {
   const json = (...parts) => JSON.parse(readFileSync(path.join(artifacts, ...parts), 'utf8'));
   attempt = json('latest-valid-recipe-run.json').relativeArtifactRoot;
   product = json(attempt, 'product-provenance.json');
-  const trace = json(attempt, 'trace.json');
-  started = Math.min(...(Array.isArray(trace) ? trace : trace.entries).map((entry) => Date.parse(entry.startedAt)));
+  summary = json(attempt, 'summary.json');
 } catch (error) {
   rerun(`the selected attempt cannot be read (${error.message})`);
 }
+// The summary's start precedes runner setup; the first trace entry comes later.
+const started = Date.parse(summary.startedAt);
 if (!Number.isFinite(started)) rerun('the selected attempt records no start time');
 
+const root = git('rev-parse', '--show-toplevel').trim();
+const observed = typeof summary.sourceRoot === 'string' ? path.resolve(artifacts, attempt, summary.sourceRoot) : root;
+if (!existsSync(observed) || realpathSync(observed) !== realpathSync(root)) rerun(`the attempt ran in another checkout, ${observed}`);
 const head = git('rev-parse', 'HEAD').trim();
-if (product.git_ref !== head) rerun(`the attempt ran at ${product.git_ref}, but HEAD is ${head}`);
+for (const commit of [product.git_ref, summary.sourceCommit ?? head]) {
+  if (commit !== head) rerun(`the attempt ran at ${commit}, but HEAD is ${head}`);
+}
 
 // Every source file counts, not only the current diff: a change undone since the run leaves no diff.
-// A directory's time shows a file removed from it. The repository root is left out, because tools
-// write ignored files there.
-const root = git('rev-parse', '--show-toplevel').trim();
+// Folders count too, because only a folder's time shows a file removed from it.
 const taskPath = path.relative(root, path.dirname(artifacts)).split(path.sep).join('/');
+const inTask = (file) => taskPath !== '' && file.startsWith(`${taskPath}/`);
 const files = git('-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
   .split('\0')
-  .filter((file) => file && !(taskPath && file.startsWith(`${taskPath}/`)));
-const taskParents = new Set();
-for (let parent = path.posix.dirname(taskPath); parent !== '.'; parent = path.posix.dirname(parent)) taskParents.add(parent);
-const folders = [...new Set(files.map((file) => path.posix.dirname(file)))].filter(
-  (folder) => folder !== '.' && !taskParents.has(folder),
-);
+  .filter((file) => file && !inTask(file));
+const parents = (file) => {
+  const found = [];
+  for (let folder = path.posix.dirname(file); folder !== '.'; folder = path.posix.dirname(folder)) found.push(folder);
+  return found;
+};
+// The task's own writes move the times of the folders that hold it.
+const taskParents = new Set(parents(taskPath));
+// Removing the last file of a new folder can leave it empty; only --directory lists those.
+const untrackedFolders = git('-C', root, 'ls-files', '-z', '--others', '--exclude-standard', '--directory')
+  .split('\0')
+  .filter((entry) => entry.endsWith('/') && !inTask(entry))
+  .map((entry) => entry.slice(0, -1));
+const folders = ['.', ...new Set([...files.flatMap(parents), ...untrackedFolders])].filter((folder) => !taskParents.has(folder));
 const changedSince = (file) => {
   let target = path.join(root, file);
   // For a deleted file, the closest folder that still exists shows when it went.
@@ -68,7 +81,7 @@ const changedSince = (file) => {
   return Math.max(mtimeMs, ctimeMs) >= started;
 };
 const changed = [...files, ...folders].find(changedSince);
-if (changed) rerun(`${changed} changed after the attempt started`);
+if (changed) rerun(`${changed === '.' ? 'the repository root (a file added or removed there)' : changed} changed after the attempt started`);
 
 writeFileSync(
   note,

@@ -338,7 +338,8 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   const f = await fixture(t);
   const clear = async () => { for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) await rm(path.join(f.artifacts, name), { recursive: true, force: true }); };
   const proof = async () => JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8'));
-  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ name: 'failed', proofTargets: [{ id: 'rows' }] }));
+  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ name: 'failed', proofTargets: [{ id: 'rows' }], workflow: { nodes: { rows: { proves: ['rows'] } } } }));
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), json([{ nodeId: 'setup', ok: true }, { nodeId: 'rows', ok: false, cause_class: 'subject' }]));
   const failing = { ...f.initial, packages: { ...f.initial.packages, conformance: 'failed' } };
   await clear();
 
@@ -361,6 +362,7 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   await rm(path.join(f.task, 'inputs/qa.json'));
   const smoke = await f.invokeCli({ ...f.initial, packages: { ...f.initial.packages, visible: 'failed' } }, '--verdict', 'FAIL');
   assert.equal(smoke.status, 0, smoke.stderr);
+  assert.match(smoke.stdout, /Never use `mark complete`/);
   assert.match(smoke.stdout, /mark no-change --mark-last --reason "QA FAIL: /);
 
   await clear();
@@ -372,6 +374,16 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   await clear();
   const noSmoke = { ...partial, packages: { conformance: 'conformance' }, notExecuted: { visible: partial.notExecuted.conformance } };
   assert.notEqual((await f.invokeCli(noSmoke, '--verdict', 'FAIL')).status, 0, 'smoke that never ran is BLOCKED');
+  const smokeFailed = { ...f.initial, packages: { ...f.initial.packages, visible: 'failed' } };
+  for (const trace of [[{ nodeId: 'setup', ok: false, cause_class: 'environment' }], [{ nodeId: 'rows', ok: false, cause_class: 'harness' }]]) {
+    await writeFile(path.join(f.artifacts, 'failed/trace.json'), json(trace));
+    assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
+  }
+  const oversight = { ...partial, notExecuted: { conformance: { reason_class: 'oversight', detail: 'forgot' } } };
+  assert.match((await f.invokeCli(oversight, '--verdict', 'FAIL')).stderr, /needs reason_class/);
+  await writeFile(path.join(f.artifacts, 'conformance/summary.json'), json({ status: 'unknown', recipeRunId: 'conformance' }));
+  assert.notEqual((await f.invokeCli(f.initial, '--verdict', 'PASS WITH GAPS')).status, 0, 'every executed case must pass');
+  await writeFile(path.join(f.artifacts, 'conformance/summary.json'), json({ status: 'pass', recipeRunId: 'conformance' }));
   await writeFile(path.join(f.artifacts, 'failed/trace.json'), json({}));
   assert.notEqual((await f.invokeCli(failing, '--verdict', 'FAIL')).status, 0, 'a failed case still needs a valid package');
   await assert.rejects(proof(), { code: 'ENOENT' });

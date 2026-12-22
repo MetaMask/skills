@@ -43,7 +43,7 @@ test('check-recorder names the missing recorder and how to continue, and never s
 
 // A checkout with an uncommitted change and one selected attempt that started after it. The task
 // directory is not ignored, as in a checkout that never expected one.
-async function attempted(t, provenance = {}) {
+async function attempted(t, provenance = {}, recorded = {}) {
   const root = scratch(t);
   const git = (...args) =>
     execFileSync('git', ['-C', root, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
@@ -59,14 +59,18 @@ async function attempted(t, provenance = {}) {
   write('src/a.ts', 'one\n');
   write('src/b.ts', 'one\n');
   write('lone/c.ts', 'one\n');
+  write('root.config.js', 'one\n');
   git('add', '.');
   git('commit', '-qm', 'base');
   write('src/a.ts', 'two\n');
+  write('untracked.config.js', 'one\n');
+  write('nested/only/folder.ts', 'one\n');
   await delay(20);
   const run = 'temp/task/artifacts/recipe-runs/r1';
   write('temp/task/artifacts/latest-valid-recipe-run.json', JSON.stringify({ relativeArtifactRoot: 'recipe-runs/r1' }));
   write(`${run}/product-provenance.json`, JSON.stringify({ git_ref: git('rev-parse', 'HEAD'), dirty: true, ...provenance }));
-  write(`${run}/trace.json`, JSON.stringify([{ startedAt: new Date().toISOString() }]));
+  const summary = { startedAt: new Date().toISOString(), sourceCommit: git('rev-parse', 'HEAD'), sourceRoot: '../../../../..' };
+  write(`${run}/summary.json`, JSON.stringify({ ...summary, ...recorded }));
   await delay(20);
   const note = path.join(root, 'temp/task/artifacts/no-rerun.md');
   const decide = () => {
@@ -91,6 +95,9 @@ test('no-rerun refuses, and drops an earlier note, once any source changed', asy
     'a new file': (f) => f.write('src/new.ts', 'x\n'),
     'a removed file': (f) => rmSync(path.join(f.root, 'src/b.ts')),
     'a removed folder': (f) => rmSync(path.join(f.root, 'lone'), { recursive: true }),
+    'a removed untracked file at the root': (f) => rmSync(path.join(f.root, 'untracked.config.js')),
+    'a removed untracked folder': (f) => rmSync(path.join(f.root, 'nested/only'), { recursive: true }),
+    'a staged deletion at the root': (f) => f.git('rm', '-q', 'root.config.js'),
     'a rename': (f) => renameSync(path.join(f.root, 'src/b.ts'), path.join(f.root, 'src/d.ts')),
     'a commit': (f) => f.git('commit', '-qam', 'later'),
   };
@@ -106,15 +113,27 @@ test('no-rerun refuses, and drops an earlier note, once any source changed', asy
   }
 });
 
+test('no-rerun counts an edit made while the runner was still setting up', async (t) => {
+  const f = await attempted(t);
+  f.write('src/a.ts', 'three\n');
+  await delay(20);
+  f.write('temp/task/artifacts/recipe-runs/r1/trace.json', JSON.stringify([{ startedAt: new Date().toISOString() }]));
+  assert.match(f.decide().stderr, /src\/a\.ts changed after the attempt started/u);
+});
+
 test('no-rerun refuses an attempt it cannot check', async (t) => {
   const moved = await attempted(t, { git_ref: '0'.repeat(40) });
   assert.match(moved.decide().stderr, /ran at 0{40}, but HEAD is/u);
   const unreadable = await attempted(t);
-  rmSync(path.join(unreadable.root, 'temp/task/artifacts/recipe-runs/r1/trace.json'));
+  rmSync(path.join(unreadable.root, 'temp/task/artifacts/recipe-runs/r1/summary.json'));
   assert.equal(unreadable.decide().status, 1);
   const undated = await attempted(t);
-  undated.write('temp/task/artifacts/recipe-runs/r1/trace.json', '[{}]');
+  undated.write('temp/task/artifacts/recipe-runs/r1/summary.json', '{}');
   assert.match(undated.decide().stderr, /no start time/u);
+  const elsewhere = await attempted(t, {}, { sourceRoot: os.tmpdir() });
+  assert.match(elsewhere.decide().stderr, /ran in another checkout/u);
+  const otherCommit = await attempted(t, {}, { sourceCommit: '1'.repeat(40) });
+  assert.match(otherCommit.decide().stderr, /ran at 1{40}/u);
 });
 
 test('record-acs says at plan time when no reviewer can settle visual or change-size ACs', (t) => {

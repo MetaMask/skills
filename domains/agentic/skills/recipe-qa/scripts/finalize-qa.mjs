@@ -91,6 +91,19 @@ async function importHarnessModule(root, label, bundledCandidates) {
 }
 
 const VERDICTS = ['PASS', 'PASS WITH GAPS', 'FAIL'];
+const NOT_EXECUTED_REASONS = ['prerequisite_missing', 'needs_manual'];
+
+/** Whether the run reached an assertion for this target. A setup or harness failure never tests it. */
+function reachedAssertion({ recipe, trace, resolvedRecipes }, target) {
+  const proving = (document) => Object.entries(document?.workflow?.nodes ?? {}).filter(([, node]) => node.proves?.includes(target)).map(([id]) => id);
+  const own = proving(recipe);
+  const called = Object.values(resolvedRecipes).flatMap(proving);
+  return (Array.isArray(trace) ? trace : trace.entries ?? []).some((entry) => {
+    const id = String(entry.nodeId ?? entry.id);
+    const reached = own.some((node) => id === node || id.startsWith(`${node}/`)) || called.some((node) => id.endsWith(`/${node}`));
+    return reached && (entry.ok === true || !entry.cause_class || entry.cause_class === 'subject');
+  });
+}
 
 /** Assemble the standard suite and task index from actual retained run packages. */
 export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly = false, reselection, verdict = 'PASS') {
@@ -112,6 +125,9 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');
   const notExecuted = index.notExecuted ?? {};
   assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
+  for (const [id, row] of Object.entries(notExecuted)) {
+    assert(NOT_EXECUTED_REASONS.includes(row?.reason_class) && typeof row.detail === 'string' && row.detail.trim(), `notExecuted case ${id} needs reason_class ${NOT_EXECUTED_REASONS.join(' or ')} and a detail`);
+  }
   assert(verdict !== 'PASS' || Object.keys(notExecuted).length === 0, 'Cases that did not run need --verdict "PASS WITH GAPS" or FAIL');
   assert(!Object.keys(notExecuted).some((id) => Object.hasOwn(index.packages, id)), 'A case cannot be both executed and not executed');
   const caseIds = [...Object.keys(index.packages), ...Object.keys(notExecuted)].sort();
@@ -161,11 +177,12 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     }
     const bundle = { recipe, summary, trace, manifest, recipeResolution, resolvedRecipes, artifactPaths };
     const smokeTarget = id === index.smoke.caseId ? index.smoke.proofTarget : undefined;
-    if (summary.status !== 'pass' && (verdict === 'FAIL' || (verdict === 'PASS WITH GAPS' && summary.status === 'unknown' && !smokeTarget))) {
+    if (summary.status !== 'pass' && verdict === 'FAIL') {
       // Without a pass there is no passing proof to check, but the evidence must still be a complete package.
       const checked = validateRecipeArtifactPackage(bundle);
       assert.equal(checked.status, 'valid', `QA case ${id} has an invalid package: ${JSON.stringify(checked.findings)}`);
       assert(!smokeTarget || recipe.proofTargets?.some((target) => target.id === smokeTarget), 'Smoke target is absent from recipe');
+      assert(!smokeTarget || reachedAssertion(bundle, smokeTarget), 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
       if (summary.status === 'fail') failed.push(id);
     } else {
       assert(summary.status !== 'fail', `QA case ${id} failed: replay it within budget, or seal the failure with --verdict FAIL`);
@@ -233,9 +250,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       ? await reselectQa(values.task, index, finalizeQa)
       : await finalizeQa(values.task, index, values.suite, values['check-only'] === true, undefined, values.verdict);
     console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
-    // Completion refuses failed or missing criteria. A hosted run settles those at its own gate.
+    // `complete` would record the run as fixed or be refused. A hosted run settles this at its own gate.
     if (values.verdict && values.verdict !== 'PASS' && !existsSync(path.join(values.task, 'inputs/qa.json'))) {
-      console.log(`Sealed as ${values.verdict}. After the report, if \`mark complete --mark-last\` refuses only criteria this verdict already reports, close with:\n${path.join(values.task, 'mark')} no-change --mark-last --reason "QA ${values.verdict}: <one-line cause>"`);
+      console.log(`Sealed as ${values.verdict}. Never use \`mark complete\` for it. Once the report is written and every other step is marked, close with:\n${path.join(values.task, 'mark')} no-change --mark-last --reason "QA ${values.verdict}: <one-line cause>"`);
     }
   }
 }
