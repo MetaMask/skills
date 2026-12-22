@@ -49,7 +49,9 @@ test('dev and fix-bug templates write tests before changed-file CI, and gate the
     const tests = at(/write regression tests/i);
     const ci = at(/DETERMINISTIC: ci\.local_check/);
     assert.ok(tests !== -1 && tests < ci, `${file}: regression tests must precede changed-file CI`);
-    assert.match(all.slice(tests + 1, ci + 1).flatMap(({ body }) => body).join('\n').split('Call `<task>/mark')[0], /commit the (change and its|fix and regression) tests/i, `${file}: commit before CI`);
+    const [beforeCall, call] = all.slice(tests + 1, ci + 1).flatMap(({ body }) => body).join('\n').split('Call `<task>/mark ');
+    assert.ok(call?.startsWith(`${ci + 1}\``), `${file}: the CI step must call its own mark`);
+    assert.match(beforeCall, /commit the (change and its|fix and regression) tests/i, `${file}: commit before CI`);
     // Any other step that repeats the CI mark must name its current number.
     const ciBody = [...markdown.matchAll(/(?:repeat|Call) `<task>\/mark (\d+)`/g)].map(match => Number(match[1]));
     assert.ok(ciBody.length > 0 && ciBody.every(number => number === ci + 1), `${file}: CI mark numbers ${ciBody} should be ${ci + 1}`);

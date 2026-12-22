@@ -55,6 +55,9 @@ test('record-acs keeps the section as the proof of step 2 and prints every AC', 
   );
   write(task, 'TASK.md', '# x\n');
   assert.equal(recordAcs(task).proof, false, 'a failed rerun must not keep the earlier proof');
+  write(task, 'artifacts/recipe-acs.md', 'earlier\n');
+  rmSync(path.join(task, 'TASK.md'));
+  assert.equal(recordAcs(task).proof, false, 'neither must a missing TASK.md');
 });
 
 // A checkout on a task branch, with the installed Perps review skill and no remote.
@@ -116,6 +119,18 @@ test('domain-diff requires the checklist for any domain change, committed or not
       f.git('commit', '-qm', 'sql');
       f.git('branch', '-qf', 'main');
       f.write('ui/send/q.sql', '\n');
+    },
+    'a value inside a shared declaration that names the domain': (f) => {
+      const limits = (value) => `export const perpsLimits = {\n${'  other: 1,\n'.repeat(8)}  maxLeverage: ${value},\n};\n`;
+      f.write('ui/send/settings.ts', limits(20));
+      f.git('add', '.');
+      f.git('commit', '-qm', 'settings');
+      f.git('branch', '-qf', 'main');
+      f.write('ui/send/settings.ts', limits(40));
+    },
+    'a shared file whose diff Git suppresses': (f) => {
+      f.write('.gitattributes', '*.ts -diff\n');
+      f.write('ui/send/amount.ts', 'usePerpsPrice()\n');
     },
     'an untracked shared file that names the domain': (f) => f.write('ui/send/new.ts', 'usePerpsPrice()\n'),
   };

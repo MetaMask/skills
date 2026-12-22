@@ -55,7 +55,7 @@ const at = ['-C', root];
 const ranges = [[base, 'HEAD'], ['--cached'], []];
 const tracked = ranges.map((range) => git(...at, 'diff', '--no-renames', '--name-only', '-z', ...range, '--'));
 const patches = ranges.map((range) =>
-  git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', ...range, '--'),
+  git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--no-renames', '-U3', ...range, '--'),
 );
 const others = git(...at, 'ls-files', '--others', '--exclude-standard', '-z');
 if ([...tracked, ...patches, others].includes(undefined)) finish('REVIEW: the diff could not be read');
@@ -71,8 +71,8 @@ const mentions = (text) => text.toLowerCase().includes(domain.toLowerCase());
 const touched = files.filter((file) => mentions(file) || owned.some((pattern) => pattern.test(file)));
 if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) changed, such as ${touched[0]}`);
 
-// A shared file can still change the domain, so a changed line naming it is enough to review.
-const lines = patches.join('\n').split('\n').filter((line) => /^[+-]/u.test(line));
+// A shared file can still change the domain. The context lines and the enclosing declaration in each
+// hunk header count too: a changed value inside `perpsLimits` does not name the domain itself.
 const untrackedMentions = (file) => {
   try {
     return mentions(readFileSync(path.join(root, file), 'latin1'));
@@ -80,7 +80,7 @@ const untrackedMentions = (file) => {
     return true; // Unreadable, such as a link to a directory.
   }
 };
-if (lines.some(mentions) || untracked.some(untrackedMentions)) {
+if (patches.some(mentions) || untracked.some(untrackedMentions)) {
   finish(`REVIEW: a change outside the ${domain} paths names ${domain} or cannot be read`);
 }
 

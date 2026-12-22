@@ -6,14 +6,18 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import path from 'node:path';
 
 const taskDir = process.argv[2];
-if (!taskDir || !existsSync(path.join(taskDir, 'TASK.md'))) {
-  console.error('usage: record-acs.mjs <task-dir containing TASK.md>');
+if (!taskDir) {
+  console.error('usage: record-acs.mjs <task-dir>');
   process.exit(2);
 }
 
 // A refusal must not leave the proof of an earlier run behind.
 const proof = path.join(taskDir, 'artifacts', 'recipe-acs.md');
 rmSync(proof, { force: true });
+if (!existsSync(path.join(taskDir, 'TASK.md'))) {
+  console.error(`record-acs: no TASK.md in ${taskDir}`);
+  process.exit(2);
+}
 
 // The request is quoted in TASK.md, so a heading inside a code fence is not the section. The last
 // section wins: notes are appended below the generated document.
