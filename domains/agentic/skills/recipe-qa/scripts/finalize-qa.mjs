@@ -142,10 +142,8 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     await mkdir(suiteDir, { recursive: true });
     await contained(artifacts, suitePath);
     // Frozen before any outcome is read: a refused attempt may change its verdict, never drop a case.
-    if (!existsSync(suiteScopePath)) {
-      const document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
-      await writeFile(suiteScopePath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' });
-    }
+    const document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
+    await writeFile(suiteScopePath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
     scopeDocument = await json(suiteScopePath);
   }
   const scope = freezeRecipeSuiteScope(scopeDocument);
