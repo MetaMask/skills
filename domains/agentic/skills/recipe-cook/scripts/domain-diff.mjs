@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+// Says whether the task's diff needs its domain review. Prints `N/A: <reason>` or `REVIEW: <reason>`.
+// Anything uncertain is REVIEW: only a diff shown to touch nothing of the domain may skip it.
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+const [taskDir, flag, baseArgument] = process.argv.slice(2);
+const handoff = taskDir && path.join(taskDir, 'inputs', 'handoff.json');
+if (!handoff || !existsSync(handoff) || (flag !== undefined && (flag !== '--base' || !baseArgument))) {
+  console.error('usage: domain-diff.mjs <task-dir containing inputs/handoff.json> [--base <ref-or-sha>]');
+  process.exit(2);
+}
+
+const finish = (line) => {
+  console.log(line);
+  process.exit(0);
+};
+
+const git = (...args) => {
+  const result = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 2 ** 28 });
+  return result.status === 0 ? result.stdout : undefined;
+};
+
+// `**` spans directories, `*` stays within one, and `[Pp]` is a character class.
+const globPattern = (glob) =>
+  new RegExp(
+    `^${glob.replace(/\*\*\/|\*\*|\*|[.+?^${}()|\\]/gu, (token) => {
+      if (token === '**/') return '(?:.*/)?';
+      if (token === '**') return '.*';
+      return token === '*' ? '[^/]*' : `\\${token}`;
+    })}$`,
+    'u',
+  );
+
+const { domain } = JSON.parse(readFileSync(handoff, 'utf8'));
+if (!domain) finish('N/A: no domain');
+
+const root = git('rev-parse', '--show-toplevel')?.trim();
+if (!root) finish('REVIEW: this is not a Git checkout, so the diff is unknown');
+const skill = `.agents/skills/mms-${domain}-review-pr`;
+if (!existsSync(path.join(root, skill, 'SKILL.md'))) finish(`N/A: no review skill for domain ${domain} (${skill}/SKILL.md absent)`);
+
+const ownedFile = path.join(root, skill, 'references', 'owned-paths.json');
+if (!existsSync(ownedFile)) finish(`REVIEW: ${domain} lists no owned paths`);
+const owned = Object.values(JSON.parse(readFileSync(ownedFile, 'utf8'))).flat().map(globPattern);
+
+const candidates = baseArgument ? [baseArgument] : [process.env.FARMSLOT_CI_BASE_REF, 'origin/main', 'main'];
+const base = candidates.filter((ref) => ref && !ref.startsWith('-')).map((ref) => git('merge-base', 'HEAD', ref)?.trim()).find(Boolean);
+if (!base) finish('REVIEW: no base commit found; pass --base <ref-or-sha>');
+
+// Comparing with the base commit covers committed, staged and unstaged changes in one diff.
+// --no-renames lists both names of a moved file.
+const at = ['-C', root];
+const tracked = git(...at, 'diff', '--no-renames', '--name-only', '-z', base);
+const patch = git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', base);
+const untracked = git(...at, 'ls-files', '--others', '--exclude-standard', '-z');
+if (tracked === undefined || patch === undefined || untracked === undefined) finish('REVIEW: the diff could not be read');
+
+const names = (output) => output.split('\0').filter(Boolean);
+const files = [...new Set([...names(tracked), ...names(untracked)])];
+if (files.length === 0) finish('REVIEW: the diff is empty; check the base');
+
+const mentions = (text) => text.toLowerCase().includes(domain.toLowerCase());
+const touched = files.filter((file) => mentions(file) || owned.some((pattern) => pattern.test(file)));
+if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) changed, such as ${touched[0]}`);
+
+// A shared file can still change the domain, so a changed line naming it is enough to review.
+const lines = patch.split('\n').filter((line) => /^[+-]/u.test(line));
+const untrackedMentions = (file) => {
+  try {
+    return mentions(readFileSync(path.join(root, file), 'latin1'));
+  } catch {
+    return true; // Unreadable, such as a link to a directory.
+  }
+};
+if (lines.some(mentions) || names(untracked).some(untrackedMentions)) {
+  finish(`REVIEW: a change outside the ${domain} paths names ${domain} or cannot be read`);
+}
+
+finish(`N/A: diff touches no ${domain} files (${files.length} changed since ${base.slice(0, 12)})`);

@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const script = (name) => fileURLToPath(new URL(`../${name}`, import.meta.url));
+
+function scratch(t) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'recipe-cook-gates-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function write(root, file, content) {
+  mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  writeFileSync(path.join(root, file), content);
+}
+
+function recordAcs(task) {
+  const result = spawnSync(process.execPath, [script('record-acs.mjs'), task], { encoding: 'utf8' });
+  return { ...result, proof: existsSync(path.join(task, 'artifacts/recipe-acs.md')) };
+}
+
+test('record-acs refuses a TASK.md whose ACs were never written', (t) => {
+  const generated = '# dev: x\n\n## Acceptance Criteria\n\n- registered\n';
+  for (const [body, reason] of [
+    [generated, /no `## Recipe ACs` section/u],
+    [`${generated}\n## Recipe ACs\n\n`, /lists no criteria/u],
+    [`${generated}\n## Recipe ACs\n\n## Notes\n- not a criterion\n`, /lists no criteria/u],
+    [`${generated}\n\`\`\`text\n## Recipe ACs\n- quoted from the ticket\n\`\`\`\n`, /no `## Recipe ACs` section/u],
+    [`${generated}\n## Recipe ACs\n- [ ] a checkbox\n`, /plain list items/u],
+  ]) {
+    const task = scratch(t);
+    write(task, 'TASK.md', body);
+    const result = recordAcs(task);
+    assert.equal(result.status, 1, body);
+    assert.match(result.stderr, reason);
+    assert.equal(result.proof, false, 'a refusal must leave step 2 without its proof');
+  }
+});
+
+test('record-acs keeps the section as the proof of step 2 and prints every AC', (t) => {
+  const task = scratch(t);
+  write(task, 'TASK.md', '# x\n\n## Recipe ACs\nSummary: y\n- AC-1: first\n  - detail\n2. AC-2: second\n\n## Notes\nlater\n');
+  const result = recordAcs(task);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '2 recorded:\n- AC-1: first\n- AC-2: second\n');
+  assert.equal(
+    readFileSync(path.join(task, 'artifacts/recipe-acs.md'), 'utf8'),
+    '## Recipe ACs\nSummary: y\n- AC-1: first\n  - detail\n2. AC-2: second\n',
+  );
+});
+
+// A checkout on a task branch, with the installed Perps review skill and no remote.
+function checkout(t, { domain = 'perps', skill = true } = {}) {
+  const root = scratch(t);
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1' };
+  delete env.FARMSLOT_CI_BASE_REF;
+  const git = (...args) =>
+    execFileSync('git', ['-C', root, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
+      env,
+      encoding: 'utf8',
+      stdio: 'pipe',
+    });
+  git('init', '-q', '-b', 'main');
+  write(root, '.gitignore', 'temp/\n.agents/\n');
+  write(root, 'ui/send/amount.ts', 'one\n');
+  write(root, 'src/app/order/form.ts', 'one\n');
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  git('checkout', '-qb', 'task');
+  write(root, 'temp/task/inputs/handoff.json', JSON.stringify(domain ? { domain } : {}));
+  if (skill) {
+    write(root, '.agents/skills/mms-perps-review-pr/SKILL.md', 'x\n');
+    const owned = new URL('../../../../../perps/skills/perps-review-pr/references/owned-paths.json', import.meta.url);
+    write(root, '.agents/skills/mms-perps-review-pr/references/owned-paths.json', readFileSync(owned, 'utf8'));
+  }
+  const run = (args = [], extra = {}) => {
+    const result = spawnSync(process.execPath, [script('domain-diff.mjs'), path.join(root, 'temp/task'), ...args], {
+      cwd: root,
+      env: { ...env, ...extra },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  return { root, git, run, write: (file, content) => write(root, file, content) };
+}
+
+test('domain-diff skips the domain checklist only when nothing of the domain changed', (t) => {
+  const f = checkout(t);
+  f.write('ui/send/amount.ts', 'two\n');
+  f.write('ui/send/amount.test.ts', 'new\n');
+  assert.match(f.run(), /^N\/A: diff touches no perps files \(2 changed since [0-9a-f]{12}\)$/u);
+  f.git('add', '.');
+  assert.match(f.run(), /^N\/A: /u);
+  f.git('commit', '-qm', 'send');
+  assert.match(f.run(), /^N\/A: /u);
+});
+
+test('domain-diff requires the checklist for any domain change, committed or not', (t) => {
+  const changes = {
+    'an owned file that does not name the domain': (f) => f.write('src/app/order/form.ts', 'two\n'),
+    'an untracked domain file': (f) => f.write('ui/pages/perps/index.ts', 'x\n'),
+    'a file moved out of the domain': (f) => f.git('mv', 'src/app/order/form.ts', 'ui/send/form.ts'),
+    'a shared file whose changed line names the domain': (f) => f.write('ui/send/amount.ts', 'usePerpsPrice()\n'),
+    'a removed line that starts with two dashes': (f) => {
+      f.write('ui/send/q.sql', '-- perps\n');
+      f.git('add', '.');
+      f.git('commit', '-qm', 'sql');
+      f.git('branch', '-qf', 'main');
+      f.write('ui/send/q.sql', '\n');
+    },
+    'an untracked shared file that names the domain': (f) => f.write('ui/send/new.ts', 'usePerpsPrice()\n'),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const f = checkout(t);
+    change(f);
+    assert.match(f.run(), /^REVIEW: /u, name);
+    f.git('add', '.');
+    f.git('commit', '-qm', 'change');
+    assert.match(f.run(), /^REVIEW: /u, `${name}, committed`);
+  }
+});
+
+test('domain-diff never skips on uncertainty', (t) => {
+  assert.match(checkout(t).run(), /^REVIEW: the diff is empty/u);
+  const linked = checkout(t);
+  symlinkSync('..', path.join(linked.root, 'ui/link'));
+  assert.match(linked.run(), /^REVIEW: .* cannot be read$/u);
+  const f = checkout(t);
+  f.write('ui/send/amount.ts', 'two\n');
+  f.git('branch', '-qD', 'main');
+  assert.match(f.run(), /^REVIEW: no base commit found/u);
+  const base = f.git('rev-parse', 'HEAD').trim();
+  assert.match(f.run(['--base', base]), /^N\/A: diff/u);
+  assert.match(f.run([], { FARMSLOT_CI_BASE_REF: base }), /^N\/A: diff/u);
+  rmSync(path.join(f.root, '.agents/skills/mms-perps-review-pr/references'), { recursive: true });
+  assert.match(f.run(['--base', base]), /^REVIEW: perps lists no owned paths/u);
+});
+
+test('domain-diff prints the N/A line for a missing domain or review skill', (t) => {
+  assert.equal(checkout(t, { domain: '' }).run(), 'N/A: no domain');
+  assert.equal(
+    checkout(t, { skill: false }).run(),
+    'N/A: no review skill for domain perps (.agents/skills/mms-perps-review-pr/SKILL.md absent)',
+  );
+});

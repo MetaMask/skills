@@ -91,7 +91,7 @@ For a PR follow-up, retain previous findings and review only the new committed d
 
 ## Dev and fix-bug domain review
 
-Read domain `D` from `<task>/inputs/handoff.json`; never infer it from paths. In `artifacts/review.md`, record `N/A: no domain` if absent, or `N/A: no review skill for domain <D> (.agents/skills/mms-<D>-review-pr/SKILL.md absent)` if the skill is missing. Either completes the domain step.
+Domain `D` comes from `<task>/inputs/handoff.json`; never infer it from paths. Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task>`, adding `--base <ref-or-sha>` when it finds no base. When it prints an `N/A:` line, copy that one line to `artifacts/review.md`; that completes the domain step without registering the child checklist. It prints one when the task has no domain, the review skill is missing, or the whole diff, working tree included, touches none of the skill's `references/owned-paths.json` and never names the domain. `REVIEW:` makes the full checklist mandatory. Run it again if the diff changes after an `N/A:`.
 
 Otherwise read the installed skill and applicable references. Review the implementation and test diff, including committed, staged, unstaged and untracked changes. Record base, head, working-tree status and reference revisions in `artifacts/review.md`; mark missing references `NOT_CHECKED`. Do not install or refresh skills mid-task.
 

@@ -25,7 +25,7 @@ Returns repository identity, pull request metadata, frozen SHAs, commits, checks
 ## Self-review context
 
 ```bash
-node <skill-root>/scripts/collect-self-review-context.mjs <included-or-excluded>
+node <skill-root>/scripts/collect-self-review-context.mjs <included-or-excluded> [--base <ref-or-sha>]
 ```
 
 Returns repository identity, base and head SHAs, branch commits, changed paths, the committed diff, and staged and unstaged diffs when the working-tree argument is `included`.

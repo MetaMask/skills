@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { collectSelfReviewContext } from "./collect-self-review-context.mjs";
 
@@ -60,4 +65,56 @@ test("collectSelfReviewContext validates the requested scope", () => {
     () => collectSelfReviewContext("maybe", createGit([])),
     /working tree must be included or excluded/u,
   );
+});
+
+test("the collector works in a repository without remotes", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "self-review-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { FARMSLOT_CI_BASE_REF: _ignored, ...inherited } = process.env;
+  const env = { ...inherited, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: "1" };
+  const identity = ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
+  const git = (...args) =>
+    execFileSync("git", ["-C", root, ...identity, ...args], { env, encoding: "utf8", stdio: "pipe" }).trim();
+  const commit = (content) => {
+    writeFileSync(path.join(root, "file.txt"), content);
+    git("add", ".");
+    git("commit", "-qm", content);
+    return git("rev-parse", "HEAD");
+  };
+  const script = fileURLToPath(new URL("./collect-self-review-context.mjs", import.meta.url));
+  const collect = (args = [], extra = {}) =>
+    spawnSync(process.execPath, [script, "included", ...args], {
+      cwd: root,
+      env: { ...env, ...extra },
+      encoding: "utf8",
+    });
+  const context = (...input) => {
+    const result = collect(...input);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+
+  git("init", "-q", "-b", "main");
+  const first = commit("one");
+  git("checkout", "-qb", "task");
+  const second = commit("two");
+  commit("three");
+  assert.equal(git("remote"), "");
+
+  const local = context();
+  assert.equal(local.remoteUrl, null);
+  assert.deepEqual([local.baseRef, local.baseSha], ["main", first]);
+  assert.deepEqual(local.changedPaths, ["file.txt"]);
+  assert.equal(context(["--base", second]).baseSha, second);
+  assert.equal(context([], { FARMSLOT_CI_BASE_REF: second }).baseSha, second);
+  assert.equal(context(["--base", first], { FARMSLOT_CI_BASE_REF: second }).baseSha, first);
+  assert.equal(context([], { FARMSLOT_CI_BASE_REF: "origin/main" }).baseRef, "main");
+
+  const missing = collect(["--base", "origin/main"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /no merge base with origin\/main; pass --base/u);
+  assert.equal(collect(["--base"]).status, 1);
+
+  git("branch", "-qD", "main");
+  assert.match(collect().stderr, /no merge base with origin\/main, main; pass --base/u);
 });

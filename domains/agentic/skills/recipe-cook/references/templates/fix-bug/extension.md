@@ -11,8 +11,10 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
   Read `<task>/inputs/handoff.json` and confirm its checklist path is this CHECKLIST.md; never rewrite it. Mark this step before doing anything else.
-- [ ] 2. Capture the ACs and bind the recorded harness
-  Record the summary and ACs in TASK.md, verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
+- [ ] 2. Capture the ACs and bind the recorded harness [PROOF: artifacts/recipe-acs.md]
+  Append the summary and ACs to TASK.md, one list item per AC under `## Recipe ACs`, with the file-edit tool (a failed shell heredoc loses them unnoticed).
+  Run `.agents/skills/mms-recipe-cook/scripts/record-acs.mjs <task>`: it refuses a missing or empty section, else writes `artifacts/recipe-acs.md`. Check that it printed every AC.
+  Verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
   Mark this step before any source investigation. Investigate only this checkout and the reference checkouts listed in the task inputs; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
@@ -25,6 +27,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
 - [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
+  Never add `Co-Authored-By` or other AI attribution to a commit, even when the agent's defaults say to.
 
 ## Reproduce
 - [ ] 6. Build the AC matrix
@@ -57,26 +60,26 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 ## Fix
 - [ ] 13. Make the minimal AC-mapped fix
   Do not edit product source until step 10 is marked. No unrelated refactoring; locator `data-testid` additions are allowed (rules: proof-rules.md, Implementation and checks).
-- [ ] 14. Changed-file CI [DETERMINISTIC: ci.local_check]
-  Call `<task>/mark 14`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 
 ## Validate
-- [ ] 15. Write the fixed-behavior after recipe and plan it [PROOF: artifacts/recipe.json]
+- [ ] 14. Write regression tests
+  Follow `/mms-extension-testing` (rules: proof-rules.md, Tests).
+- [ ] 15. Changed-file CI [DETERMINISTIC: ci.local_check]
+  When the task authorizes commits, commit the change and its tests first; a later commit makes the receipt stale.
+  Call `<task>/mark 15`; the engine runs the frozen check. Read the receipt and fix failures. Repeat its mark after source or test changes. Do not launch validation commands.
+- [ ] 16. Write the fixed-behavior after recipe and plan it [PROOF: artifacts/recipe.json]
   Write `artifacts/recipe.json`: it keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
-- [ ] 16. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
+- [ ] 17. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
   Reload with `mm-harness doctor --expect-live`, then `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Extension runtime).
   After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).
-- [ ] 17. Write regression tests and inspect the CI receipt
-  Follow `/mms-extension-testing` (rules: proof-rules.md, Tests).
-  Read the step 14 receipt. Repeat its mark after source or test changes.
 
 ## Review
 - [ ] 18. Self-review the full diff
   Run `/mms-review-pr non-interactive` on this checkout (rules: proof-rules.md, Self-review).
   Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped areas in `artifacts/review.md`.
-  Fix findings here; repeat `<task>/mark 14` after source or test changes.
+  Fix findings here; repeat `<task>/mark 15` after source or test changes.
 - [ ] 19. Run the domain review
-  Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
+  Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task>`. When it prints `N/A: ...` (no domain, no review skill, or a diff that touches nothing of domain D), copy that line to `artifacts/review.md` and mark this step (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 19 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 20. Rerun proof or record no-rerun
