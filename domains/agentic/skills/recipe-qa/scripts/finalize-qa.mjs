@@ -124,14 +124,21 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');
   const notExecuted = index.notExecuted ?? {};
   assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
-  for (const [id, row] of Object.entries(notExecuted)) {
-    assert(NOT_EXECUTED_REASONS.includes(row?.reason_class) && typeof row.detail === 'string' && row.detail.trim(), `notExecuted case ${id} needs reason_class ${NOT_EXECUTED_REASONS.join(' or ')} and a detail`);
-  }
-  assert(verdict !== 'PASS' || Object.keys(notExecuted).length === 0, 'Cases that did not run need --verdict "PASS WITH GAPS" or FAIL');
-  assert(!Object.keys(notExecuted).some((id) => Object.hasOwn(index.packages, id)), 'A case cannot be both executed and not executed');
-  const caseIds = [...Object.keys(index.packages), ...Object.keys(notExecuted)].sort();
+  const caseIds = [...new Set([...Object.keys(index.packages), ...Object.keys(notExecuted)])].sort();
   const suiteDir = path.join(artifacts, suitePath);
   const suiteScopePath = path.join(suiteDir, 'suite-scope.json');
+  // One frozen case list per task, whatever suite directory is named, written before any check that can
+  // refuse a listed case: a retry may change the verdict or the suite, never drop a case.
+  async function freezeTaskCases() {
+    const frozenPath = path.join(artifacts, 'qa-suite-scope.json');
+    const recorded = (file) => json(file).catch((error) => { if (error.code !== 'ENOENT') throw error; });
+    const document = await recorded(frozenPath) ?? await recorded(suiteScopePath)
+      ?? { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
+    freezeRecipeSuiteScope(document);
+    assert(document.cases.some(({ id }) => id === index.smoke.caseId), 'Smoke must name a case of the suite');
+    await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+    return json(frozenPath);
+  }
   // A smoke check validates a partial index without freezing the final suite.
   let scopeDocument;
   if (checkOnly) {
@@ -141,13 +148,15 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   } else {
     await mkdir(suiteDir, { recursive: true });
     await contained(artifacts, suitePath);
-    // Frozen before any outcome is read: a refused attempt may change its verdict, never drop a case.
-    const document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
-    await writeFile(suiteScopePath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
-    scopeDocument = await json(suiteScopePath);
+    scopeDocument = await freezeTaskCases();
   }
   const scope = freezeRecipeSuiteScope(scopeDocument);
   assert.deepEqual(caseIds, scope.scope.cases.map((item) => item.id).sort(), 'The index must name exactly the cases of the frozen suite, as packages or notExecuted');
+  for (const [id, row] of Object.entries(notExecuted)) {
+    assert(NOT_EXECUTED_REASONS.includes(row?.reason_class) && typeof row.detail === 'string' && row.detail.trim(), `notExecuted case ${id} needs reason_class ${NOT_EXECUTED_REASONS.join(' or ')} and a detail`);
+  }
+  assert(verdict !== 'PASS' || Object.keys(notExecuted).length === 0, 'Cases that did not run need --verdict "PASS WITH GAPS" or FAIL');
+  assert(!Object.keys(notExecuted).some((id) => Object.hasOwn(index.packages, id)), 'A case cannot be both executed and not executed');
   assert(Object.hasOwn(index.packages, index.smoke.caseId) && index.smoke.proofTarget, 'Smoke must name a declared case and proof target');
   if (reselection) {
     assert.deepEqual(reselection.previous.source, { baseSha: source.baseSha, headSha: source.headSha }, 'QA source changed');
@@ -180,6 +189,7 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
       // Without a pass there is no passing proof to check, but the evidence must still be a complete package.
       const checked = validateRecipeArtifactPackage(bundle);
       assert.equal(checked.status, 'valid', `QA case ${id} has an invalid package: ${JSON.stringify(checked.findings)}`);
+      assert(!checkOnly || summary.status === 'fail', `QA case ${id} ended ${summary.status}, neither pass nor fail: replay it within budget, or report BLOCKED`);
       assert(!smokeTarget || recipe.proofTargets?.some((target) => target.id === smokeTarget), 'Smoke target is absent from recipe');
       assert(!smokeTarget || reachedAssertion({ runner, normalizeRecipeRef }, bundle, smokeTarget), 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
       if (summary.status === 'fail') failed.push(id);
@@ -191,10 +201,9 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     resolutions.push({ id, kind: 'verdict', result: { status: summary.status, summaryPath: path.join(directory, 'summary.json') } });
   }
   if (checkOnly) return { status: failed.length > 0 ? 'fail' : 'pass', packages: Object.keys(index.packages), smoke: index.smoke };
-  if (reselection) {
-    await mkdir(suiteDir);
-    await writeFile(suiteScopePath, JSON.stringify(scope.scope, null, 2) + '\n', { flag: 'wx' });
-  }
+  if (reselection) await mkdir(suiteDir);
+  await writeFile(suiteScopePath, JSON.stringify(scope.scope, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+  assert.equal(digestRecipeDocument(freezeRecipeSuiteScope(await json(suiteScopePath)).scope), digestRecipeDocument(scope.scope), 'The suite directory holds another scope');
   for (const [id, { reason_class, detail }] of Object.entries(notExecuted)) resolutions.push({ id, kind: 'not_executed', reason_class, detail });
   await finalizeRecipeSuite({ scope, resolutions, outputDir: suiteDir });
   const result = { version: 1, source: { baseSha: source.baseSha, headSha: source.headSha }, suitePath, scope: { path: 'qa-scope.json', digest: digestRecipeDocument(source), suiteDigest: digestRecipeDocument(scope.scope) }, packages: index.packages, smoke: index.smoke };
