@@ -74,7 +74,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped areas in `artifacts/review.md`.
   Fix findings here; repeat `<task>/mark 14` after source or test changes.
 - [ ] 18. Run the domain review
-  Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task>`. When it prints `N/A: ...` (no domain, no review skill, or a diff that touches nothing of domain D), copy that line to `artifacts/review.md` and mark this step (rules: team-libraries.md, Dev and fix-bug domain review).
+  Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task> --base <sha>` with the base recorded in self-review. When it prints `N/A: ...` (no domain, no review skill, or a diff that touches nothing of domain D), copy that line to `artifacts/review.md` and mark this step (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 18 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 19. Rerun proof or record no-rerun

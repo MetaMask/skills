@@ -2,7 +2,7 @@
 // Says whether the task's diff needs its domain review. Prints `N/A: <reason>` or `REVIEW: <reason>`.
 // Anything uncertain is REVIEW: only a diff shown to touch nothing of the domain may skip it.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 const [taskDir, flag, baseArgument] = process.argv.slice(2);
@@ -49,16 +49,22 @@ const candidates = baseArgument ? [baseArgument] : [process.env.FARMSLOT_CI_BASE
 const base = candidates.filter((ref) => ref && !ref.startsWith('-')).map((ref) => git('merge-base', 'HEAD', ref)?.trim()).find(Boolean);
 if (!base) finish('REVIEW: no base commit found; pass --base <ref-or-sha>');
 
-// Comparing with the base commit covers committed, staged and unstaged changes in one diff.
-// --no-renames lists both names of a moved file.
+// Committed, staged and unstaged changes are read apart: an uncommitted edit that restores the base
+// content would hide a committed change from one combined diff. --no-renames lists both names of a move.
 const at = ['-C', root];
-const tracked = git(...at, 'diff', '--no-renames', '--name-only', '-z', base);
-const patch = git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', base);
-const untracked = git(...at, 'ls-files', '--others', '--exclude-standard', '-z');
-if (tracked === undefined || patch === undefined || untracked === undefined) finish('REVIEW: the diff could not be read');
+const ranges = [[base, 'HEAD'], ['--cached'], []];
+const tracked = ranges.map((range) => git(...at, 'diff', '--no-renames', '--name-only', '-z', ...range, '--'));
+const patches = ranges.map((range) =>
+  git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', ...range, '--'),
+);
+const others = git(...at, 'ls-files', '--others', '--exclude-standard', '-z');
+if ([...tracked, ...patches, others].includes(undefined)) finish('REVIEW: the diff could not be read');
 
+// The task's own files name the domain, and a checkout may not ignore them.
 const names = (output) => output.split('\0').filter(Boolean);
-const files = [...new Set([...names(tracked), ...names(untracked)])];
+const taskPath = path.relative(realpathSync(root), realpathSync(taskDir)).split(path.sep).join('/');
+const untracked = names(others).filter((file) => !taskPath || !file.startsWith(`${taskPath}/`));
+const files = [...new Set([...tracked.flatMap(names), ...untracked])];
 if (files.length === 0) finish('REVIEW: the diff is empty; check the base');
 
 const mentions = (text) => text.toLowerCase().includes(domain.toLowerCase());
@@ -66,7 +72,7 @@ const touched = files.filter((file) => mentions(file) || owned.some((pattern) =>
 if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) changed, such as ${touched[0]}`);
 
 // A shared file can still change the domain, so a changed line naming it is enough to review.
-const lines = patch.split('\n').filter((line) => /^[+-]/u.test(line));
+const lines = patches.join('\n').split('\n').filter((line) => /^[+-]/u.test(line));
 const untrackedMentions = (file) => {
   try {
     return mentions(readFileSync(path.join(root, file), 'latin1'));
@@ -74,7 +80,7 @@ const untrackedMentions = (file) => {
     return true; // Unreadable, such as a link to a directory.
   }
 };
-if (lines.some(mentions) || names(untracked).some(untrackedMentions)) {
+if (lines.some(mentions) || untracked.some(untrackedMentions)) {
   finish(`REVIEW: a change outside the ${domain} paths names ${domain} or cannot be read`);
 }
 

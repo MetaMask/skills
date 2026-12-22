@@ -49,14 +49,14 @@ test('dev and fix-bug templates write tests before changed-file CI, and gate the
     const tests = at(/write regression tests/i);
     const ci = at(/DETERMINISTIC: ci\.local_check/);
     assert.ok(tests !== -1 && tests < ci, `${file}: regression tests must precede changed-file CI`);
-    assert.match(all.slice(tests + 1, ci + 1).flatMap(({ body }) => body).join('\n'), /commit the (change and its|fix and regression) tests/i, `${file}: commit before CI`);
+    assert.match(all.slice(tests + 1, ci + 1).flatMap(({ body }) => body).join('\n').split('Call `<task>/mark')[0], /commit the (change and its|fix and regression) tests/i, `${file}: commit before CI`);
     // Any other step that repeats the CI mark must name its current number.
     const ciBody = [...markdown.matchAll(/(?:repeat|Call) `<task>\/mark (\d+)`/g)].map(match => Number(match[1]));
     assert.ok(ciBody.length > 0 && ciBody.every(number => number === ci + 1), `${file}: CI mark numbers ${ciBody} should be ${ci + 1}`);
     for (const [, number] of markdown.matchAll(/--step (\d+)/g)) assert.equal(Number(number), at(/Run the domain review/) + 1, file);
     assert.match(all[1].title, /PROOF: artifacts\/recipe-acs\.md/, `${file}: step 2 must need the recorded ACs`);
     assert.match(all[1].body.join('\n'), /record-acs\.mjs <task>/, file);
-    assert.match(markdown, /domain-diff\.mjs <task>/, file);
+    assert.match(markdown, /domain-diff\.mjs <task> --base <sha>/, file);
     assert.match(markdown, /Never add `Co-Authored-By`/, file);
   }
 });

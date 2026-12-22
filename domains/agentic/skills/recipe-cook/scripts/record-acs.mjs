@@ -2,7 +2,7 @@
 // Refuses a TASK.md whose `## Recipe ACs` section is missing or empty, and otherwise copies the
 // section to artifacts/recipe-acs.md. Step 2 declares that file as proof, so the step cannot be
 // marked when writing the criteria failed.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const taskDir = process.argv[2];
@@ -11,12 +11,18 @@ if (!taskDir || !existsSync(path.join(taskDir, 'TASK.md'))) {
   process.exit(2);
 }
 
+// A refusal must not leave the proof of an earlier run behind.
+const proof = path.join(taskDir, 'artifacts', 'recipe-acs.md');
+rmSync(proof, { force: true });
+
 // The request is quoted in TASK.md, so a heading inside a code fence is not the section. The last
 // section wins: notes are appended below the generated document.
 let fence = '';
 let section;
+let criteria = [];
 let inside = false;
 for (const line of readFileSync(path.join(taskDir, 'TASK.md'), 'utf8').split(/\r?\n/u)) {
+  const quoted = fence !== '';
   const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
   if (fence) {
     if (marker && marker[1].startsWith(fence) && !marker[2].trim()) fence = '';
@@ -24,13 +30,15 @@ for (const line of readFileSync(path.join(taskDir, 'TASK.md'), 'utf8').split(/\r
     fence = marker[1];
   } else if (/^##? /u.test(line)) {
     inside = /^## Recipe ACs\s*$/u.test(line);
-    if (inside) section = [];
+    if (inside) [section, criteria] = [[], []];
     continue;
   }
-  if (inside) section.push(line);
+  if (!inside) continue;
+  section.push(line);
+  const criterion = !quoted && /^(?:[-*]|\d+[.)])\s+(\S.*)$/u.exec(line);
+  if (criterion) criteria.push(criterion[1]);
 }
 
-const criteria = (section ?? []).flatMap((line) => /^(?:[-*]|\d+[.)])\s+(\S.*)$/u.exec(line)?.[1] ?? []);
 if (criteria.length === 0) {
   console.error(
     section
@@ -44,6 +52,6 @@ if (criteria.some((text) => /^\[[ xX]\]/u.test(text))) {
   process.exit(1);
 }
 
-mkdirSync(path.join(taskDir, 'artifacts'), { recursive: true });
-writeFileSync(path.join(taskDir, 'artifacts', 'recipe-acs.md'), `## Recipe ACs\n${section.join('\n').trimEnd()}\n`);
+mkdirSync(path.dirname(proof), { recursive: true });
+writeFileSync(proof, `## Recipe ACs\n${section.join('\n').trimEnd()}\n`);
 console.log(`${criteria.length} recorded:\n${criteria.map((text) => `- ${text}`).join('\n')}`);

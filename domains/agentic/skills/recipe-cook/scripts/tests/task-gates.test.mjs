@@ -31,6 +31,7 @@ test('record-acs refuses a TASK.md whose ACs were never written', (t) => {
     [`${generated}\n## Recipe ACs\n\n`, /lists no criteria/u],
     [`${generated}\n## Recipe ACs\n\n## Notes\n- not a criterion\n`, /lists no criteria/u],
     [`${generated}\n\`\`\`text\n## Recipe ACs\n- quoted from the ticket\n\`\`\`\n`, /no `## Recipe ACs` section/u],
+    [`${generated}\n## Recipe ACs\n\`\`\`text\n- an example\n\`\`\`\n`, /lists no criteria/u],
     [`${generated}\n## Recipe ACs\n- [ ] a checkbox\n`, /plain list items/u],
   ]) {
     const task = scratch(t);
@@ -52,6 +53,8 @@ test('record-acs keeps the section as the proof of step 2 and prints every AC', 
     readFileSync(path.join(task, 'artifacts/recipe-acs.md'), 'utf8'),
     '## Recipe ACs\nSummary: y\n- AC-1: first\n  - detail\n2. AC-2: second\n',
   );
+  write(task, 'TASK.md', '# x\n');
+  assert.equal(recordAcs(task).proof, false, 'a failed rerun must not keep the earlier proof');
 });
 
 // A checkout on a task branch, with the installed Perps review skill and no remote.
@@ -124,6 +127,30 @@ test('domain-diff requires the checklist for any domain change, committed or not
     f.git('commit', '-qm', 'change');
     assert.match(f.run(), /^REVIEW: /u, `${name}, committed`);
   }
+});
+
+test('domain-diff sees a committed change that an uncommitted edit restores', (t) => {
+  for (const staged of [false, true]) {
+    const f = checkout(t);
+    f.write('src/app/order/form.ts', 'two\n');
+    f.git('commit', '-qam', 'order');
+    f.write('src/app/order/form.ts', 'one\n');
+    f.write('ui/send/amount.ts', 'two\n');
+    if (staged) f.git('add', '.');
+    assert.match(f.run(), /^REVIEW: 1 perps file/u);
+  }
+  const stagedOnly = checkout(t);
+  stagedOnly.write('src/app/order/form.ts', 'two\n');
+  stagedOnly.git('add', '.');
+  stagedOnly.write('src/app/order/form.ts', 'one\n');
+  assert.match(stagedOnly.run(), /^REVIEW: 1 perps file/u);
+});
+
+test('domain-diff ignores the task directory when the checkout does not', (t) => {
+  const f = checkout(t);
+  f.write('.gitignore', '.agents/\n');
+  assert.match(f.git('status', '--short', '-uall'), /temp\/task\/inputs\/handoff\.json/u);
+  assert.match(f.run(), /^N\/A: diff touches no perps files \(1 changed/u);
 });
 
 test('domain-diff never skips on uncertainty', (t) => {
