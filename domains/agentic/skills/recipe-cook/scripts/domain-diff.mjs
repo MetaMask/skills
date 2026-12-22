@@ -2,7 +2,7 @@
 // Says whether the task's diff needs its domain review. Prints `N/A: <reason>` or `REVIEW: <reason>`.
 // Anything uncertain is REVIEW: only a diff shown to touch nothing of the domain may skip it.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
 const [taskDir, flag, baseArgument] = process.argv.slice(2);
@@ -34,9 +34,21 @@ const globPattern = (glob) =>
   );
 
 const { domain } = JSON.parse(readFileSync(handoff, 'utf8'));
-if (!domain) finish('N/A: no domain');
-
 const root = git('rev-parse', '--show-toplevel')?.trim();
+if (!domain) {
+  const skills = root ? path.join(root, '.agents/skills') : '';
+  const installed = existsSync(skills)
+    ? readdirSync(skills).flatMap((name) => {
+        const match = /^mms-(.+)-review-pr$/u.exec(name);
+        return match && existsSync(path.join(skills, name, 'SKILL.md')) ? [match[1]] : [];
+      })
+    : [];
+  finish(
+    installed.length === 0
+      ? 'N/A: no domain'
+      : `N/A: no domain\nNOTICE: no --domain was given, so these installed domain reviews did not run: ${installed.sort().join(', ')}. Repeat this line in the final report.`,
+  );
+}
 if (!root) finish('REVIEW: this is not a Git checkout, so the diff is unknown');
 const skill = `.agents/skills/mms-${domain}-review-pr`;
 if (!existsSync(path.join(root, skill, 'SKILL.md'))) finish(`N/A: no review skill for domain ${domain} (${skill}/SKILL.md absent)`);

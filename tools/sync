@@ -320,6 +320,14 @@ for src in "${SOURCES[@]}"; do
     continue
   fi
 
+  # A detached checkout has no branch to pull, so it is a pinned commit. A rebase also detaches
+  # HEAD; its half-applied tree still goes to `git pull`, which refuses it.
+  if ! git -C "$src" symbolic-ref -q HEAD >/dev/null && detached=$(git -C "$src" rev-parse --short HEAD 2>/dev/null) &&
+    [[ ! -d "$src/.git/rebase-merge" && ! -d "$src/.git/rebase-apply" ]]; then
+    echo "Using $src at detached commit $detached, without pulling (check out a branch to get updates)"
+    continue
+  fi
+
   if pulled_recently "$src"; then
     echo "Using $src (recently pulled; \`yarn skills\` pulls now)"
     continue

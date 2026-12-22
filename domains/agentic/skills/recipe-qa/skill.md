@@ -68,7 +68,16 @@ Staging copies only the allowlisted scope, proof, recipe, coverage, learnings, r
 
 ## 6. Execute and finalize
 
-Follow the materialized checklist and `/mms-recipe-cook/references/qa.md`. Save an index containing `packages` (case id → retained run package dir) and `smoke` (`caseId`, `proofTarget`), then run `node <installed-skill>/scripts/finalize-qa.mjs --task <task> --index <index.json>`. It validates the retained packages and emits portable `artifacts/qa-proof.json`; missing or failed packages block finalization, so preserve their evidence and report the gap.
+Follow the materialized checklist and `/mms-recipe-cook/references/qa.md`. Save an index containing `packages` (case id → retained run package dir) and `smoke` (`caseId`, `proofTarget`), then run `node <installed-skill>/scripts/finalize-qa.mjs --task <task> --index <index.json>`. It validates the retained packages and emits portable `artifacts/qa-proof.json`; a missing or failed package blocks a passing finalization.
+
+A finished QA run may end in failure. Seal it as it is, never leave the task open:
+
+- `--verdict FAIL`: a smoke or feature case still fails after its budget, or evidence contradicts a criterion. Keep the failed case's package in `packages`; it must be complete and valid.
+- `--verdict "PASS WITH GAPS"`: every executed case passes, but a criterion stays unproven.
+- With either verdict, list each selected case that never ran in the index as `"notExecuted": {"<case id>": {"reason_class": "prerequisite_missing|needs_manual|oversight", "detail": "<observed cause>"}}`.
+- Smoke that never ran is `BLOCKED`: do not finalize; use `mark blocked`.
+
+`qa-proof.json` then carries the `verdict`, `failed` and `notExecuted`. In a direct run, completion still refuses failed or unproven criteria: when those are its only refusals, close with the printed `mark no-change --mark-last --reason "QA FAIL: ..."`. Its `not_reproducible` disposition is a fixed label; the reason and report carry the verdict. A dispatched task (`inputs/qa.json`) never uses that close; report the refusal to its host.
 
 For the template's early smoke gate, use the same command with `--check-only` and a smoke-only index. It validates retained packages without creating or replacing the final suite or QA result; do not write a custom validator wrapper.
 

@@ -466,6 +466,15 @@ run_case extension ""
 test "$(grep -c '^fixtures set$' "$root/extension.log")" -eq 1
 test "$(step_order "$root/extension.log")" = "doctor --fix --json|status --json|launch --verify|fixtures set|verify --json"
 
+# A missing recorder is announced before the first preparation step, and preparation continues.
+mkdir -p "$root/recorder"
+PATH="$bin:$PATH" "$init" --task-kind dev --platform extension --slug recorder --task-dir "$root/recorder" >/dev/null
+PATH="$bin:$PATH" CAPTURE_HELPER_PATH="$root/no-recorder" FAKE_ADAPTER=extension \
+  "$skill/scripts/prepare-sandbox" "$root/recorder" --platform extension >/dev/null 2>"$root/recorder.err"
+notice_line="$(grep -n '^NO RECORDER: ' "$root/recorder.err" | cut -d: -f1)"
+test "$notice_line" -lt "$(grep -n '^prepare: doctor' "$root/recorder.err" | head -1 | cut -d: -f1)"
+grep -q 'npm install -g @farmslot/capture-helper$' "$root/recorder.err"
+
 run_case mobile ios
 test "$(grep -c '^fixtures set --platform ios$' "$root/mobile.log")" -eq 1
 test "$(step_order "$root/mobile.log")" = "doctor --fix --json|status --json|launch ios --verify|fixtures set --platform ios|verify --json"

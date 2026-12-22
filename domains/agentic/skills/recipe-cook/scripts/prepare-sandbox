@@ -43,6 +43,9 @@ if ! mm_harness="$("$script_dir/resolve-harness" "${resolve_args[@]}")"; then
   exit 1
 fi
 
+# Extension proof can be recorded only with capture-helper: say so before the build, not at the end.
+[ "$platform" != extension ] || node "$script_dir/check-recorder.mjs" >&2
+
 prepare_args=(prepare --platform "$platform" --artifacts-dir "$artifacts" --json)
 [ -z "$mobile_platform" ] || prepare_args+=(--mobile-platform "$mobile_platform")
 

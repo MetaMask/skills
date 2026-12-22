@@ -90,8 +90,11 @@ async function importHarnessModule(root, label, bundledCandidates) {
   throw new Error(`Locked harness is missing built ${label} module (${bundledCandidates.join(' or ')})`);
 }
 
+const VERDICTS = ['PASS', 'PASS WITH GAPS', 'FAIL'];
+
 /** Assemble the standard suite and task index from actual retained run packages. */
-export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly = false, reselection) {
+export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly = false, reselection, verdict = 'PASS') {
+  assert(VERDICTS.includes(verdict), `--verdict must be one of: ${VERDICTS.join(', ')}`);
   task = await realpath(task);
   const artifacts = path.join(task, 'artifacts');
   const resultPath = path.join(artifacts, 'qa-proof.json');
@@ -102,11 +105,16 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const lock = await verifyHarness(task);
   const engineRoot = await resolveEngineRoot(task, lock);
   const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await importHarnessModule(engineRoot, 'runner', ['dist/engine/runner/index.js']);
-  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
+  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL, validateRecipeArtifactPackage } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
   const { validateRuntimeProof } = await importHarnessModule(engineRoot, 'harness', ['dist/engine/cli/harness/index.js']);
   assert.equal(typeof validateRuntimeProof, 'function', 'The locked harness must provide portable runtime proof validation');
   const source = await json(path.join(artifacts, 'qa-scope.json'));
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');
+  const notExecuted = index.notExecuted ?? {};
+  assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
+  assert(verdict !== 'PASS' || Object.keys(notExecuted).length === 0, 'Cases that did not run need --verdict "PASS WITH GAPS" or FAIL');
+  assert(!Object.keys(notExecuted).some((id) => Object.hasOwn(index.packages, id)), 'A case cannot be both executed and not executed');
+  const caseIds = [...Object.keys(index.packages), ...Object.keys(notExecuted)].sort();
   const suiteDir = path.join(artifacts, suitePath);
   const suiteScopePath = path.join(suiteDir, 'suite-scope.json');
   // A smoke check validates a partial index without freezing the final suite.
@@ -116,17 +124,15 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   } else if (reselection) {
     scopeDocument = await json(await contained(artifacts, `${reselection.previous.suitePath}/suite-scope.json`));
   } else {
-    await access(suiteScopePath).catch(async (error) => {
-      if (error.code !== 'ENOENT') throw error;
-      await mkdir(suiteDir, { recursive: true });
-      const cases = Object.keys(index.packages).sort().map((id) => ({ id }));
-      await writeFile(suiteScopePath, JSON.stringify({ $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases }, null, 2) + '\n', { flag: 'wx' });
-    });
+    await mkdir(suiteDir, { recursive: true });
     await contained(artifacts, suitePath);
-    scopeDocument = await json(suiteScopePath);
+    // A scope recorded earlier stays frozen. A new one is written only after its packages validate.
+    scopeDocument = existsSync(suiteScopePath)
+      ? await json(suiteScopePath)
+      : { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
   }
   const scope = freezeRecipeSuiteScope(scopeDocument);
-  assert.deepEqual(Object.keys(index.packages).sort(), scope.scope.cases.map((item) => item.id).sort());
+  assert.deepEqual(caseIds, scope.scope.cases.map((item) => item.id).sort());
   assert(Object.hasOwn(index.packages, index.smoke.caseId) && index.smoke.proofTarget, 'Smoke must name a declared case and proof target');
   if (reselection) {
     assert.deepEqual(reselection.previous.source, { baseSha: source.baseSha, headSha: source.headSha }, 'QA source changed');
@@ -137,6 +143,7 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     assert.deepEqual(Object.keys(index.packages).sort(), Object.keys(reselection.previous.packages).sort(), 'QA case selection changed');
   }
   const resolutions = [];
+  const failed = [];
   for (const [id, relative] of Object.entries(index.packages)) {
     const directory = await contained(artifacts, relative);
     const [recipe, summary, trace, manifest, recipeResolution] = await Promise.all(
@@ -152,17 +159,31 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
       await contained(directory, artifact.path);
       artifactPaths.push(artifact.path);
     }
-    validateRuntimeProof({ recipe, summary, trace, manifest, recipeResolution, resolvedRecipes, artifactPaths }, id === index.smoke.caseId ? index.smoke.proofTarget : undefined);
+    const bundle = { recipe, summary, trace, manifest, recipeResolution, resolvedRecipes, artifactPaths };
+    const smokeTarget = id === index.smoke.caseId ? index.smoke.proofTarget : undefined;
+    if (summary.status !== 'pass' && (verdict === 'FAIL' || (verdict === 'PASS WITH GAPS' && summary.status === 'unknown' && !smokeTarget))) {
+      // Without a pass there is no passing proof to check, but the evidence must still be a complete package.
+      const checked = validateRecipeArtifactPackage(bundle);
+      assert.equal(checked.status, 'valid', `QA case ${id} has an invalid package: ${JSON.stringify(checked.findings)}`);
+      assert(!smokeTarget || recipe.proofTargets?.some((target) => target.id === smokeTarget), 'Smoke target is absent from recipe');
+      if (summary.status === 'fail') failed.push(id);
+    } else {
+      assert(summary.status !== 'fail', `QA case ${id} failed: replay it within budget, or seal the failure with --verdict FAIL`);
+      validateRuntimeProof(bundle, smokeTarget);
+    }
     if (reselection) assert.equal(summary.status, 'pass', `QA case ${id} has no passing attempt`);
     resolutions.push({ id, kind: 'verdict', result: { status: summary.status, summaryPath: path.join(directory, 'summary.json') } });
   }
   if (checkOnly) return { status: 'pass', packages: Object.keys(index.packages), smoke: index.smoke };
-  if (reselection) {
-    await mkdir(suiteDir);
+  if (reselection) await mkdir(suiteDir);
+  if (reselection || !existsSync(suiteScopePath)) {
     await writeFile(suiteScopePath, JSON.stringify(scope.scope, null, 2) + '\n', { flag: 'wx' });
   }
+  for (const [id, { reason_class, detail }] of Object.entries(notExecuted)) resolutions.push({ id, kind: 'not_executed', reason_class, detail });
   await finalizeRecipeSuite({ scope, resolutions, outputDir: suiteDir });
   const result = { version: 1, source: { baseSha: source.baseSha, headSha: source.headSha }, suitePath, scope: { path: 'qa-scope.json', digest: digestRecipeDocument(source), suiteDigest: digestRecipeDocument(scope.scope) }, packages: index.packages, smoke: index.smoke };
+  // A passing result keeps its existing shape. Any other names its verdict, so it cannot read as a pass.
+  if (verdict !== 'PASS') Object.assign(result, { verdict, failed, notExecuted });
   // A warm run names the prior head its drafts came from; every package above was still proved at this head.
   if (record(source.priorQa)) {
     result.priorQa = {
@@ -188,12 +209,12 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   return resultPath;
 }
 
-const USAGE = 'Usage: finalize-qa --task <task-dir> --index <packages-and-smoke.json> [--suite qa-suite] [--check-only | --reselect]';
+const USAGE = 'Usage: finalize-qa --task <task-dir> --index <packages-and-smoke.json> [--suite qa-suite] [--verdict "PASS WITH GAPS"|FAIL] [--check-only | --reselect]';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   let values;
   try {
-    ({ values } = parseArgs({ options: { task: { type: 'string' }, index: { type: 'string' }, suite: { type: 'string' }, 'check-only': { type: 'boolean' }, reselect: { type: 'boolean' }, help: { type: 'boolean' } } }));
+    ({ values } = parseArgs({ options: { task: { type: 'string' }, index: { type: 'string' }, suite: { type: 'string' }, verdict: { type: 'string' }, 'check-only': { type: 'boolean' }, reselect: { type: 'boolean' }, help: { type: 'boolean' } } }));
   } catch (error) {
     if (error.code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && error.code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;
     console.error(`${error.message}\n${USAGE}`);
@@ -206,10 +227,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     process.exit(2);
   } else {
     assert(!values.reselect || (!values['check-only'] && !values.suite), '--reselect cannot be combined with --check-only or --suite');
+    assert(!values.verdict || (!values['check-only'] && !values.reselect), '--verdict cannot be combined with --check-only or --reselect');
     const index = await json(values.index);
     const result = values.reselect
       ? await reselectQa(values.task, index, finalizeQa)
-      : await finalizeQa(values.task, index, values.suite, values['check-only'] === true);
+      : await finalizeQa(values.task, index, values.suite, values['check-only'] === true, undefined, values.verdict);
     console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    // Completion refuses failed or missing criteria. A hosted run settles those at its own gate.
+    if (values.verdict && values.verdict !== 'PASS' && !existsSync(path.join(values.task, 'inputs/qa.json'))) {
+      console.log(`Sealed as ${values.verdict}. After the report, if \`mark complete --mark-last\` refuses only criteria this verdict already reports, close with:\n${path.join(values.task, 'mark')} no-change --mark-last --reason "QA ${values.verdict}: <one-line cause>"`);
+    }
   }
 }

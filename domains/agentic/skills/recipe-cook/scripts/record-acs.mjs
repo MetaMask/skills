@@ -59,3 +59,19 @@ if (criteria.some((text) => /^\[[ xX]\]/u.test(text))) {
 mkdirSync(path.dirname(proof), { recursive: true });
 writeFileSync(proof, `## Recipe ACs\n${section.join('\n').trimEnd()}\n`);
 console.log(`${criteria.length} recorded:\n${criteria.map((text) => `- ${text}`).join('\n')}`);
+
+// Completion refuses proof that waits for a reviewer when the task has none. Say so before planning.
+const contractFile = path.join(taskDir, 'inputs', 'worker-terminal-contract.json');
+if (existsSync(contractFile) && JSON.parse(readFileSync(contractFile, 'utf8')).claimReviewGate !== true) {
+  console.log(
+    'NO REVIEWER: this task cannot complete with an AC in proof mode visual, mixed or review. Declare `proofMode: "state"` on a live assertion for each AC, with screenshots as supporting evidence.',
+  );
+  const aboutChange = criteria.filter((text) =>
+    /\b(?:diffs?|lines? (?:changed|of code)|files? changed|commits?|revert\w*|branch|PR (?:title|description|body|labels?))\b/iu.test(text),
+  );
+  if (aboutChange.length > 0) {
+    console.log(
+      `About the change itself, not the app; prove each with a \`command\` node such as \`git diff --shortstat <base>\` and \`assert_output\`, or report it as unproven:\n${aboutChange.map((text) => `- ${text}`).join('\n')}`,
+    );
+  }
+}

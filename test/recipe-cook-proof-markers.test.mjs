@@ -51,6 +51,7 @@ test('dev and fix-bug templates write tests before changed-file CI, and gate the
     assert.ok(tests !== -1 && tests < ci, `${file}: regression tests must precede changed-file CI`);
     const [beforeCall, call] = all.slice(tests + 1, ci + 1).flatMap(({ body }) => body).join('\n').split('Call `<task>/mark ');
     assert.ok(call?.startsWith(`${ci + 1}\``), `${file}: the CI step must call its own mark`);
+    assert.match(all[ci].body.join('\n'), new RegExp(`Call \`<task>/mark ${ci + 1}\``), `${file}: that call belongs in the CI step`);
     assert.match(beforeCall, /commit the (change and its|fix and regression) tests/i, `${file}: commit before CI`);
     // Any other step that repeats the CI mark must name its current number.
     const ciBody = [...markdown.matchAll(/(?:repeat|Call) `<task>\/mark (\d+)`/g)].map(match => Number(match[1]));
@@ -60,5 +61,11 @@ test('dev and fix-bug templates write tests before changed-file CI, and gate the
     assert.match(all[1].body.join('\n'), /record-acs\.mjs <task>/, file);
     assert.match(markdown, /domain-diff\.mjs <task> --base <sha>/, file);
     assert.match(markdown, /Never add `Co-Authored-By`/, file);
+    assert.match(markdown, /no-rerun\.mjs <task>/, `${file}: uncommitted proof needs its note`);
+    assert.match(markdown, /repeat any `NOTICE:` line in the final report/, file);
+    if (/(extension|terminal)\.md$/.test(file)) {
+      const recorder = at(/sandbox ready gate/i);
+      assert.match(all[recorder].body.join('\n'), /check-recorder\.mjs/, `${file}: check the recorder before any build`);
+    }
   }
 });

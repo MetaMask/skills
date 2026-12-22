@@ -185,7 +185,11 @@ test('domain-diff never skips on uncertainty', (t) => {
 });
 
 test('domain-diff prints the N/A line for a missing domain or review skill', (t) => {
-  assert.equal(checkout(t, { domain: '' }).run(), 'N/A: no domain');
+  assert.equal(checkout(t, { domain: '', skill: false }).run(), 'N/A: no domain');
+  assert.equal(
+    checkout(t, { domain: '' }).run(),
+    'N/A: no domain\nNOTICE: no --domain was given, so these installed domain reviews did not run: perps. Repeat this line in the final report.',
+  );
   assert.equal(
     checkout(t, { skill: false }).run(),
     'N/A: no review skill for domain perps (.agents/skills/mms-perps-review-pr/SKILL.md absent)',

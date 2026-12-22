@@ -126,6 +126,26 @@ test('postinstall pulls a configured checkout once a day; sync always pulls', (t
   assert.match(f.read(), /Revision three\./u);
 });
 
+test('a clone on a detached commit is used as it is, without pulling', (t) => {
+  const f = fixture(t);
+  const source = path.join(f.directory, 'source');
+  f.git(f.directory, 'clone', '-q', f.upstream, source);
+  f.publish('two');
+  f.git(source, 'checkout', '-q', '--detach');
+  const env = { METAMASK_SKILLS_DIR: source };
+  const pinned = f.run('sync', env);
+  assert.equal(pinned.status, 0, pinned.output);
+  assert.deepEqual(pinned.network, []);
+  assert.match(pinned.output, /at detached commit [0-9a-f]+, without pulling/u);
+  assert.match(f.read(), /Revision one\./u);
+
+  // A stopped rebase detaches HEAD too, but its half-applied tree must not be installed.
+  mkdirSync(path.join(source, '.git', 'rebase-merge'));
+  const rebasing = f.run('sync', env);
+  assert.notEqual(rebasing.status, 0);
+  assert.match(rebasing.output, /failed to update configured skill source/u);
+});
+
 test('a failed pull does not count as a recent one', (t) => {
   const f = fixture(t);
   const source = path.join(f.directory, 'source');

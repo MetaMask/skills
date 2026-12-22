@@ -21,7 +21,8 @@ Apply the sections for this flow and platform at each step.
 - Reproduction and baseline happen only in the running app (or, for headless Core library runs, through the headless controller/venue/benchmark driver): a recipe through mm-harness with live actions, markers or logs. Before the Validate phase, do not write, run or embed unit, integration or E2E tests, and never put a test runner in a recipe node. An AC that is itself a test claim ("a unit test reproduces X") is proved by that test in Validate; the baseline still drives the code the test covers.
 - Core targets packages/controllers and fixtures, using headless `state`, `command` or `log` proof without PNGs. Headless Core library runs never require UI/client click-to-ACK captures, screenshots, or client-app interactions; they prove changes through headless controller/venue/benchmark proof + unit/regression tests (in Validate) + a contract impact matrix when public contracts change. A `command` proof drives the controller through its public API as a client does (real messenger, mocked only at the network boundary); it never runs Jest or another unit-test probe. Before running a standalone Core `tsx` `command` proof, use `@farmslot/adapter-node`'s `workspaceTsconfigEnv` source-map wiring (see harness `docs/RECIPES.md`) or run `yarn build` if package `dist/` outputs are missing.
 - Mobile targets iOS, Android or both; Extension targets popup, sidepanel, fullscreen or dapp. Record the rationale.
-- UI ACs use state/visual/mixed proof; visual proof requires a human-read PNG. Extension copy, labels, warnings, modals and toasts are visual or mixed.
+- UI ACs use state/visual/mixed proof; visual proof requires a human-read PNG. Extension copy, labels, warnings, modals and toasts are visual or mixed. After `NO REVIEWER:` or `NO RECORDER:`, declare `state` on a live text, value or presence assertion instead, read its screenshot, and list appearance-only claims (color, clipping, layout) as unproven in `recipe-coverage.md`.
+- An AC about the change itself (diff size, commits, revertability, PR text) needs a code reviewer. Decide its proof here: `record-acs.mjs` lists these when the task has none.
 - Development UI proof plans bind a fixture, semantic intent and verified live postcondition. Mobile uses adapter-owned current route mappings; Extension discovers runtime controls and keeps task recipes in `artifacts/recipe-library/recipes/`.
 - Name UI AC nodes `ac<N>-...`, plumbing nodes `setup-`/`teardown-`/`gate-`, and baseline captures `before-...`.
 - For persisted UI changes, assert the expected start state in setup and restore it in teardown.
@@ -75,9 +76,10 @@ Apply the sections for this flow and platform at each step.
 
 - Keep the authored final recipe at `artifacts/recipe.json`; run `<task>/mm-harness run <task>/artifacts/recipe.json --json` without `--artifacts-dir` (export `RECIPE_TASK_DIR` once in the shell rather than using an inline env prefix that expands empty in the same command). The harness places each attempt under `<task>/artifacts/recipe-runs/<attempt>/`; `artifacts/latest-valid-recipe-run.json` names the selected attempt. Passing `--artifacts-dir` writes an isolated run and does not update `artifacts/latest-valid-recipe-run.json`, so run without `--artifacts-dir` when producing the final proof that feeds `acceptance-cli render`.
 - Use early recipe runs to validate the change. For final PR proof, finish tests and review fixes, then make the local commit if the task or operator authorizes it. Select the earlier proof only if it already came from the proposed clean head. Keep the commit local until publication is authorized.
-- Mobile/Extension add `--record-video=full-run`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
+- Mobile/Extension add `--record-video=full-run`, except after `NO RECORDER:`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
 - Core setup failures: inspect retained state/logs, diagnose and repair drift with `--heal auto`; never weaken assertions. Apply Cook's blocked rule.
-- At a rerun or no-rerun step, check the selected attempt's `product-provenance.json`. When preparing final PR proof, recapture if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Also rerun proof when proven behavior changed. Update the evidence manifest to the selected attempt's paths. Otherwise record an explicit no-rerun decision.
+- At a rerun or no-rerun step, rerun proof when proven behavior changed. When the task authorizes commits, check the selected attempt's `product-provenance.json` and recapture final PR proof if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Update the evidence manifest to the selected attempt's paths.
+- Without commit authorization, proof from the uncommitted change is accepted while the source stays unchanged; never commit to satisfy the finish gate. Run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>`: it writes `artifacts/no-rerun.md` when no source file changed since the selected attempt started, else prints `RERUN:`. When only comments, docs or tests changed since, write the note yourself in the format the gate reads: a line `Decision: no-rerun`, then a line `Reason: <files changed and why they cannot affect the proven behavior>`.
 - When the task registers no ACs, declare proof targets as `kind: "qa-check"` (`qa-case` in QA) and map claims in `recipe-coverage.md`; `acceptance` targets are refused with 'Claim AC-1 is not registered by the task'.
 
 ### UI evidence
@@ -86,7 +88,7 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 
 - Read every visual/mixed PNG. The claimed target must be visible, without clipping, covers or a generic home/empty screen, and follow `ui.wait_for` on that target.
 - Bug-fix after captures must differ from `before-...` as the bug-to-fix claim describes. Fix insufficient evidence and rerun instead of shipping a caveat.
-- If video cannot start, retain the unsupported reason and mark visual ACs UNTESTABLE/BLOCKED; never substitute a recorder.
+- `check-recorder.mjs` says before the build whether Extension and Terminal can record. After `NO RECORDER:`, leave out `--record-video` and prove ACs as `state` with harness screenshots. If video fails to start on a machine with a recorder, retain the reason and mark visual ACs UNTESTABLE/BLOCKED. Never substitute another recorder.
 - Stop missing-capability probing after 10 minutes; record the gap in `learnings.md` and use the simplest supported proof.
 - Prove disabled controls with their visible reason, a read PNG and a real press attempt. Retain press refusals in a separate expected-fail probe.
 - If the press succeeds, assert unchanged state and no action/submission log. Never claim a press had no effect when it did not run.
@@ -102,7 +104,7 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 ### Extension runtime
 
 - Reload before recorded runs with `mm-harness doctor --expect-live`; run `mm-harness launch --verify` if the extension stopped responding. HMR is off.
-- Accept capture-helper screenshots only; reject screencapture and `Page.captureScreenshot` fallbacks.
+- Accept capture-helper screenshots only; after `NO RECORDER:`, accept the harness's own `ui.screenshot` captures. Always reject `screencapture` and hand-made `Page.captureScreenshot` captures.
 - File/JSON assertions (`assert_json`) over command output must depend on that command's success, register the output file first via `index_artifacts` with `category: "proof"` (omit `nodeId`, or set it to the indexing node id — never an earlier command node), and read a file written inside this run's artifacts directory; old files are not evidence.
 - The HUD renders intents in-page; `ui.wait_for` matches any rendered text.
 

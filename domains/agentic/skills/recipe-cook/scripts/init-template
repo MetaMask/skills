@@ -287,6 +287,7 @@ fi
 
 if [ "$prepare" = "true" ] && [ "$platform" = "terminal" ]; then
   echo "Terminal has no prepare-sandbox step; the checklist's doctor gate applies." >&2
+  node "$script_dir/check-recorder.mjs" >&2
 elif [ "$prepare" = "true" ]; then
   "$script_dir/prepare-sandbox" "$task_dir" --platform "$platform"
 fi
