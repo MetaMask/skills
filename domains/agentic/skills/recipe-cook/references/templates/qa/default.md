@@ -43,12 +43,13 @@ postRunDebrief: true
   Compose it in `artifacts/recipe.json` from discovered actions/recipes; pass assertion and proof preflight, execute within the two-attempt budget and inspect retained evidence.
   With a smoke-only package index, run `node .agents/skills/mms-recipe-qa/scripts/finalize-qa.mjs --task <TASK_DIR> --index <smoke-index.json> --check-only` to validate execution without finalizing a suite.
   Diagnose failure within budget or report the blocker; preserve every attempt and never broaden the suite.
+  When smoke's own assertion still fails after its budget, validate it with the same command plus `--verdict FAIL`, then mark this step. In step 5 record the plan without registering a child, mark step 6, and in step 7 list every selected feature case as `notExecuted` (`prerequisite_missing`, detail: the smoke failure) and seal with `--verdict FAIL`. Smoke that never reached its assertion is `BLOCKED`.
 - [ ] 5. Plan the feature cases and register their checklist
   After validated smoke, compose the frozen risk-based plan for the requested assurance level (rules: qa.md, Phase 4): essential journeys, risky changes, cross-feature interactions and lower-risk exclusions with prior-evidence/risk rationale; keep every criterion.
   Map selected targets to user situations, reusable setup/actions, assertions and task-owned cleanup; group compatible setups. Create missing state within caller authority; compose supported primitives when no complete recipe exists. Record library digests, recipe rationale and observed prerequisite/capability failures.
   Pass assertion and proof preflight before each case's first attempt; preflight alone proves no runtime behavior. Preserve criteria and record later assertion changes as findings.
   Keep one flat `- [ ]` row per frozen feature case in `inputs/qa-cases.md`, in execution order, with readable case/PR names and criterion IDs. Keep smoke separate and deferred criteria in the plan/report outside this progress count.
-  Register before execution. For an explicitly smoke-only plan, explain why step 6 has no child; never create an empty unit.
+  Register before execution. For an explicitly smoke-only plan or a failed smoke, explain why step 6 has no child; never create an empty unit.
 
   ```bash
   "{{TASK_DIR}}/mark" sub start qa-cases --step 6 --from "{{TASK_DIR}}/inputs/qa-cases.md"
@@ -56,7 +57,7 @@ postRunDebrief: true
 - [ ] 6. Execute and assess the selected cases through qa-cases
   Execute attainable independent cases within budget, retaining immutable packages, failed attempts and teardown. Before claiming a blocker, attempt the smallest authorized setup/capability check and retain its failure. Do not stop at a passing subset.
   Distinguish not run, incomplete proof and observed blockers; record scope, prerequisite and budget limits. Diagnose failures through observed evidence as product, recipe, harness or environment, and preserve unexplained fail-then-pass outcomes as reliability findings. Inspect images for the asserted state; state assertions cannot certify stale screenshots.
-  For smoke-only scope, mark step 6 after confirming the plan. Otherwise run `{{TASK_DIR}}/mark sub qa-cases <n>` after retaining each case's attempts, evidence, outcome and cleanup. Checked means assessed, not passed; retain case blockers and continue independent cases. A case whose setup attempt hit an observed blocker is assessed: check it and list it as `notExecuted` in step 7. Never check a case nobody attempted.
+  For smoke-only scope or a failed smoke, mark step 6 after confirming the plan. Otherwise run `{{TASK_DIR}}/mark sub qa-cases <n>` after retaining each case's attempts, evidence, outcome and cleanup. Checked means assessed, not passed; retain case blockers and continue independent cases. A case whose setup attempt hit an observed blocker is assessed: check it and list it as `notExecuted` in step 7. Never check a case nobody attempted.
   If the child cannot continue, retain partial HTML, retrospective and cause, then run `{{TASK_DIR}}/mark sub qa-cases blocked --reason "..."` and `{{TASK_DIR}}/mark blocked --reason "..."`.
   After all cases are assessed, run `{{TASK_DIR}}/mark sub qa-cases complete`, which completes parent step 6. Do not mark the parent while its child owns it, edit `subtasks/`, or treat completion as proof/release approval.
 

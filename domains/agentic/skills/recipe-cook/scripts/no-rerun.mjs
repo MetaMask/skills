@@ -2,7 +2,7 @@
 // Completion refuses proof captured with uncommitted changes unless artifacts/no-rerun.md says why
 // it still holds. Writes that note only when no source file changed since the selected attempt began.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const taskDir = process.argv[2];
@@ -46,11 +46,14 @@ const started = Date.parse(summary.startedAt);
 if (!Number.isFinite(started)) rerun('the selected attempt records no start time');
 
 const root = git('rev-parse', '--show-toplevel').trim();
-const observed = typeof summary.sourceRoot === 'string' ? path.resolve(artifacts, attempt, summary.sourceRoot) : root;
+if (typeof summary.sourceRoot !== 'string' || typeof summary.sourceCommit !== 'string') rerun('the selected attempt does not record the checkout it ran in');
+const observed = path.resolve(artifacts, attempt, summary.sourceRoot);
 if (!existsSync(observed) || realpathSync(observed) !== realpathSync(root)) rerun(`the attempt ran in another checkout, ${observed}`);
 const head = git('rev-parse', 'HEAD').trim();
-for (const commit of [product.git_ref, summary.sourceCommit ?? head]) {
-  if (commit !== head) rerun(`the attempt ran at ${commit}, but HEAD is ${head}`);
+// The gate compares both product fields, each possibly short, and the note would override either.
+const matchesHead = (commit) => /^[0-9a-f]{7,64}$/iu.test(commit) && head.startsWith(commit.toLowerCase());
+for (const commit of [product.git_ref, product.sourceSha, summary.sourceCommit].filter((value) => value !== undefined && value !== null)) {
+  if (!matchesHead(String(commit))) rerun(`the attempt ran at ${commit}, but HEAD is ${head}`);
 }
 
 // Every source file counts, not only the current diff: a change undone since the run leaves no diff.
@@ -67,12 +70,23 @@ const parents = (file) => {
 };
 // The task's own writes move the times of the folders that hold it.
 const taskParents = new Set(parents(taskPath));
-// Removing the last file of a new folder can leave it empty; only --directory lists those.
-const untrackedFolders = git('-C', root, 'ls-files', '-z', '--others', '--exclude-standard', '--directory')
-  .split('\0')
-  .filter((entry) => entry.endsWith('/') && !inTask(entry))
-  .map((entry) => entry.slice(0, -1));
-const folders = ['.', ...new Set([...files.flatMap(parents), ...untrackedFolders])].filter((folder) => !taskParents.has(folder));
+// Git lists no empty folder and collapses untracked ones, so walk the tree, leaving out ignored folders.
+const walked = [];
+for (let level = ['']; level.length > 0; ) {
+  const found = level.flatMap((folder) =>
+    readdirSync(path.join(root, folder), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && entry.name !== '.git')
+      .map((entry) => path.posix.join(folder, entry.name))
+      // Another repository inside this one is not its source.
+      .filter((entry) => entry !== taskPath && !existsSync(path.join(root, entry, '.git'))));
+  if (found.length === 0) break;
+  const check = spawnSync('git', ['-C', root, 'check-ignore', '-z', '--stdin'], { input: found.join('\0'), encoding: 'utf8', maxBuffer: 2 ** 28 });
+  if (check.status !== 0 && check.status !== 1) rerun('git check-ignore failed, so the source cannot be checked');
+  const ignored = new Set(check.stdout.split('\0'));
+  level = found.filter((entry) => !ignored.has(entry));
+  walked.push(...level);
+}
+const folders = ['.', ...new Set([...files.flatMap(parents), ...walked])].filter((folder) => !taskParents.has(folder));
 const changedSince = (file) => {
   let target = path.join(root, file);
   // For a deleted file, the closest folder that still exists shows when it went.

@@ -26,9 +26,25 @@ async function setup() {
     'dist/engine/core/index.js': `import { createHash } from 'node:crypto';
       export const RECIPE_SUITE_SCOPE_SCHEMA_URL = 'https://example.test/suite';
       export const validateRecipeArtifactPackage = ({ summary, trace }) => Array.isArray(trace) && summary.recipeRunId ? { status: 'valid', findings: [] } : { status: 'invalid', findings: ['incomplete'] };
+      export const normalizeRecipeRef = ref => ref;
       export const digestRecipeDocument = value => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');`,
     'dist/engine/runner/index.js': `import { readFile, writeFile } from 'node:fs/promises'; import path from 'node:path';
       export const freezeRecipeSuiteScope = scope => ({ scope });
+      // The harness rule in short: a call proves only through an assertion that ran inside it.
+      export function collectProofNodes(recipe, documents, prefix = '', nodes = new Map()) {
+        for (const [id, node] of Object.entries(recipe.workflow.nodes)) {
+          nodes.set(prefix + id, node);
+          if (node.action === 'call') collectProofNodes(documents.get(node.ref), documents, prefix + id + '/', nodes);
+        }
+        return nodes;
+      }
+      export function executedProofIndex(id, nodes, entries) {
+        const index = entries.findLastIndex(entry => entry.nodeId === id);
+        const entry = entries[index];
+        if (!entry || (!entry.ok && entry.cause_class !== 'subject')) return null;
+        if (nodes.get(id).action !== 'call') return nodes.get(id).action === 'assert_output' ? index : null;
+        return [...nodes.keys()].some(key => key.startsWith(id + '/') && executedProofIndex(key, nodes, entries) !== null) ? index : null;
+      }
       export async function finalizeRecipeSuite({ scope, resolutions, outputDir }) {
         const rows = [];
         for (const row of resolutions) {
@@ -338,7 +354,7 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   const f = await fixture(t);
   const clear = async () => { for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite']) await rm(path.join(f.artifacts, name), { recursive: true, force: true }); };
   const proof = async () => JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8'));
-  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ name: 'failed', proofTargets: [{ id: 'rows' }], workflow: { nodes: { rows: { proves: ['rows'] } } } }));
+  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ name: 'failed', proofTargets: [{ id: 'rows' }], workflow: { nodes: { rows: { action: 'assert_output', proves: ['rows'] } } } }));
   await writeFile(path.join(f.artifacts, 'failed/trace.json'), json([{ nodeId: 'setup', ok: true }, { nodeId: 'rows', ok: false, cause_class: 'subject' }]));
   const failing = { ...f.initial, packages: { ...f.initial.packages, conformance: 'failed' } };
   await clear();
@@ -349,7 +365,10 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   assert.notEqual((await f.invokeCli(failing, '--verdict', 'PASS WITH GAPS')).status, 0, 'a failure is not a gap');
   await assert.rejects(proof(), { code: 'ENOENT' });
 
-  // A refused attempt freezes nothing, so the honest verdict can still follow.
+  // A refused attempt freezes its cases: the honest verdict can follow, dropping the failure cannot.
+  const dropped = await f.invokeCli({ ...failing, packages: { visible: 'earlier' } });
+  assert.match(dropped.stderr, /exactly the cases of the frozen suite/);
+  await assert.rejects(proof(), { code: 'ENOENT' });
   const sealed = await f.invokeCli(failing, '--verdict', 'FAIL');
   assert.equal(sealed.status, 0, sealed.stderr);
   assert.doesNotMatch(sealed.stdout, /no-change/, 'a dispatched task keeps its own completion gate');
@@ -360,6 +379,14 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   // The smoke case may be the failure. In a direct run the finalizer prints the closing command.
   await clear();
   await rm(path.join(f.task, 'inputs/qa.json'));
+  // The early gate accepts it only as a declared failure, and seals nothing.
+  const smokeOnly = { packages: { visible: 'failed' }, smoke: f.initial.smoke };
+  assert.notEqual((await f.invokeCli(smokeOnly, '--check-only')).status, 0);
+  assert.notEqual((await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'PASS WITH GAPS')).status, 0);
+  const gate = await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'FAIL');
+  assert.equal(gate.status, 0, gate.stderr);
+  assert.equal(JSON.parse(gate.stdout).status, 'fail');
+  await assert.rejects(readFile(path.join(f.artifacts, 'qa-suite/suite-scope.json')), { code: 'ENOENT' });
   const smoke = await f.invokeCli({ ...f.initial, packages: { ...f.initial.packages, visible: 'failed' } }, '--verdict', 'FAIL');
   assert.equal(smoke.status, 0, smoke.stderr);
   assert.match(smoke.stdout, /Never use `mark complete`/);
@@ -377,8 +404,20 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   const smokeFailed = { ...f.initial, packages: { ...f.initial.packages, visible: 'failed' } };
   for (const trace of [[{ nodeId: 'setup', ok: false, cause_class: 'environment' }], [{ nodeId: 'rows', ok: false, cause_class: 'harness' }]]) {
     await writeFile(path.join(f.artifacts, 'failed/trace.json'), json(trace));
+    await clear();
     assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
   }
+  // Setup that passed inside a proving call is not its assertion.
+  const called = { workflow: { nodes: { setup: { action: 'command' }, tap: { action: 'ui.press' }, check: { action: 'assert_output' } } } };
+  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ proofTargets: [{ id: 'rows' }], workflow: { nodes: { flow: { action: 'call', ref: 'shared', proves: ['rows'] } } } }));
+  await writeFile(path.join(f.artifacts, 'failed/called.json'), json(called));
+  await writeFile(path.join(f.artifacts, 'failed/recipe-resolution.json'), json({ dependencies: [{ ref: 'shared', digest: 'd1', artifact: 'called.json' }] }));
+  const flow = (last) => json([{ nodeId: 'flow/setup', ok: true }, last, { nodeId: 'flow', ok: false, cause_class: 'subject' }]);
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), flow({ nodeId: 'flow/tap', ok: false, cause_class: 'environment' }));
+  assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), flow({ nodeId: 'flow/check', ok: false, cause_class: 'subject' }));
+  assert.equal((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).status, 0);
+  await clear();
   const oversight = { ...partial, notExecuted: { conformance: { reason_class: 'oversight', detail: 'forgot' } } };
   assert.match((await f.invokeCli(oversight, '--verdict', 'FAIL')).stderr, /needs reason_class/);
   await writeFile(path.join(f.artifacts, 'conformance/summary.json'), json({ status: 'unknown', recipeRunId: 'conformance' }));

@@ -97,6 +97,7 @@ test('no-rerun refuses, and drops an earlier note, once any source changed', asy
     'a removed folder': (f) => rmSync(path.join(f.root, 'lone'), { recursive: true }),
     'a removed untracked file at the root': (f) => rmSync(path.join(f.root, 'untracked.config.js')),
     'a removed untracked folder': (f) => rmSync(path.join(f.root, 'nested/only'), { recursive: true }),
+    'a file removed from an untracked folder that stays': (f) => rmSync(path.join(f.root, 'nested/only/folder.ts')),
     'a staged deletion at the root': (f) => f.git('rm', '-q', 'root.config.js'),
     'a rename': (f) => renameSync(path.join(f.root, 'src/b.ts'), path.join(f.root, 'src/d.ts')),
     'a commit': (f) => f.git('commit', '-qam', 'later'),
@@ -113,6 +114,21 @@ test('no-rerun refuses, and drops an earlier note, once any source changed', asy
   }
 });
 
+test('no-rerun ignores what Git ignores, and accepts a short product commit', async (t) => {
+  const f = await attempted(t);
+  f.write('.git/info/exclude', 'cache/\n');
+  f.write('src/cache/deep/x', '1\n');
+  const run = 'temp/task/artifacts/recipe-runs/r1';
+  f.write(`${run}/product-provenance.json`, JSON.stringify({ git_ref: f.git('rev-parse', '--short=10', 'HEAD') }));
+  const summary = JSON.parse(readFileSync(path.join(f.root, run, 'summary.json'), 'utf8'));
+  await delay(20);
+  f.write(`${run}/summary.json`, JSON.stringify({ ...summary, startedAt: new Date().toISOString() }));
+  await delay(20);
+  f.write('src/cache/deep/y', '1\n');
+  const accepted = f.decide();
+  assert.equal(accepted.status, 0, accepted.stderr);
+});
+
 test('no-rerun counts an edit made while the runner was still setting up', async (t) => {
   const f = await attempted(t);
   f.write('src/a.ts', 'three\n');
@@ -124,6 +140,12 @@ test('no-rerun counts an edit made while the runner was still setting up', async
 test('no-rerun refuses an attempt it cannot check', async (t) => {
   const moved = await attempted(t, { git_ref: '0'.repeat(40) });
   assert.match(moved.decide().stderr, /ran at 0{40}, but HEAD is/u);
+  const staleSource = await attempted(t, { sourceSha: '2'.repeat(40) });
+  assert.match(staleSource.decide().stderr, /ran at 2{40}/u);
+  for (const field of ['sourceRoot', 'sourceCommit']) {
+    const unidentified = await attempted(t, {}, { [field]: undefined });
+    assert.match(unidentified.decide().stderr, /does not record the checkout/u, field);
+  }
   const unreadable = await attempted(t);
   rmSync(path.join(unreadable.root, 'temp/task/artifacts/recipe-runs/r1/summary.json'));
   assert.equal(unreadable.decide().status, 1);

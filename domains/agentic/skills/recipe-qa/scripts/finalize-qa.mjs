@@ -93,16 +93,14 @@ async function importHarnessModule(root, label, bundledCandidates) {
 const VERDICTS = ['PASS', 'PASS WITH GAPS', 'FAIL'];
 const NOT_EXECUTED_REASONS = ['prerequisite_missing', 'needs_manual'];
 
-/** Whether the run reached an assertion for this target. A setup or harness failure never tests it. */
-function reachedAssertion({ recipe, trace, resolvedRecipes }, target) {
-  const proving = (document) => Object.entries(document?.workflow?.nodes ?? {}).filter(([, node]) => node.proves?.includes(target)).map(([id]) => id);
-  const own = proving(recipe);
-  const called = Object.values(resolvedRecipes).flatMap(proving);
-  return (Array.isArray(trace) ? trace : trace.entries ?? []).some((entry) => {
-    const id = String(entry.nodeId ?? entry.id);
-    const reached = own.some((node) => id === node || id.startsWith(`${node}/`)) || called.some((node) => id.endsWith(`/${node}`));
-    return reached && (entry.ok === true || !entry.cause_class || entry.cause_class === 'subject');
-  });
+/** Whether the run executed an assertion for this target, by the harness's own proof rules. */
+function reachedAssertion({ runner, normalizeRecipeRef }, { recipe, trace, manifest, recipeResolution, resolvedRecipes }, target) {
+  const { collectProofNodes, executedProofIndex } = runner;
+  assert([collectProofNodes, executedProofIndex, normalizeRecipeRef].every((item) => typeof item === 'function'), 'The locked harness cannot check a failed smoke case; update it');
+  const documents = new Map(recipeResolution.dependencies.map(({ ref, digest }) => [normalizeRecipeRef(ref), resolvedRecipes[digest]]));
+  const nodes = collectProofNodes(recipe, documents);
+  const entries = Array.isArray(trace) ? trace : trace.entries;
+  return [...nodes].some(([id, node]) => node.proves?.includes(target) && executedProofIndex(id, nodes, entries, manifest.artifacts) !== null);
 }
 
 /** Assemble the standard suite and task index from actual retained run packages. */
@@ -117,8 +115,9 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const { verifyHarness } = await import(pathToFileURL(path.join(skillRoot, ownName.replace(/recipe-qa$/, 'recipe-cook'), 'scripts/verify-harness.mjs')).href);
   const lock = await verifyHarness(task);
   const engineRoot = await resolveEngineRoot(task, lock);
-  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await importHarnessModule(engineRoot, 'runner', ['dist/engine/runner/index.js']);
-  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL, validateRecipeArtifactPackage } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
+  const runner = await importHarnessModule(engineRoot, 'runner', ['dist/engine/runner/index.js']);
+  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = runner;
+  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL, validateRecipeArtifactPackage, normalizeRecipeRef } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
   const { validateRuntimeProof } = await importHarnessModule(engineRoot, 'harness', ['dist/engine/cli/harness/index.js']);
   assert.equal(typeof validateRuntimeProof, 'function', 'The locked harness must provide portable runtime proof validation');
   const source = await json(path.join(artifacts, 'qa-scope.json'));
@@ -142,13 +141,15 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   } else {
     await mkdir(suiteDir, { recursive: true });
     await contained(artifacts, suitePath);
-    // A scope recorded earlier stays frozen. A new one is written only after its packages validate.
-    scopeDocument = existsSync(suiteScopePath)
-      ? await json(suiteScopePath)
-      : { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
+    // Frozen before any outcome is read: a refused attempt may change its verdict, never drop a case.
+    if (!existsSync(suiteScopePath)) {
+      const document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
+      await writeFile(suiteScopePath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' });
+    }
+    scopeDocument = await json(suiteScopePath);
   }
   const scope = freezeRecipeSuiteScope(scopeDocument);
-  assert.deepEqual(caseIds, scope.scope.cases.map((item) => item.id).sort());
+  assert.deepEqual(caseIds, scope.scope.cases.map((item) => item.id).sort(), 'The index must name exactly the cases of the frozen suite, as packages or notExecuted');
   assert(Object.hasOwn(index.packages, index.smoke.caseId) && index.smoke.proofTarget, 'Smoke must name a declared case and proof target');
   if (reselection) {
     assert.deepEqual(reselection.previous.source, { baseSha: source.baseSha, headSha: source.headSha }, 'QA source changed');
@@ -182,7 +183,7 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
       const checked = validateRecipeArtifactPackage(bundle);
       assert.equal(checked.status, 'valid', `QA case ${id} has an invalid package: ${JSON.stringify(checked.findings)}`);
       assert(!smokeTarget || recipe.proofTargets?.some((target) => target.id === smokeTarget), 'Smoke target is absent from recipe');
-      assert(!smokeTarget || reachedAssertion(bundle, smokeTarget), 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
+      assert(!smokeTarget || reachedAssertion({ runner, normalizeRecipeRef }, bundle, smokeTarget), 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
       if (summary.status === 'fail') failed.push(id);
     } else {
       assert(summary.status !== 'fail', `QA case ${id} failed: replay it within budget, or seal the failure with --verdict FAIL`);
@@ -191,9 +192,9 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     if (reselection) assert.equal(summary.status, 'pass', `QA case ${id} has no passing attempt`);
     resolutions.push({ id, kind: 'verdict', result: { status: summary.status, summaryPath: path.join(directory, 'summary.json') } });
   }
-  if (checkOnly) return { status: 'pass', packages: Object.keys(index.packages), smoke: index.smoke };
-  if (reselection) await mkdir(suiteDir);
-  if (reselection || !existsSync(suiteScopePath)) {
+  if (checkOnly) return { status: failed.length > 0 ? 'fail' : 'pass', packages: Object.keys(index.packages), smoke: index.smoke };
+  if (reselection) {
+    await mkdir(suiteDir);
     await writeFile(suiteScopePath, JSON.stringify(scope.scope, null, 2) + '\n', { flag: 'wx' });
   }
   for (const [id, { reason_class, detail }] of Object.entries(notExecuted)) resolutions.push({ id, kind: 'not_executed', reason_class, detail });
@@ -226,7 +227,7 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   return resultPath;
 }
 
-const USAGE = 'Usage: finalize-qa --task <task-dir> --index <packages-and-smoke.json> [--suite qa-suite] [--verdict "PASS WITH GAPS"|FAIL] [--check-only | --reselect]';
+const USAGE = 'Usage: finalize-qa --task <task-dir> --index <packages-and-smoke.json> [--suite qa-suite] [--verdict "PASS WITH GAPS"|FAIL] [--check-only | --reselect]\n--check-only accepts --verdict FAIL for a smoke case that failed its assertion.';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   let values;
@@ -244,14 +245,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     process.exit(2);
   } else {
     assert(!values.reselect || (!values['check-only'] && !values.suite), '--reselect cannot be combined with --check-only or --suite');
-    assert(!values.verdict || (!values['check-only'] && !values.reselect), '--verdict cannot be combined with --check-only or --reselect');
+    assert(!values.verdict || (!values.reselect && (!values['check-only'] || values.verdict === 'FAIL')), '--verdict cannot be combined with --reselect, and --check-only accepts only FAIL');
     const index = await json(values.index);
     const result = values.reselect
       ? await reselectQa(values.task, index, finalizeQa)
       : await finalizeQa(values.task, index, values.suite, values['check-only'] === true, undefined, values.verdict);
     console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
     // `complete` would record the run as fixed or be refused. A hosted run settles this at its own gate.
-    if (values.verdict && values.verdict !== 'PASS' && !existsSync(path.join(values.task, 'inputs/qa.json'))) {
+    if (values.verdict && values.verdict !== 'PASS' && !values['check-only'] && !existsSync(path.join(values.task, 'inputs/qa.json'))) {
       console.log(`Sealed as ${values.verdict}. Never use \`mark complete\` for it. Once the report is written and every other step is marked, close with:\n${path.join(values.task, 'mark')} no-change --mark-last --reason "QA ${values.verdict}: <one-line cause>"`);
     }
   }
