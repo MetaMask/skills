@@ -173,3 +173,20 @@ test('proof rules name every input action the engine accepts before a ui.wait_fo
   assert.match(skill, /proves an AC only after an earlier input action[^\n]*navigation does not count/);
   assert.match(skill, /never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning/);
 });
+
+test('testnet is the default network, and every mainnet instruction sits under the opt-in condition', () => {
+  const skill = readFileSync(path.join(cook, 'skill.md'), 'utf8');
+  const lines = skill.split('\n## Mainnet rule\n')[1].split('\n## ')[0].split('\n').filter(Boolean);
+  assert.match(lines[0], /^- \*\*Testnet is the default\.\*\* Set `network: testnet`.*Never switch to mainnet or set `network: mainnet` unless the task or dispatch explicitly requests mainnet AND the operator opt-in is enabled/);
+  const scope = lines.findIndex(line => /^- \*\*Only when mainnet is explicitly requested and opted in \(`PERPS_ALLOW_MAINNET_WRITES=1`; Core also accepts `CORE_PERPS_ALLOW_MAINNET_WRITES=1`\)\*\*/.test(line));
+  assert.ok(scope > 0);
+  // An instruction to use mainnet: only as an indented child of the conditional bullet.
+  const nested = lines.slice(scope + 1).findIndex(line => !line.startsWith('  - '));
+  assert.equal(nested, 4, 'shared limits, Mobile, Extension and Core');
+  const outside = [...lines.slice(1, scope), ...lines.slice(scope + 1 + nested)];
+  for (const line of outside) assert.doesNotMatch(line, /network(: |=)mainnet|to mainnet/, line);
+  // Nowhere else in Cook or Recipe QA docs.
+  const qa = path.join(cook, '../recipe-qa');
+  const elsewhere = [...markdownFiles(cook), ...markdownFiles(qa)].filter(file => file !== path.join(cook, 'skill.md'));
+  for (const file of elsewhere) assert.doesNotMatch(readFileSync(file, 'utf8'), /network"?(: ?"?|=)mainnet|(switch|toggle)[^.\n]* to mainnet/i, file);
+});
