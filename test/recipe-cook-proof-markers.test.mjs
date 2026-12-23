@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
+const cook = fileURLToPath(new URL('../domains/agentic/skills/recipe-cook/', import.meta.url));
+const mobileTesting = fileURLToPath(new URL('../domains/testing/skills/mobile-testing/', import.meta.url));
+const markdownFiles = folder => readdirSync(folder, { recursive: true }).filter(file => file.endsWith('.md')).map(file => path.join(folder, file));
+
 const templates = fileURLToPath(new URL('../domains/agentic/skills/recipe-cook/references/templates/', import.meta.url));
 const PROOF = /\[PROOF:\s*([^\]]+?)\s*\]/;
 
@@ -68,4 +72,67 @@ test('dev and fix-bug templates write tests before changed-file CI, and gate the
       assert.match(all[recorder].body.join('\n'), /check-recorder\.mjs/, `${file}: check the recorder before any build`);
     }
   }
+});
+
+test('a template whose step declares the run folder says to repeat that mark after a rerun', () => {
+  let checked = 0;
+  for (const file of markdownFiles(templates)) {
+    const all = steps(readFileSync(file, 'utf8'));
+    const run = all.findIndex(({ title }) => title.includes('[PROOF: artifacts/recipe-runs]'));
+    if (run === -1) continue;
+    checked += 1;
+    const later = all.slice(run + 1).flatMap(({ body }) => body).join('\n');
+    const rule = later.match(/After any rerun, even of an unchanged recipe, run `(?:<task>|\{\{TASK_DIR\}\})\/mark (\d+)` again/);
+    assert.equal(Number(rule?.[1]), run + 1, `${file}: completion refuses a run newer than the mark of step ${run + 1}`);
+  }
+  assert.equal(checked, 9);
+});
+
+// The required fields of each kind, from @farmslot/protocol contracts/learnings.
+const LEARNING_FIELDS = {
+  add: ['evidence', 'examined', 'confirmation'],
+  edit: ['evidence', 'family', 'confirmation'],
+  retire: ['evidence', 'family', 'confirmation'],
+  'recipe-broken': ['recipe', 'failed'],
+  'recipe-missing': ['criterion', 'searched'],
+  workflow: [],
+};
+
+test('every learnings step shows the exact Learnings v1 fields of each kind', () => {
+  const files = markdownFiles(templates).filter(file => !/qa[\\/]pr\./.test(file));
+  assert.equal(files.length, 9);
+  for (const file of files) {
+    const [, block] = steps(readFileSync(file, 'utf8')).at(-1).body.join('\n').match(/```md\n([\s\S]*?)\n {2}```/) ?? [];
+    assert.ok(block, `${file}: the last step must show the format`);
+    const lines = block.split('\n').map(line => line.slice(2));
+    assert.equal(lines[0], '# Learnings v1', file);
+    const shown = {};
+    for (const line of lines.slice(1)) {
+      const kind = line.match(/^- ([a-z-]+): \S/)?.[1];
+      if (kind) shown[kind] = [];
+      else Object.values(shown).at(-1).push(line.match(/^ {2}([a-z]+): \S/)[1]);
+    }
+    assert.deepEqual(shown, LEARNING_FIELDS, file);
+  }
+});
+
+test('Mobile Jest commands run without Watchman and exit when done', () => {
+  const files = [...markdownFiles(mobileTesting), ...markdownFiles(path.join(cook, 'references/mobile-testing'))]
+    .filter(file => !file.endsWith('pr-description-template.md')); // Text for a PR body, not a command.
+  let commands = 0;
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8').replace(/\\\n/g, ' ');
+    for (const [command] of text.matchAll(/yarn (?:jest|test:unit(?::coverage)?)\b[^`\n]*/g)) {
+      commands += 1;
+      assert.match(command, /--watchman=false/, `${file}: ${command}`);
+      assert.equal(/--forceExit/.test(command), !/--watch(?!man)/.test(command), `${file}: ${command}`);
+    }
+  }
+  assert.ok(commands >= 30, `found ${commands}`);
+  assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /Mobile Jest run[^.]*`--watchman=false --forceExit`/);
+});
+
+test('domain docs open only after domain-diff asks for the review', () => {
+  assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /Do not read a domain's docs[^\n]*only after `domain-diff\.mjs` prints `REVIEW:`/);
+  assert.match(readFileSync(path.join(cook, 'references/team-libraries.md'), 'utf8'), /Only `REVIEW:` opens the domain's review material/);
 });

@@ -70,7 +70,7 @@ Read the existing `*.integration.test.ts` for the area (if any) and remove candi
 ```bash
 yarn jest -c jest.config.integration.js <test-path> \
   --coverage \
-  --collectCoverageFrom="app/controllers/perps/providers/HyperLiquidProvider.ts"
+  --collectCoverageFrom="app/controllers/perps/providers/HyperLiquidProvider.ts" --watchman=false --forceExit
 ```
 
 Coverage on the test file is always near 0% (the test exercises a different file); always point `--collectCoverageFrom` at the controller / provider you're testing.

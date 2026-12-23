@@ -379,7 +379,24 @@ test('no refused finalization lets a retry drop a case, and an unusable index fr
   // A run that froze its cases before the task-level list existed keeps them.
   await rm(path.join(f.artifacts, 'qa-suite-scope.json'));
   for (const name of ['qa-proof.json', 'qa-result.json']) await rm(path.join(f.artifacts, name));
-  assert.match((await f.invokeCli(reduced)).stderr, /exactly the cases of the frozen suite/);
+  for (const suite of [[], ['--suite', 'retry']]) {
+    assert.match((await f.invokeCli(reduced, ...suite)).stderr, /exactly the cases of the frozen suite/);
+    await rm(path.join(f.artifacts, 'qa-suite-scope.json'));
+  }
+  // An invalid empty list, which an earlier version could leave behind, holds nothing back.
+  const suiteScope = path.join(f.artifacts, 'qa-suite/suite-scope.json');
+  await writeFile(suiteScope, json({ ...JSON.parse(await readFile(suiteScope, 'utf8')), cases: [] }));
+  const recovered = await f.invokeCli(f.initial, '--suite', 'retry');
+  assert.equal(recovered.status, 0, recovered.stderr);
+});
+
+test('a suite directory cannot take the place of the frozen case list', async (t) => {
+  const f = await fixture(t);
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  for (const suite of ['qa-suite-scope.json', './QA-suite-scope.json', 'qa-suite-scope.json/nested']) {
+    assert.match((await f.invokeCli(f.initial, '--suite', suite)).stderr, /--suite cannot be/, suite);
+  }
+  assert.equal((await f.invokeCli(f.initial)).status, 0);
 });
 
 test('a failing or partial QA run seals its own verdict, and only when it is declared', async (t) => {

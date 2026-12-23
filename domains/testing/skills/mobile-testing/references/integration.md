@@ -26,7 +26,7 @@ Task → What do you need?
 │  → After writing: run tests, then open integration/reference.md for self-review
 │
 ├─ Fix failing test
-│  → Run: yarn jest -c jest.config.integration.js <path> --runInBand --silent --coverage=false
+│  → Run: yarn jest -c jest.config.integration.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 │  → Identify error type → Open integration/reference.md (Diagnosing Failures)
 │
 ├─ Add a new domain harness or extend an existing one
@@ -65,7 +65,7 @@ tests/integration/
     └── perps-component.tsx    ← Shape C: rendered-component harness
 ```
 
-Tests live next to the code they test, named `<feature>.integration.test.ts`. They run via `yarn jest -c jest.config.integration.js`.
+Tests live next to the code they test, named `<feature>.integration.test.ts`. They run via `yarn jest -c jest.config.integration.js --watchman=false --forceExit`.
 
 ---
 
@@ -87,15 +87,15 @@ Always use `jest.config.integration.js` — the default Jest config excludes int
 **Run a single test (no coverage):**
 
 ```bash
-yarn jest -c jest.config.integration.js <path> --runInBand --silent --coverage=false
+yarn jest -c jest.config.integration.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 ```
 
-Example: `yarn jest -c jest.config.integration.js app/components/UI/Perps/hooks/usePerpsFlipPosition.integration.test.ts --runInBand --silent --coverage=false`
+Example: `yarn jest -c jest.config.integration.js app/components/UI/Perps/hooks/usePerpsFlipPosition.integration.test.ts --runInBand --silent --coverage=false --watchman=false --forceExit`
 
 **Run the full integration suite:**
 
 ```bash
-yarn jest -c jest.config.integration.js
+yarn jest -c jest.config.integration.js --watchman=false --forceExit
 ```
 
 **Coverage for a feature folder** (run with `--collectCoverageFrom` pointed at the controller / provider you're exercising — coverage on the test file itself will always be near zero):
@@ -103,7 +103,7 @@ yarn jest -c jest.config.integration.js
 ```bash
 yarn jest -c jest.config.integration.js <test-path> \
   --coverage \
-  --collectCoverageFrom="app/controllers/perps/providers/HyperLiquidProvider.ts"
+  --collectCoverageFrom="app/controllers/perps/providers/HyperLiquidProvider.ts" --watchman=false --forceExit
 ```
 
 For run-by-name, watch mode, or other options, see `integration/reference.md` (Run the Tests).

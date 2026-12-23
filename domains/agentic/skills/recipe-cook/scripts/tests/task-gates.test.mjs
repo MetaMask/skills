@@ -144,6 +144,52 @@ test('domain-diff requires the checklist for any domain change, committed or not
   }
 });
 
+// The words come from metamask-extension #48422 and #48456, which are Pay changes.
+const PAY = 'ui/pages/confirmations/hooks/pay/useMetrics.ts';
+const PAY_LINES = [
+  '  [TransactionType.perpsLighterDepositAndOrder]: 1,',
+  "  presented: 'perps',",
+  '  [T.perpsWithdraw, "crypto"],',
+  "  [PaymentOverride.PerpsLighter]: 'perps',",
+  "import { useIsMoneyAccountPerpsNavigation } from './useIsMoneyAccountPerpsNavigation';",
+  "import { isPerpsWithdrawTransaction } from '../../shared/lib/transactions.utils';",
+  '  // Same-token deposits and Perps withdrawals require a quote',
+  '    const isPerpsWithdrawNotReady = genPerpsDeposit(perpsDepositMeta.id);',
+];
+
+test('domain-diff skips Pay and Confirmations files that only name Perps transaction types', (t) => {
+  for (const file of [PAY, 'app/scripts/lib/transaction/metrics-builders/pay.ts', 'app/components/Views/confirmations/constants/pay.ts']) {
+    const f = checkout(t);
+    f.write(file, `${PAY_LINES.join('\n')}\n`);
+    assert.match(f.run(), /^N\/A: diff touches no perps files/u, `${file}, untracked`);
+    f.git('add', '.');
+    assert.match(f.run(), /^N\/A: /u, `${file}, staged`);
+    f.git('commit', '-qm', 'pay');
+    assert.match(f.run(), /^N\/A: /u, `${file}, committed`);
+  }
+});
+
+test('domain-diff still requires the checklist when a Pay change reaches Perps code', (t) => {
+  const reaches = {
+    'a Perps hook': [PAY, 'const status = usePerpsDepositStatus();'],
+    'a Perps selector': [PAY, 'useSelector(selectPerpsWithdrawal);'],
+    'the Perps controller': [PAY, 'Engine.context.PerpsController.deposit();'],
+    'a Perps import path': [PAY, "import { x } from '../../../perps/utils';"],
+    'a Perps package': [PAY, "import { x } from '@metamask/perps-controller';"],
+    'a Perps-owned confirmations file': ['ui/pages/confirmations/components/perps-confirmations/a.ts', 'x'],
+    'the same words outside Pay': ['ui/send/amount.ts', PAY_LINES[0]],
+  };
+  for (const [name, [file, line]] of Object.entries(reaches)) {
+    const f = checkout(t);
+    f.write(PAY, `${PAY_LINES.join('\n')}\n`);
+    f.write(file, `${PAY_LINES[0]}\n${line}\n`);
+    assert.match(f.run(), /^REVIEW: /u, name);
+    f.git('add', '.');
+    f.git('commit', '-qm', 'change');
+    assert.match(f.run(), /^REVIEW: /u, `${name}, committed`);
+  }
+});
+
 test('domain-diff sees a committed change that an uncommitted edit restores', (t) => {
   for (const staged of [false, true]) {
     const f = checkout(t);

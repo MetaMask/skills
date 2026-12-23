@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -90,6 +90,7 @@ async function importHarnessModule(root, label, bundledCandidates) {
   throw new Error(`Locked harness is missing built ${label} module (${bundledCandidates.join(' or ')})`);
 }
 
+const FROZEN_CASES = 'qa-suite-scope.json';
 const VERDICTS = ['PASS', 'PASS WITH GAPS', 'FAIL'];
 const NOT_EXECUTED_REASONS = ['prerequisite_missing', 'needs_manual'];
 
@@ -125,18 +126,28 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const notExecuted = index.notExecuted ?? {};
   assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
   const caseIds = [...new Set([...Object.keys(index.packages), ...Object.keys(notExecuted)])].sort();
+  assert(path.normalize(suitePath).split(path.sep)[0].toLowerCase() !== FROZEN_CASES, `--suite cannot be ${FROZEN_CASES}: the frozen case list is kept there`);
   const suiteDir = path.join(artifacts, suitePath);
   const suiteScopePath = path.join(suiteDir, 'suite-scope.json');
   // One frozen case list per task, whatever suite directory is named, written before any check that can
   // refuse a listed case: a retry may change the verdict or the suite, never drop a case.
   async function freezeTaskCases() {
-    const frozenPath = path.join(artifacts, 'qa-suite-scope.json');
-    const recorded = (file) => json(file).catch((error) => { if (error.code !== 'ENOENT') throw error; });
-    const document = await recorded(frozenPath) ?? await recorded(suiteScopePath)
-      ?? { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases: caseIds.map((id) => ({ id })) };
-    freezeRecipeSuiteScope(document);
-    assert(document.cases.some(({ id }) => id === index.smoke.caseId), 'Smoke must name a case of the suite');
-    await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+    const frozenPath = path.join(artifacts, FROZEN_CASES);
+    if (!existsSync(frozenPath)) {
+      // Earlier versions froze the cases inside each suite directory; every one of those still counts.
+      const suiteId = `qa-${path.basename(task)}`;
+      const earlier = [];
+      for (const file of await readdir(artifacts, { recursive: true })) {
+        if (path.basename(file) !== 'suite-scope.json') continue;
+        const document = await json(path.join(artifacts, file));
+        if (document.suite_id === suiteId) earlier.push(...document.cases.map(({ id }) => id));
+      }
+      const ids = earlier.length > 0 ? [...new Set(earlier)].sort() : caseIds;
+      const document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: suiteId, cases: ids.map((id) => ({ id })) };
+      freezeRecipeSuiteScope(document);
+      assert(ids.includes(index.smoke.caseId), 'Smoke must name a case of the suite');
+      await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+    }
     return json(frozenPath);
   }
   // A smoke check validates a partial index without freezing the final suite.

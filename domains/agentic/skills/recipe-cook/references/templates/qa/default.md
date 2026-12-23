@@ -70,5 +70,31 @@ postRunDebrief: true
 - [ ] 8. Complete through the task's mark wrapper
   Render `artifacts/report.html` from structured evidence through `/mms-recipe-qa/references/html-report.md`; never duplicate it in Markdown. Headline frozen in-scope PRs/tickets with per-criterion verdicts/evidence; keep other observations supplementary.
   In `artifacts/retrospective.md`, record reused/new recipes, setup/first-smoke/authoring/execution time, failed attempts, assertion/selector changes with reasons, operator interventions and ranked improvements with owning layers. For each flake, retain earliest-failure evidence, diagnosed cause or explicit unknown, owner and fix PR/pending status. A passing retry is not a fix. Use native usage only when available.
-  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
+  Write `artifacts/learnings.md` in Learnings v1. It is Markdown, not JSON. With nothing to report it is the header and `- None`. Otherwise write one entry per failure in this run likely to recur, copied from this block with every field of its kind and no other; delete the kinds you do not use.
+
+  ```md
+  # Learnings v1
+
+  - add: <one-line lesson: a check no review rule covers>
+    evidence: <repo> <path>:<line>
+    examined: <rules file>.md#<section-anchor>
+    confirmation: none
+  - edit: <one-line lesson: a review rule that missed or misfired>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - retire: <one-line lesson: a review rule that should go>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - recipe-broken: <one-line lesson: a recipe defect, not a product defect>
+    recipe: <recipe file>#<node id>
+    failed: artifacts/<path>:<line>
+  - recipe-missing: <one-line lesson: a criterion no recipe covers>
+    criterion: <one line>
+    searched: <one line>
+  - workflow: <one-line lesson: a template, tool or setup step; no fields>
+  ```
+
+  `confirmation` is `none`, `run <other run id> <path>:<line>` or `fix <owner>/<repo>#<number>`, never this run's own report. Each value stays on one line; `evidence` and `examined` take several, separated by commas.
   Complete after satisfying the task's artifact contract. Close a direct run sealed as FAIL or PASS WITH GAPS with the `mark no-change --mark-last` command the finalizer printed, never `mark complete`. If the terminal artifact contract is otherwise unsatisfied, retain the report and mark failed/partial. Keep shared tools immutable; propose improvements for later runs.

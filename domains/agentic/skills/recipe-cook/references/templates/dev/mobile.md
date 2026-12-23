@@ -79,6 +79,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 19. Rerun proof or record no-rerun
   Rerun the recipe when proven behavior changed. Then run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>`: completion refuses uncommitted proof without the `artifacts/no-rerun.md` it writes. Follow any `RERUN:` (rules: proof-rules.md, Runtime proof).
+  After any rerun, even of an unchanged recipe, run `<task>/mark 15` again once its evidence is read, or completion fails with `TASK_ARTIFACT_CONTRACT_FAIL` (rules: proof-rules.md, Runtime proof).
 
 ## Finish
 - [ ] 20. Record coverage and per-AC acceptance verdicts
@@ -87,5 +88,31 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 21. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md`, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/evidence-manifest.json` with PROVEN visual evidence only, and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
-  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
+  Write `artifacts/learnings.md` in Learnings v1. It is Markdown, not JSON. With nothing to report it is the header and `- None`. Otherwise write one entry per failure in this run likely to recur, copied from this block with every field of its kind and no other; delete the kinds you do not use.
+
+  ```md
+  # Learnings v1
+
+  - add: <one-line lesson: a check no review rule covers>
+    evidence: <repo> <path>:<line>
+    examined: <rules file>.md#<section-anchor>
+    confirmation: none
+  - edit: <one-line lesson: a review rule that missed or misfired>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - retire: <one-line lesson: a review rule that should go>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - recipe-broken: <one-line lesson: a recipe defect, not a product defect>
+    recipe: <recipe file>#<node id>
+    failed: artifacts/<path>:<line>
+  - recipe-missing: <one-line lesson: a criterion no recipe covers>
+    criterion: <one line>
+    searched: <one line>
+  - workflow: <one-line lesson: a template, tool or setup step; no fields>
+  ```
+
+  `confirmation` is `none`, `run <other run id> <path>:<line>` or `fix <owner>/<repo>#<number>`, never this run's own report. Each value stays on one line; `evidence` and `examined` take several, separated by commas.
   Finish with `<task>/mark complete --mark-last`.

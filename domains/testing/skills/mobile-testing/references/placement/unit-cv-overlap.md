@@ -24,12 +24,12 @@ Reuse when shallow `ComponentName.test.tsx` and/or `ComponentName.view.test.tsx`
 yarn jest ./path/Component.test.tsx -c jest.config.js \
   --coverage --coverageDirectory=test-reports/<ticket>/before/unit \
   --collectCoverageFrom='path/Component.{ts,tsx}' \
-  --coverageReporters=json-summary --coverageReporters=text-summary --runInBand --silent
+  --coverageReporters=json-summary --coverageReporters=text-summary --runInBand --silent --watchman=false --forceExit
 
 yarn jest -c jest.config.view.js ./path/Component.view.test.tsx \
   --coverage --coverageDirectory=test-reports/<ticket>/before/cv \
   --collectCoverageFrom='path/Component.{ts,tsx}' \
-  --coverageReporters=json-summary --coverageReporters=text-summary --runInBand --silent
+  --coverageReporters=json-summary --coverageReporters=text-summary --runInBand --silent --watchman=false --forceExit
 ```
 
 3. Classify each unit `it(...)`: reason → best layer → DELETE | MIGRATE | KEEP.

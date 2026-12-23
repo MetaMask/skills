@@ -67,7 +67,7 @@ const at = ['-C', root];
 const ranges = [[base, 'HEAD'], ['--cached'], []];
 const tracked = ranges.map((range) => git(...at, 'diff', '--no-renames', '--name-only', '-z', ...range, '--'));
 const patches = ranges.map((range) =>
-  git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--no-renames', '-U3', ...range, '--'),
+  git(...at, 'diff', '--no-color', '--no-ext-diff', '--no-textconv', '--text', '--no-renames', '--src-prefix=a/', '--dst-prefix=b/', '-U3', ...range, '--'),
 );
 const others = git(...at, 'ls-files', '--others', '--exclude-standard', '-z');
 if ([...tracked, ...patches, others].includes(undefined)) finish('REVIEW: the diff could not be read');
@@ -80,6 +80,23 @@ const files = [...new Set([...tracked.flatMap(names), ...untracked])];
 if (files.length === 0) finish('REVIEW: the diff is empty; check the base');
 
 const mentions = (text) => text.toLowerCase().includes(domain.toLowerCase());
+// MetaMask Pay and Confirmations handle every product's transactions, so their own files name a
+// domain's transaction types without touching the domain. Only those words are left out there; any
+// other mention, such as a hook, selector, controller or import path of the domain, still counts.
+const PAY_FILE = /(?:^|\/)(?:confirmations|transaction-pay-controller|metrics_properties)\/|^app\/scripts\/lib\/transaction\//u;
+const name = `[${domain[0].toLowerCase()}${domain[0].toUpperCase()}]${domain.slice(1).replace(/[^\w]/gu, '\\$&')}`;
+const PAY_WORDS = new RegExp(
+  [
+    `\\b(?:TransactionType|PaymentOverride)\\.${name}\\w*`,
+    // isPerpsWithdrawTransaction or perpsDepositMeta, but not usePerpsDeposit or selectPerpsWithdraw.
+    `\\b(?!(?:use|select)[A-Z])\\w*${name}\\w*?(?:Deposit|Withdraw)\\w*`,
+    `\\b\\w*MoneyAccount${name}\\w*`,
+    `\\b${name} (?:deposit|withdraw)\\w*`,
+    `(['"\`])${name}\\1`, // The bare product name, as in an analytics value.
+  ].join('|'),
+  'gu',
+);
+const namesDomain = (file, text) => mentions(PAY_FILE.test(file) ? text.replace(PAY_WORDS, '') : text);
 const touched = files.filter((file) => mentions(file) || owned.some((pattern) => pattern.test(file)));
 if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) changed, such as ${touched[0]}`);
 
@@ -87,12 +104,15 @@ if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) chan
 // hunk header count too: a changed value inside `perpsLimits` does not name the domain itself.
 const untrackedMentions = (file) => {
   try {
-    return mentions(readFileSync(path.join(root, file), 'latin1'));
+    return namesDomain(file, readFileSync(path.join(root, file), 'latin1'));
   } catch {
     return true; // Unreadable, such as a link to a directory.
   }
 };
-if (patches.some(mentions) || untracked.some(untrackedMentions)) {
+// Only a header starts a line with `diff --git`. A path Git quotes is judged by the strict rule.
+const patchMentions = (patch) =>
+  patch.split(/^(?=diff --git )/mu).some((section) => namesDomain(/^diff --git a\/(.+) b\/\1\n/u.exec(section)?.[1] ?? '', section));
+if (patches.some(patchMentions) || untracked.some(untrackedMentions)) {
   finish(`REVIEW: a change outside the ${domain} paths names ${domain} or cannot be read`);
 }
 

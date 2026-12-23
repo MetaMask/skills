@@ -92,12 +92,13 @@ Hits: <pattern + file:line + pack | None.>
 - [ ] 9. Audit the evidence and code risk
   Read trace, manifest, screenshots, state/log proof and the full-run video when one was required; inspect the complete PR diff and changed production files (rules: qa.md, Phase 6).
   Write `artifacts/recipe-coverage.md` with one verdict per review AC and a strict `artifacts/evidence-manifest.json`.
+  After any rerun, even of an unchanged recipe, run `{{TASK_DIR}}/mark 8` again once its evidence is read, or completion fails with `TASK_ARTIFACT_CONTRACT_FAIL`.
 
 ## Finish
 - [ ] 10. Finalize quality, the report and the proposed reply
   Retain the QA suite and finalize portable `qa-proof.json` (rules: qa.md, Phase 7); if `artifacts/recipe-quality.json` is absent, follow Cook's shared task and quality tools.
   Render the single human `artifacts/report.html` using Recipe QA's HTML reference.
-  Write the format-controlled `artifacts/review-reply.md` and `artifacts/review.md`, `artifacts/line-comments.json` and `artifacts/learnings.md`. Never post the reply.
+  Write the format-controlled `artifacts/review-reply.md` and `artifacts/review.md`, `artifacts/line-comments.json` and `artifacts/learnings.md` (Learnings v1, format in step 8 of `.agents/skills/mms-recipe-cook/references/templates/qa/default.md`). Never post the reply.
 - [ ] 11. Complete the task
   Run `{{TASK_DIR}}/mark complete --mark-last`, substituting the actual materialized task path in direct Cook.
   Return the detailed report, proposed reply and evidence directory. Never post or approve the PR.
