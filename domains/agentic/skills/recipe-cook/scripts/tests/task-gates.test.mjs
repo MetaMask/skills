@@ -171,6 +171,11 @@ test('domain-diff skips Pay and Confirmations files that only name Perps transac
 
 test('domain-diff still requires the checklist when a Pay change reaches Perps code', (t) => {
   const reaches = {
+    'a Perps limit': [PAY, 'const perpsWithdrawalLimit = 5000;'],
+    'a Perps deposit rule': [PAY, 'const isPerpsDepositLimitReached = amount > 5000;'],
+    'a condition on the product': [PAY, "if (product === 'perps') return null;"],
+    'a call with the product': [PAY, "navigate(ROUTE, 'perps');"],
+    'user-facing copy': [PAY, "const title = 'Perps deposit failed';"],
     'a Perps hook': [PAY, 'const status = usePerpsDepositStatus();'],
     'a Perps selector': [PAY, 'useSelector(selectPerpsWithdrawal);'],
     'the Perps controller': [PAY, 'Engine.context.PerpsController.deposit();'],
@@ -188,6 +193,16 @@ test('domain-diff still requires the checklist when a Pay change reaches Perps c
     f.git('commit', '-qm', 'change');
     assert.match(f.run(), /^REVIEW: /u, `${name}, committed`);
   }
+});
+
+test('domain-diff keeps the strict rule for every other domain', (t) => {
+  const f = checkout(t, { domain: 'money-movement' });
+  f.write('.agents/skills/mms-money-movement-review-pr/SKILL.md', 'x\n');
+  f.write('.agents/skills/mms-money-movement-review-pr/references/owned-paths.json', '{"all":["ui/money/**"]}');
+  f.write(PAY, 'one\n');
+  assert.match(f.run(), /^N\/A: diff touches no money-movement files/u);
+  f.write(PAY, "presented: 'money-movement',\n");
+  assert.match(f.run(), /^REVIEW: /u);
 });
 
 test('domain-diff sees a committed change that an uncommitted edit restores', (t) => {

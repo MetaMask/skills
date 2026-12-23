@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { access, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -123,6 +123,7 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   assert.equal(typeof validateRuntimeProof, 'function', 'The locked harness must provide portable runtime proof validation');
   const source = await json(path.join(artifacts, 'qa-scope.json'));
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');
+  assert(typeof index.smoke.caseId === 'string', 'smoke.caseId must be a string');
   const notExecuted = index.notExecuted ?? {};
   assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
   const caseIds = [...new Set([...Object.keys(index.packages), ...Object.keys(notExecuted)])].sort();
@@ -133,21 +134,27 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   // refuse a listed case: a retry may change the verdict or the suite, never drop a case.
   async function freezeTaskCases() {
     const frozenPath = path.join(artifacts, FROZEN_CASES);
-    if (!existsSync(frozenPath)) {
+    const read = (file) => readFile(file, 'utf8').catch((error) => { if (error.code !== 'ENOENT' && error.code !== 'EISDIR') throw error; return ''; });
+    let document = await read(frozenPath).then((text) => text && JSON.parse(text));
+    if (!document) {
       // Earlier versions froze the cases inside each suite directory; every one of those still counts.
       const suiteId = `qa-${path.basename(task)}`;
       const earlier = [];
       for (const file of await readdir(artifacts, { recursive: true })) {
         if (path.basename(file) !== 'suite-scope.json') continue;
-        const document = await json(path.join(artifacts, file));
-        if (document.suite_id === suiteId) earlier.push(...document.cases.map(({ id }) => id));
+        const text = await read(path.join(artifacts, file));
+        const scope = text.trim() ? JSON.parse(text) : { suite_id: suiteId, cases: [] };
+        if (scope.suite_id !== suiteId) continue;
+        earlier.push(...scope.cases.map(({ id }) => id));
+        // An interrupted or refused earlier attempt could leave a scope without cases; it freezes nothing.
+        if (scope.cases.length === 0 && path.join(artifacts, file) === suiteScopePath) await rm(suiteScopePath, { force: true });
       }
       const ids = earlier.length > 0 ? [...new Set(earlier)].sort() : caseIds;
-      const document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: suiteId, cases: ids.map((id) => ({ id })) };
-      freezeRecipeSuiteScope(document);
-      assert(ids.includes(index.smoke.caseId), 'Smoke must name a case of the suite');
-      await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+      document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: suiteId, cases: ids.map((id) => ({ id })) };
     }
+    freezeRecipeSuiteScope(document);
+    assert(document.cases.some(({ id }) => id === index.smoke.caseId), 'Smoke must name a case of the suite');
+    await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
     return json(frozenPath);
   }
   // A smoke check validates a partial index without freezing the final suite.

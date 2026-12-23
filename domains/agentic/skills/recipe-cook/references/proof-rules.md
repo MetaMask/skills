@@ -27,7 +27,7 @@ Apply the sections for this flow and platform at each step.
 - Name UI AC nodes `ac<N>-...`, plumbing nodes `setup-`/`teardown-`/`gate-`, and baseline captures `before-...`.
 - For persisted UI changes, assert the expected start state in setup and restore it in teardown.
 
-- Do not read a domain's docs (such as `docs/perps/`) or review skill upfront. The domain step opens them, and only after `domain-diff.mjs` prints `REVIEW:`. While planning, open at most the doc section for domain code you are about to change.
+- Do not read a domain's docs (such as `docs/perps/`) or review skill upfront. The domain step opens them, and only after `domain-diff.mjs` prints `REVIEW:`.
 
 ### Supplied plan
 

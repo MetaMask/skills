@@ -80,23 +80,26 @@ const files = [...new Set([...tracked.flatMap(names), ...untracked])];
 if (files.length === 0) finish('REVIEW: the diff is empty; check the base');
 
 const mentions = (text) => text.toLowerCase().includes(domain.toLowerCase());
-// MetaMask Pay and Confirmations handle every product's transactions, so their own files name a
-// domain's transaction types without touching the domain. Only those words are left out there; any
-// other mention, such as a hook, selector, controller or import path of the domain, still counts.
+// MetaMask Pay and Confirmations handle every product's transactions, so their own files name Perps
+// transaction types without touching Perps. Only the exact forms below are left out there; any other
+// mention, such as a limit, hook, selector, controller or import path of Perps, still counts.
 const PAY_FILE = /(?:^|\/)(?:confirmations|transaction-pay-controller|metrics_properties)\/|^app\/scripts\/lib\/transaction\//u;
-const name = `[${domain[0].toLowerCase()}${domain[0].toUpperCase()}]${domain.slice(1).replace(/[^\w]/gu, '\\$&')}`;
+const TYPE = 'erps(?:Lighter|Relay|Across)?(?:Deposit|Withdraw)(?:AndOrder)?';
 const PAY_WORDS = new RegExp(
   [
-    `\\b(?:TransactionType|PaymentOverride)\\.${name}\\w*`,
-    // isPerpsWithdrawTransaction or perpsDepositMeta, but not usePerpsDeposit or selectPerpsWithdraw.
-    `\\b(?!(?:use|select)[A-Z])\\w*${name}\\w*?(?:Deposit|Withdraw)\\w*`,
-    `\\b\\w*MoneyAccount${name}\\w*`,
-    `\\b${name} (?:deposit|withdraw)\\w*`,
-    `(['"\`])${name}\\1`, // The bare product name, as in an analytics value.
+    `\\bTransactionType\\.p${TYPE}\\b`,
+    '\\bPaymentOverride\\.Perps(?:Lighter)?\\b',
+    `\\bp${TYPE}(?:Meta)?\\b`, // T.perpsDeposit, perpsDepositMeta
+    `\\b(?:is|gen)(?:MoneyAccount)?P${TYPE}(?:Transaction|NotReady)?\\b`, // isPerpsWithdrawTransaction
+    '\\buseIsMoneyAccountPerpsNavigation\\b',
+    // Prose in a comment, not user-facing copy.
+    '(?<=^[ +-]?\\s*(?://|/?\\*)[^\\n]*)\\bPerps (?:deposit|withdraw)(?:s|al|als)?\\b',
+    // The product name as an analytics value or a lookup result, not in a condition or a call.
+    `(?<=(?:presented|selected|\\]): )'perps'|(?<=, )'perps'(?=\\])`,
   ].join('|'),
-  'gu',
+  'gmu',
 );
-const namesDomain = (file, text) => mentions(PAY_FILE.test(file) ? text.replace(PAY_WORDS, '') : text);
+const namesDomain = (file, text) => mentions(domain === 'perps' && PAY_FILE.test(file) ? text.replace(PAY_WORDS, '') : text);
 const touched = files.filter((file) => mentions(file) || owned.some((pattern) => pattern.test(file)));
 if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) changed, such as ${touched[0]}`);
 

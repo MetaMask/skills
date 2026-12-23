@@ -361,6 +361,8 @@ test('no refused finalization lets a retry drop a case, and an unusable index fr
     'a case listed twice': { ...reduced, notExecuted: { visible: gap, conformance: gap } },
     'smoke that did not run': { ...reduced, packages: { conformance: 'conformance' }, notExecuted: { visible: gap } },
   };
+  await clear();
+  assert.match((await f.invokeCli({ ...f.initial, smoke: { caseId: ['visible'], proofTarget: 'rows' } })).stderr, /must be a string/);
   for (const [name, index] of Object.entries(refused)) {
     await clear();
     assert.notEqual((await f.invokeCli(index)).status, 0, name);
@@ -385,9 +387,14 @@ test('no refused finalization lets a retry drop a case, and an unusable index fr
   }
   // An invalid empty list, which an earlier version could leave behind, holds nothing back.
   const suiteScope = path.join(f.artifacts, 'qa-suite/suite-scope.json');
-  await writeFile(suiteScope, json({ ...JSON.parse(await readFile(suiteScope, 'utf8')), cases: [] }));
-  const recovered = await f.invokeCli(f.initial, '--suite', 'retry');
-  assert.equal(recovered.status, 0, recovered.stderr);
+  const empty = json({ ...JSON.parse(await readFile(suiteScope, 'utf8')), cases: [] });
+  for (const [content, ...suite] of [[empty, '--suite', 'retry'], [empty], ['', '--suite', 'again'], ['']]) {
+    for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json', 'retry', 'again']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+    await mkdir(path.dirname(suiteScope));
+    await writeFile(suiteScope, content);
+    const recovered = await f.invokeCli(f.initial, ...suite);
+    assert.equal(recovered.status, 0, recovered.stderr);
+  }
 });
 
 test('a suite directory cannot take the place of the frozen case list', async (t) => {
