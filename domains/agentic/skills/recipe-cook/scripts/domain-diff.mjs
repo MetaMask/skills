@@ -110,7 +110,7 @@ const withoutPayWords = (text, isPatch) =>
       return line.replace(isPatch && !/^[+-]/u.test(line) ? CONTEXT_WORDS : CHANGED_WORDS, '');
     })
     .join('\n');
-const namesDomain = (file, text, isPatch) => mentions(PAY_FILE.test(file) ? withoutPayWords(text, isPatch) : text);
+const namesDomain = (file, text, isPatch) => mentions(domain.toLowerCase() === 'perps' && PAY_FILE.test(file) ? withoutPayWords(text, isPatch) : text);
 const touched = files.filter((file) => mentions(file) || owned.some((pattern) => pattern.test(file)));
 if (touched.length > 0) finish(`REVIEW: ${touched.length} ${domain} file(s) changed, such as ${touched[0]}`);
 

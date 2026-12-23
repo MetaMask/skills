@@ -227,6 +227,17 @@ test('domain-diff keeps the strict rule for every other domain', (t) => {
   assert.match(f.run(), /^REVIEW: /u);
 });
 
+test('domain-diff counts another domain named inside a Perps word in a Pay file', (t) => {
+  const f = checkout(t, { domain: 'relay' });
+  f.write('.agents/skills/mms-relay-review-pr/SKILL.md', 'x\n');
+  f.write('.agents/skills/mms-relay-review-pr/references/owned-paths.json', '{"all":["ui/relay/**"]}');
+  f.write(PAY, '  TransactionType.perpsRelayDeposit,\n');
+  assert.match(f.run(), /^REVIEW: /u);
+  f.git('add', '.');
+  f.git('commit', '-qm', 'pay');
+  assert.match(f.run(), /^REVIEW: /u);
+});
+
 test('domain-diff sees a committed change that an uncommitted edit restores', (t) => {
   for (const staged of [false, true]) {
     const f = checkout(t);
