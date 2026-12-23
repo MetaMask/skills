@@ -9,9 +9,12 @@ import { reselectQa } from './reselect-qa.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+function assertRelative(relative) {
+  assert(typeof relative === 'string' && relative && !path.isAbsolute(relative), 'Expected a relative path');
+  assert(!relative.split(/[\\/]/).some((part) => !part || part === '..' || part === '.'), `${relative} must stay inside the task, without . or .. parts`);
+}
 async function contained(root, relative) {
-  assert(typeof relative === 'string' && relative && !path.isAbsolute(relative));
-  assert(!relative.split(/[\\/]/).some((part) => !part || part === '..' || part === '.'));
+  assertRelative(relative);
   const resolved = await realpath(path.join(root, relative));
   assert(resolved.startsWith(await realpath(root) + path.sep), 'QA evidence escapes the task');
   return resolved;
@@ -127,7 +130,8 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const notExecuted = index.notExecuted ?? {};
   assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
   const caseIds = [...new Set([...Object.keys(index.packages), ...Object.keys(notExecuted)])].sort();
-  assert(path.normalize(suitePath).split(path.sep)[0].toLowerCase() !== FROZEN_CASES, `--suite cannot be ${FROZEN_CASES}: the frozen case list is kept there`);
+  assertRelative(suitePath);
+  assert(suitePath.split(/[\\/]/)[0].toLowerCase() !== FROZEN_CASES, `--suite cannot be ${FROZEN_CASES}: the frozen case list is kept there`);
   const suiteDir = path.join(artifacts, suitePath);
   const suiteScopePath = path.join(suiteDir, 'suite-scope.json');
   // One frozen case list per task, whatever suite directory is named, written before any check that can
@@ -140,18 +144,18 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
       // Earlier versions froze the cases inside each suite directory; every one of those still counts.
       const suiteId = `qa-${path.basename(task)}`;
       const earlier = [];
-      for (const file of await readdir(artifacts, { recursive: true })) {
-        if (path.basename(file) !== 'suite-scope.json') continue;
-        const text = await read(path.join(artifacts, file));
-        const scope = text.trim() ? JSON.parse(text) : { suite_id: suiteId, cases: [] };
-        if (scope.suite_id !== suiteId) continue;
-        earlier.push(...scope.cases.map(({ id }) => id));
-        // An interrupted or refused earlier attempt could leave a scope without cases; it freezes nothing.
-        if (scope.cases.length === 0 && path.join(artifacts, file) === suiteScopePath) await rm(suiteScopePath, { force: true });
+      for (const entry of await readdir(artifacts, { recursive: true, withFileTypes: true })) {
+        if (entry.name !== 'suite-scope.json' || !entry.isFile()) continue;
+        const text = await read(path.join(entry.parentPath ?? entry.path, entry.name));
+        const scope = text.trim() ? JSON.parse(text) : {};
+        if (scope.suite_id === suiteId) earlier.push(...scope.cases.map(({ id }) => id));
       }
       const ids = earlier.length > 0 ? [...new Set(earlier)].sort() : caseIds;
       document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: suiteId, cases: ids.map((id) => ({ id })) };
     }
+    // An interrupted or refused attempt of an earlier version could leave a scope without cases here.
+    const selected = await read(suiteScopePath);
+    if (!selected.trim() || JSON.parse(selected).cases?.length === 0) await rm(suiteScopePath, { force: true });
     freezeRecipeSuiteScope(document);
     assert(document.cases.some(({ id }) => id === index.smoke.caseId), 'Smoke must name a case of the suite');
     await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });

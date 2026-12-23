@@ -147,14 +147,17 @@ test('domain-diff requires the checklist for any domain change, committed or not
 // The words come from metamask-extension #48422 and #48456, which are Pay changes.
 const PAY = 'ui/pages/confirmations/hooks/pay/useMetrics.ts';
 const PAY_LINES = [
-  '  [TransactionType.perpsLighterDepositAndOrder]: 1,',
+  '  TransactionType.perpsLighterDeposit,',
+  "  [TransactionType.perpsLighterDepositAndOrder]: 'perps',",
   "  presented: 'perps',",
-  '  [T.perpsWithdraw, "crypto"],',
+  "  [T.perpsDeposit, 'crypto', 'perps'],",
+  "  const p = run(T.perpsWithdraw, 'crypto');",
   "  [PaymentOverride.PerpsLighter]: 'perps',",
   "import { useIsMoneyAccountPerpsNavigation } from './useIsMoneyAccountPerpsNavigation';",
   "import { isPerpsWithdrawTransaction } from '../../shared/lib/transactions.utils';",
+  '    isMoneyAccountPerpsDeposit,',
   '  // Same-token deposits and Perps withdrawals require a quote',
-  '    const isPerpsWithdrawNotReady = genPerpsDeposit(perpsDepositMeta.id);',
+  '      confirmation: genPerpsDeposit(perpsDepositMeta.id),',
 ];
 
 test('domain-diff skips Pay and Confirmations files that only name Perps transaction types', (t) => {
@@ -169,10 +172,29 @@ test('domain-diff skips Pay and Confirmations files that only name Perps transac
   }
 });
 
+test('domain-diff skips a Pay change next to an unchanged Perps condition, not a change to it', (t) => {
+  const source = (ready, cap) => `const notReady =\n  isPerpsWithdrawTransaction(tx) &&\n  ${ready};\nif (type === TransactionType.perpsDeposit) {\n  open();\n}\nconst cap = isPerpsWithdrawTransaction(tx) ? ${cap} : 1;\n`;
+  for (const [change, expected] of [[source('quoted', 2), /^N\/A: /u], [source('loaded', 3), /^REVIEW: /u]]) {
+    const f = checkout(t);
+    f.write(PAY, source('loaded', 2));
+    f.git('add', '.');
+    f.git('commit', '-qm', 'pay');
+    f.git('branch', '-qf', 'main');
+    f.write(PAY, change);
+    assert.match(f.run(), expected);
+  }
+});
+
 test('domain-diff still requires the checklist when a Pay change reaches Perps code', (t) => {
   const reaches = {
     'a Perps limit': [PAY, 'const perpsWithdrawalLimit = 5000;'],
     'a Perps deposit rule': [PAY, 'const isPerpsDepositLimitReached = amount > 5000;'],
+    'a changed limit behind a predicate': [PAY, 'const max = isPerpsWithdrawTransaction(tx) ? 5000 : 10000;'],
+    'a changed condition on the type': [PAY, 'if (type === TransactionType.perpsDeposit) return null;'],
+    'the same condition reversed': [PAY, 'if (T.perpsDeposit !== type) return null;'],
+    'a predicate that ends a condition': [PAY, '      || isMoneyAccountPerpsDeposit)'],
+    'a number for the type': [PAY, '  [TransactionType.perpsDeposit]: 5000,'],
+    'a new product in an eligibility list': [PAY, "if (['swap', 'perps'].includes(product)) return null;"],
     'a condition on the product': [PAY, "if (product === 'perps') return null;"],
     'a call with the product': [PAY, "navigate(ROUTE, 'perps');"],
     'user-facing copy': [PAY, "const title = 'Perps deposit failed';"],

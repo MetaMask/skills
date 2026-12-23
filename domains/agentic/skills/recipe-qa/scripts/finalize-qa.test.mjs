@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile, copyFile, cp } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile, copyFile, cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -395,14 +395,27 @@ test('no refused finalization lets a retry drop a case, and an unusable index fr
     const recovered = await f.invokeCli(f.initial, ...suite);
     assert.equal(recovered.status, 0, recovered.stderr);
   }
+  // Also once another suite directory has frozen the task's list.
+  for (const name of ['qa-proof.json', 'qa-result.json']) await rm(path.join(f.artifacts, name));
+  await writeFile(suiteScope, empty);
+  const reused = await f.invokeCli(f.initial);
+  assert.equal(reused.status, 0, reused.stderr);
 });
 
 test('a suite directory cannot take the place of the frozen case list', async (t) => {
   const f = await fixture(t);
   for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
-  for (const suite of ['qa-suite-scope.json', './QA-suite-scope.json', 'qa-suite-scope.json/nested']) {
+  for (const suite of ['qa-suite-scope.json', 'QA-suite-scope.json', 'qa-suite-scope.json/nested']) {
     assert.match((await f.invokeCli(f.initial, '--suite', suite)).stderr, /--suite cannot be/, suite);
   }
+  for (const suite of ['./qa-suite-scope.json', '../artifacts/qa-suite-scope.json', '../outside']) {
+    assert.match((await f.invokeCli(f.initial, '--suite', suite)).stderr, /must stay inside the task/, suite);
+  }
+  await assert.rejects(readdir(path.join(f.task, 'outside')), { code: 'ENOENT' });
+  // Only regular files are earlier case lists.
+  await writeFile(path.join(f.root, 'notes.txt'), 'not json');
+  await mkdir(path.join(f.artifacts, 'linked'));
+  await symlink(path.join(f.root, 'notes.txt'), path.join(f.artifacts, 'linked/suite-scope.json'));
   assert.equal((await f.invokeCli(f.initial)).status, 0);
 });
 
