@@ -20,7 +20,7 @@ Prerequisite: `grafana-tempo-queries` for the Tempo side, `sentry-mcp-queries` f
 
 Three consequences drive every diagnosis below:
 
-- **The client's sampled flag and the client's own retention are separate decisions.** The propagated `traceparent` flag tells the backend whether to record; the client's head sampling decides whether the client span is kept. When the flag says record and head sampling drops the client span, the backend records a span whose parent was never stored anywhere — an orphan. This is the normal case at low client sample rates, not an anomaly. The same split happens inside one client with two realms, such as an extension's UI and background: a realm that continues a propagated context as sampled keeps its spans while the originating realm's head sampling drops their parent, so client-side orphans appear in Sentry too.
+- **Read an orphan by the flag its request carried.** An orphan is a backend span whose client parent was never stored. Where the propagated `traceparent` flag is the client's own head decision (a Sentry SDK with `propagateTraceparent`), a `-01` flag means the client kept the parent, so an orphan under it is a defect: the kept span was lost before it reached Sentry, or the header named a span that was never sent. Under a `-00` flag no parent was kept by design, and a span exists only because that backend records regardless of the flag; that is the service's sampler, not a client fault. Only a client whose flag is set apart from its own retention produces orphans under `-01` as a matter of course. The same split appears inside one client with two realms, such as an extension's UI and background, when one realm continues another's context as sampled after the originating realm dropped its span.
 - **A `-00` (not-sampled) flag can suppress the backend span entirely**, because a parent-respecting sampler delegates to "never record" for an unsampled remote parent. No backend span is created at all — different from one being dropped later.
 - **Backend spans reach Sentry only if some span in their trace carries an environment attribute that matches a routing policy.** Tail sampling routes whole traces: one matching span forwards the trace with every service in it. A service that expresses environment under a different attribute name is absent from Sentry only in traces where no other span matches, and is still present in Tempo.
 
@@ -67,11 +67,11 @@ Use when you have a backend trace and want its client context.
 
 ## Procedure — Sentry to Tempo
 
-Use when a Sentry trace looks truncated at the network boundary.
+Use whenever a question depends on the backend half, including when the Sentry trace view already shows backend spans.
 
 1. Take the trace id from the Sentry trace view.
-2. Look for backend spans of that trace in Sentry itself first. If the collector forwards backend spans for that environment, both halves may already be in one place and no cross-store hop is needed. Check presence with an attribute that marks backend spans (a tenant id, for example), not `span.op:http.server`: server spans were 2.9% of backend spans in one measurement, so keying on them can read as none present. Keep `http.server` for the nesting check below.
-3. Otherwise fetch the trace from Tempo by id, with a time window that brackets the client span's timestamp.
+2. Look for backend spans of that trace in Sentry, to learn whether the collector forwarded it. Finding some does not make Sentry's view complete: Sentry can hold a subset of the backend spans Tempo holds for the same trace (1 of 6 for one request), and its trace view does not mark the missing ones. Check presence with an attribute that marks backend spans (a tenant id, for example), not `span.op:http.server`: server spans were 2.9% of backend spans in one measurement, so keying on them can read as none present. Keep `http.server` for the nesting check below.
+3. Fetch the trace from Tempo by id, with a time window that brackets the client span's timestamp.
 4. If Tempo has nothing, the backend either never recorded it (a `-00` flag), or its trace fell outside the tail-sampling policy.
 
 ## Classification
@@ -80,7 +80,7 @@ Use when a Sentry trace looks truncated at the network boundary.
 | --- | --- | --- |
 | Client and backend spans, backend parented on the client's request span | Healthy join; per-hop latency is attributable | — |
 | Client and backend spans, backend parented on an enclosing operation root | Propagation is attaching the wrong parent, so the backend span sits beside its caller instead of beneath it | The client's header-injection path |
-| Backend spans only, client parent referenced but nowhere | Orphan: the flag instructed recording, head sampling discarded the client span. Or no client span was active when the request went out, so the SDK sent a parent id from its scope's propagation context that no span carries | Client sample rate, or decoupling the flag from head sampling, or whether a span is active at the call site |
+| Backend spans only, client parent referenced but nowhere | Orphan. Under `-01`, the kept client span was lost, or no client span was active when the request went out, so the SDK sent a parent id from its scope's propagation context that no span carries. Under `-00`, the backend records regardless of the flag | Under `-01`: client send failures, and whether a span is active at the call site. Under `-00`: the backend's sampler |
 | Client spans only, no backend span anywhere | Either no header was propagated to that host, or the flag was `-00` so the backend never created a span | Propagation targets (`tracePropagationTargets`), then whether `traceparent` is sent at all (`propagateTraceparent`, off by default in the Sentry SDK, since an OpenTelemetry backend does not read Sentry's own `sentry-trace` header), then the flag |
 | Backend in Tempo but not in Sentry when it should be | Environment attribute does not match a forwarding policy | The service's environment tagging |
 | Nothing in either store | Head-sampled out end to end | Expected at low sample rates |
@@ -100,6 +100,8 @@ Node services truncate span starts to whole milliseconds, because the OpenTeleme
 - **Time windows differ per store.** Tempo retention is typically much shorter than Sentry's, so an older trace legitimately exists in one and not the other. Confirm the window before concluding a half is missing.
 - **Window a parent lookup on the parent, not the child.** A parent starts before its child, so a window that opens at the child's start excludes the parent by construction and manufactures a false orphan.
 - **Client-observed duration includes time no span records.** An `http.client` span also holds time in any tier that emits no spans, such as a CDN in front of the backend, and time queued for a connection once Chrome's six-connections-per-origin limit is full.
+- **For slowness, compare against the load balancer before reaching for a trace.** A load balancer's target response time (for an AWS ALB, `TargetResponseTime` per target group) measures the backend from the load balancer onward. Its percentiles beside the client `http.client` percentiles place the time before or after the load balancer for all traffic; a joined trace places it for one request.
+- **Failed requests are the likeliest to have a backend half.** A tail-sampling policy that keeps every trace with an error span, plus a baseline share of the rest, keeps failures at a far higher rate than successes. Read the collector's policy before reading a missing backend half as unrecorded.
 - **Verify credentials on both sides first.** A Grafana token without datasource scope and an out-of-scope Sentry token both present as empty results, which read as "no data" rather than as "not allowed". Confirm each side returns something before concluding a half is missing.
 - **A relative time window on a shared link expires.** Pin absolute ranges when the link needs to outlive the incident.
 - **One sampling decision can be shared across a long-lived trace id.** If a client reuses a trace id across many operations, the proportion of spans marked sampled will not match the nominal client rate; do not read that ratio as an effective sample rate.
