@@ -136,3 +136,40 @@ test('domain docs open only after domain-diff asks for the review', () => {
   assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /Do not read a domain's docs[^\n]*only after `domain-diff\.mjs` prints `REVIEW:`/);
   assert.match(readFileSync(path.join(cook, 'references/team-libraries.md'), 'utf8'), /Only `REVIEW:` opens the domain's review material/);
 });
+
+test('dev and fix-bug templates check AC verdicts at the recipe run, order ui.wait_for after an input, and leave passing recipes alone', () => {
+  const files = markdownFiles(templates).filter(file => /^(dev|fix-bug)[\\/]/.test(path.relative(templates, file)));
+  assert.equal(files.length, 8);
+  for (const file of files) {
+    const all = steps(readFileSync(file, 'utf8'));
+    const one = pattern => {
+      const found = all.filter(({ title }) => pattern.test(title));
+      assert.equal(found.length, 1, `${file}: ${pattern} matched ${found.length} steps`);
+      return found[0];
+    };
+    const run = one(/\. Run the (recorded recipe|recipe and inspect|recorded after recipe|required recipe)/);
+    const coverage = one(/Record coverage and per-AC/);
+    assert.ok(all.indexOf(run) < all.indexOf(one(/Self-review/)), `${file}: the run precedes review`);
+    // Last in its step, so it reads the verdicts of the run above it.
+    assert.match(run.body.at(-1), /^ {2}Before marking this step, run `[^`]*acceptance-cli <task> list`\..*`null`, `missing`, `weak` or `failed`.*rerun now/, file);
+    assert.match(coverage.body.join('\n'), /never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning/, file);
+    const drafts = all.filter(({ title }) => /\. (Draft the (baseline )?recipe|Write the fixed-behavior after recipe)/.test(title));
+    assert.equal(drafts.length, /fix-bug[\\/](extension|mobile|terminal)/.test(file) ? 2 : 1, file);
+    for (const { title, body } of drafts) assert.match(body.join('\n'), /`ui\.wait_for` proves an AC only after an earlier input action.*navigation does not count/, `${file}: ${title}`);
+  }
+});
+
+test('proof rules name every input action the engine accepts before a ui.wait_for proof', () => {
+  const rules = readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8');
+  const section = heading => rules.split(`### ${heading}\n`)[1]?.split('\n### ')[0] ?? '';
+  // PROOF_INPUT_ACTIONS in the harness runner's evidence/assertions.
+  const listed = section('`ui.wait_for` needs an earlier input').split('\n').find(line => line.includes('counts a passing'));
+  assert.deepEqual([...listed.split('same run:')[1].matchAll(/`(ui\.\w+)`/g)].map(([, action]) => action).sort(),
+    ['ui.drag', 'ui.key_press', 'ui.long_press', 'ui.press', 'ui.set_input', 'ui.swipe']);
+  assert.match(listed, /Navigation[^.]*do not count/);
+  assert.match(section('Verdict check after the run'), /before marking its step, run `[^`]*acceptance-cli <task> list`/);
+  assert.match(rules, /Shape scores[^\n]*never rewrite or rerun a passing recipe/);
+  const skill = readFileSync(path.join(cook, 'skill.md'), 'utf8');
+  assert.match(skill, /proves an AC only after an earlier input action[^\n]*navigation does not count/);
+  assert.match(skill, /never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning/);
+});

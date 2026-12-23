@@ -42,6 +42,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 9. Draft the baseline recipe in reuse order
   Draft `artifacts/recipe.json` asserting fixed behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing). When `recipe-decision.json` sets `required: false`, use a headless `command` driver through the public API.
   Headless controller/venue/benchmark recipe only (no UI/client click-to-ACK captures); unit/regression tests come in Validate (rules: proof-rules.md, Plan and baseline).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 10. Probe setup and retain the failing baseline run [PROOF: artifacts/recipe-baseline-run]
   Probe reused recipe entry/setup boundaries with a short bound (if using a `tsx` `command` proof, run `yarn build` first if workspace `dist/` outputs are missing), then run into `<task>/artifacts/recipe-baseline-run` with `--json`.
   Require failure at the reported bug's AC assertion, also when the decision sets `required: false`: with no library recipe, use a headless `command` proof through the public API. Focused tests are never the baseline proof for a runtime claim.
@@ -67,6 +68,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 16. Run the required recipe [OPTIONAL: the proof decision records no recipe requirement]
   When the decision requires proof, `<task>/mm-harness run <task>/artifacts/recipe.json --json`; it must pass (rules: proof-rules.md, Runtime proof).
   On setup failures, inspect retained state/logs and repair drift with `--heal auto`; never weaken assertions.
+  Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
 - [ ] 17. Run the domain smoke when applicable [OPTIONAL: the project declares no domain smoke]
 
 ## Review
@@ -85,6 +87,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 21. Record coverage and per-AC acceptance verdicts
   Write recipe coverage and quality only when `artifacts/recipe.json` exists; every AC still needs a verdict (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
+  When every registered worker AC is covered, never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning; the scores stay in `recipe-quality.json`.
 - [ ] 22. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md` with the root cause, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write the media-free `artifacts/evidence-manifest.json`, `artifacts/report.md` (including a contract impact matrix when public contracts change) and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).

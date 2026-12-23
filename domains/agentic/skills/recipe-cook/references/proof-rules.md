@@ -41,7 +41,7 @@ Apply the sections for this flow and platform at each step.
 - Mobile/Extension: choose the most defensible approach without pausing. Before editing existing UI, capture comparable `before-*` evidence on the same route, state, target and viewport. For purely additive work, write `Baseline: N/A. additive` in TASK.md.
 - Draft the recipe file and require `mm-harness run <recipe> --plan` PASS.
 - Run it before implementation with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; require failure at the first new-behavior AC assertion, not setup, before marking the recipe gate. Mobile/Extension bug fixes follow Bug fixing instead: their baseline asserts the buggy behavior.
-- Place regression guards before the first new-behavior AC; guards must pass before and after implementation. If every AC is a guard, require the baseline run to pass end to end.
+- Place regression guards before the first new-behavior AC, but after the first input when they use `ui.wait_for`; guards must pass before and after implementation. If every AC is a guard, require the baseline run to pass end to end.
 - Record the recipe path and command, including for visual/mixed proof. Implement only after the recipe gate is marked PASS.
 - For a flag-gated UI change, capture flag-off then flag-on state before the first new-behavior node and declare two before/after pairs.
 
@@ -84,6 +84,20 @@ Apply the sections for this flow and platform at each step.
 - At a rerun or no-rerun step, rerun proof when proven behavior changed. When the task authorizes commits, check the selected attempt's `product-provenance.json` and recapture final PR proof if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Update the evidence manifest to the selected attempt's paths.
 - Without commit authorization, proof from the uncommitted change is accepted while the source stays unchanged; never commit to satisfy the finish gate. Run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>`: it writes `artifacts/no-rerun.md` when no source file changed since the selected attempt started, else prints `RERUN:`. When only comments, docs or tests changed since, write the note yourself in the format the gate reads: a line `Decision: no-rerun`, then a line `Reason: <files changed and why they cannot affect the proven behavior>`.
 - When the task registers no ACs, declare proof targets as `kind: "qa-check"` (`qa-case` in QA) and map claims in `recipe-coverage.md`; `acceptance` targets are refused with 'Claim AC-1 is not registered by the task'.
+
+### Verdict check after the run
+
+- As soon as the recipe run ends, and before marking its step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. The run itself writes the verdicts, so nothing later in the checklist can add a missing one.
+- `null`, `missing`, `weak` or `failed` on a registered worker AC means the recipe did not prove it. Find the node that should, fix it and rerun now. Finding it at the coverage step costs another recording plus the review and CI steps in between.
+- `awaiting-review` is expected on a `visual`, `mixed` or `review` AC once its evidence is read. An AC the runtime cannot reach stays unbound with its gap recorded (Coverage and finish).
+- After any later rerun, make the same check before marking the step again.
+
+### `ui.wait_for` needs an earlier input
+
+- The engine counts a passing `ui.wait_for` as proof only when one of these actions already passed earlier in the same run: `ui.press`, `ui.long_press`, `ui.key_press`, `ui.set_input`, `ui.swipe` or `ui.drag`. Navigation, setup, screenshots and lifecycle actions do not count.
+- So never bind an AC to a `ui.wait_for` placed before the first user action. This includes `expected: absent` checks such as "the banner is not shown", and regression guards that open the recipe. The node passes, but the AC gets no proof.
+- `--plan` passes with the wrong order: it only checks that the recipe has an input action somewhere. Check the order yourself before recording.
+- Put a real step of the user flow first, such as pressing the tab or row that opens the screen, instead of navigating there directly. When the flow has no input, prove the state with `assert_output` on an observation of this run. Never add a meaningless press to satisfy the rule.
 
 ### UI evidence
 
@@ -140,6 +154,7 @@ Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - UI verdicts are PROVEN/WEAK/UNTESTABLE/MISSING. Check bug-fix rows against the selected attempt's `trace.json`; failed nodes are never PROVEN. Fix WEAK/MISSING proof and rerun.
 - Include `What this recipe does NOT prove`, ending with `Overall recipe coverage: <N>/<M> ACs PROVEN (untestable: <list or "none">, weak: 0, missing: 0)`.
 - Build `artifacts/recipe-quality.json` through Cook's [Finish instructions](../skill.md#finish). Never pass UI WEAK/MISSING rows, development assertions that also pass before implementation, or bug-fix recipes that pass with the fix reverted.
+- Shape scores (`short`, `composed`, `parameterized`) are advice. When every registered worker AC is covered, never rewrite or rerun a passing recipe to raise them, even if the task text or the feedback command suggests it: the scores stay recorded in `recipe-quality.json`, and one line in `recipe-coverage.md` says why the target was not reached. Shape them while drafting, before the recorded run.
 - Core bug fixes write recipe coverage/quality when `artifacts/recipe.json` exists; non-recipe AC verdicts remain required.
 - List all ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`.
 - Render the engine-owned coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`; reconcile it with the retained recipe assertions and coverage rows.

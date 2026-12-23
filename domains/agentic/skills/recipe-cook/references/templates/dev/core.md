@@ -48,6 +48,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Run it with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; it must fail at the first new-behavior AC assertion, not setup. If every AC is a regression guard, it must pass end to end instead.
   Record the recipe path and command. Implement only after this gate is marked PASS.
   Headless controller/venue/benchmark recipe only (no UI/client click-to-ACK captures); unit/regression tests come in Validate (rules: proof-rules.md, Plan and baseline).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 
 ## Implement
 - [ ] 11. Implement the gated, AC-mapped change
@@ -62,6 +63,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 14. Run the recipe and inspect state and logs [PROOF: artifacts/recipe-runs]
   `<task>/mm-harness run <task>/artifacts/recipe.json --json` (rules: proof-rules.md, Runtime proof).
   On setup failures, inspect retained state/logs and repair drift with `--heal auto`; never weaken assertions.
+  Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
 
 ## Review
 - [ ] 15. Self-review the full diff
@@ -80,6 +82,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 18. Record coverage and per-AC acceptance verdicts
   Write `artifacts/recipe-coverage.md` and build `artifacts/recipe-quality.json` (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
+  When every registered worker AC is covered, never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning; the scores stay in `recipe-quality.json`.
 - [ ] 19. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md`, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write the media-free `artifacts/evidence-manifest.json`, `artifacts/report.md` (including a contract impact matrix when public contracts change) and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
