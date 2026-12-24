@@ -12,13 +12,16 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
   Read `<task>/inputs/handoff.json` and confirm its checklist path is this CHECKLIST.md; never rewrite it. Mark this step before doing anything else.
-- [ ] 2. Capture the ACs and bind the recorded harness
-  Record the summary and ACs in TASK.md, verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
+- [ ] 2. Capture the ACs and bind the recorded harness [PROOF: artifacts/recipe-acs.md]
+  Append the summary and ACs to TASK.md, one list item per AC under `## Recipe ACs`, with the file-edit tool (a failed shell heredoc loses them unnoticed).
+  Run `.agents/skills/mms-recipe-cook/scripts/record-acs.mjs <task>`: it refuses a missing or empty section, else writes `artifacts/recipe-acs.md`. Check that it printed every AC, and plan around any `NO REVIEWER:` notice.
+  Verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
   Mark this step before any source investigation. Investigate only this checkout and the reference checkouts listed in the task inputs; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
   Follow `/mms-recipe-harness`: doctor/status/launch/verify for this checkout only; CDP must be reachable.
   Require `artifacts/sandbox.json` with `ready: true`; a fresh record from this task's preparation is enough.
+  Run `.agents/skills/mms-recipe-cook/scripts/check-recorder.mjs`; after `NO RECORDER:`, follow its lines at every later recipe step.
 - [ ] 4. Discover loaded harness recipes, actions and test accounts
   Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
   Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
@@ -26,6 +29,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
 - [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
+  Never add `Co-Authored-By` or other AI attribution to a commit, even when the agent's defaults say to.
 
 ## Plan
 - [ ] 6. Write the approach [PROOF: artifacts/approach.md]
@@ -47,42 +51,72 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Run it with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; it must fail at the first new-behavior AC assertion, not setup. If every AC is a regression guard, it must pass end to end instead.
   Record the recipe path and command. Implement only after this gate is marked PASS.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 
 ## Implement
 - [ ] 12. Implement the gated, AC-mapped change
   Do not edit product source until step 11 is marked. Keep it AC-mapped and reuse domain helpers; new interactive elements get `data-testid` (rules: proof-rules.md, Implementation and checks).
-- [ ] 13. Changed-file CI [DETERMINISTIC: ci.local_check]
-  Call `<task>/mark 13`; the engine runs the frozen check. Read and fix failures, then repeat this mark. Do not launch validation commands.
 
 ## Validate
-- [ ] 14. Run the recorded recipe [PROOF: artifacts/recipe-runs]
+- [ ] 13. Write regression tests
+  Follow `/mms-extension-testing` (rules: proof-rules.md, Tests).
+- [ ] 14. Changed-file CI [DETERMINISTIC: ci.local_check]
+  When the task authorizes commits, commit the change and its tests first; a later commit makes the receipt stale.
+  Call `<task>/mark 14`; the engine runs the frozen check. Read the receipt and fix failures. Repeat its mark after source or test changes. Do not launch validation commands.
+- [ ] 15. Run the recorded recipe [PROOF: artifacts/recipe-runs]
   Reload with `mm-harness doctor --expect-live`; run `mm-harness launch --verify` if the extension stopped responding (rules: proof-rules.md, Extension runtime).
   `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Runtime proof).
-- [ ] 15. Pass the visual evidence gate
+  Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
+- [ ] 16. Pass the visual evidence gate
   Read every visual/mixed PNG: the claimed target is visible, unclipped and not a generic home or empty screen (rules: proof-rules.md, UI evidence).
-  Accept capture-helper screenshots only. Fix insufficient evidence and rerun instead of shipping a caveat.
-- [ ] 16. Write regression tests and inspect the CI receipt
-  Follow `/mms-extension-testing` (rules: proof-rules.md, Tests).
-  Read the step 13 receipt. Repeat its mark after source or test changes.
+  Accept capture-helper screenshots only, or harness `ui.screenshot` captures after `NO RECORDER:`. Fix insufficient evidence and rerun instead of shipping a caveat.
 
 ## Review
 - [ ] 17. Self-review the full diff
   Run `/mms-review-pr non-interactive` on this checkout (rules: proof-rules.md, Self-review).
   Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped areas in `artifacts/review.md`.
-  Fix findings here; repeat `<task>/mark 13` after source or test changes.
+  Fix findings here; repeat `<task>/mark 14` after source or test changes.
 - [ ] 18. Run the domain review
-  Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
+  Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task> --base <sha>` with the base recorded in self-review. When it prints `N/A: ...` (no domain, no review skill, or a diff that touches nothing of domain D), copy that line to `artifacts/review.md` and mark this step; repeat any `NOTICE:` line in the final report (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 18 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 - [ ] 19. Rerun proof or record no-rerun
-  Rerun the recipe when proven behavior changed; otherwise record an explicit no-rerun decision (rules: proof-rules.md, Runtime proof).
+  Rerun the recipe when proven behavior changed. Then run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>`: completion refuses uncommitted proof without the `artifacts/no-rerun.md` it writes. Follow any `RERUN:` (rules: proof-rules.md, Runtime proof).
+  After any rerun, even of an unchanged recipe, run `<task>/mark 15` again once its evidence is read, or completion fails with `TASK_ARTIFACT_CONTRACT_FAIL` (rules: proof-rules.md, Runtime proof).
 
 ## Finish
 - [ ] 20. Record coverage and per-AC acceptance verdicts
   Write `artifacts/recipe-coverage.md` and build `artifacts/recipe-quality.json` (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
+  When every registered worker AC is covered, never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning; the scores stay in `recipe-quality.json`.
 - [ ] 21. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md`, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/evidence-manifest.json` with PROVEN visual evidence only, and `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish).
-  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
+  Write `artifacts/learnings.md` in Learnings v1. It is Markdown, not JSON. With nothing to report it is the header and `- None`. Otherwise write one entry per failure in this run likely to recur, copied from this block with every field of its kind and no other; delete the kinds you do not use.
+
+  ```md
+  # Learnings v1
+
+  - add: <one-line lesson: a check no review rule covers>
+    evidence: <repo> <path>:<line>
+    examined: <rules file>.md#<section-anchor>
+    confirmation: none
+  - edit: <one-line lesson: a review rule that missed or misfired>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - retire: <one-line lesson: a review rule that should go>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - recipe-broken: <one-line lesson: a recipe defect, not a product defect>
+    recipe: <recipe file>#<node id>
+    failed: artifacts/<path>:<line>
+  - recipe-missing: <one-line lesson: a criterion no recipe covers>
+    criterion: <one line>
+    searched: <one line>
+  - workflow: <one-line lesson: a template, tool or setup step; no fields>
+  ```
+
+  `confirmation` is `none`, `run <other run id> <path>:<line>` or `fix <owner>/<repo>#<number>`, never this run's own report. Each value stays on one line; `evidence` and `examined` take several, separated by commas.
   Finish with `<task>/mark complete --mark-last`.

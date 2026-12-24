@@ -26,21 +26,21 @@ Reference: [SKILL.md](../SKILL.md) · [Writing Tests](writing-tests.md) · [Harn
 # Run a single file
 yarn jest -c jest.config.integration.js \
   app/components/UI/Perps/hooks/usePerpsFlipPosition.integration.test.ts \
-  --runInBand --silent --coverage=false
+  --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Run a specific test by name
-yarn jest -c jest.config.integration.js <file> -t "rejects a market order" --runInBand --silent --coverage=false
+yarn jest -c jest.config.integration.js <file> -t "rejects a market order" --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Watch mode
-yarn jest -c jest.config.integration.js <file> --watch
+yarn jest -c jest.config.integration.js <file> --watch --watchman=false
 
 # Coverage on the controller / provider you're exercising (NOT on the test file)
 yarn jest -c jest.config.integration.js <test-path> \
   --coverage \
-  --collectCoverageFrom="app/controllers/perps/providers/HyperLiquidProvider.ts"
+  --collectCoverageFrom="app/controllers/perps/providers/HyperLiquidProvider.ts" --watchman=false --forceExit
 
 # All integration tests
-yarn jest -c jest.config.integration.js
+yarn jest -c jest.config.integration.js --watchman=false --forceExit
 ```
 
 **Why `--collectCoverageFrom` is needed for focused coverage:** Point coverage at the controller / provider / service whose behavior the test exercises, rather than at the test file.
@@ -261,14 +261,14 @@ expect(provider.state.publicField).toBe('value');
 
 ```bash
 # Run a single integration test
-yarn jest -c jest.config.integration.js <path> --runInBand --silent --coverage=false
+yarn jest -c jest.config.integration.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Run all integration tests
-yarn jest -c jest.config.integration.js
+yarn jest -c jest.config.integration.js --watchman=false --forceExit
 
 # Coverage on the controller / provider exercised
 yarn jest -c jest.config.integration.js <test-path> \
-  --coverage --collectCoverageFrom="<production-path>"
+  --coverage --collectCoverageFrom="<production-path>" --watchman=false --forceExit
 
 # Lint check
 yarn eslint <path/to/test.ts>

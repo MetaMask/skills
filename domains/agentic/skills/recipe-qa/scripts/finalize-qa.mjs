@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,9 +9,12 @@ import { reselectQa } from './reselect-qa.mjs';
 
 const json = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
+function assertRelative(relative) {
+  assert(typeof relative === 'string' && relative && !path.isAbsolute(relative), 'Expected a relative path');
+  assert(!relative.split(/[\\/]/).some((part) => !part || part === '..' || part === '.'), `${relative} must stay inside the task, without . or .. parts`);
+}
 async function contained(root, relative) {
-  assert(typeof relative === 'string' && relative && !path.isAbsolute(relative));
-  assert(!relative.split(/[\\/]/).some((part) => !part || part === '..' || part === '.'));
+  assertRelative(relative);
   const resolved = await realpath(path.join(root, relative));
   assert(resolved.startsWith(await realpath(root) + path.sep), 'QA evidence escapes the task');
   return resolved;
@@ -90,8 +93,23 @@ async function importHarnessModule(root, label, bundledCandidates) {
   throw new Error(`Locked harness is missing built ${label} module (${bundledCandidates.join(' or ')})`);
 }
 
+const FROZEN_CASES = 'qa-suite-scope.json';
+const VERDICTS = ['PASS', 'PASS WITH GAPS', 'FAIL'];
+const NOT_EXECUTED_REASONS = ['prerequisite_missing', 'needs_manual'];
+
+/** Whether the run executed an assertion for this target, by the harness's own proof rules. */
+function reachedAssertion({ runner, normalizeRecipeRef }, { recipe, trace, manifest, recipeResolution, resolvedRecipes }, target) {
+  const { collectProofNodes, executedProofIndex } = runner;
+  assert([collectProofNodes, executedProofIndex, normalizeRecipeRef].every((item) => typeof item === 'function'), 'The locked harness cannot check a failed smoke case; update it');
+  const documents = new Map(recipeResolution.dependencies.map(({ ref, digest }) => [normalizeRecipeRef(ref), resolvedRecipes[digest]]));
+  const nodes = collectProofNodes(recipe, documents);
+  const entries = Array.isArray(trace) ? trace : trace.entries;
+  return [...nodes].some(([id, node]) => node.proves?.includes(target) && executedProofIndex(id, nodes, entries, manifest.artifacts) !== null);
+}
+
 /** Assemble the standard suite and task index from actual retained run packages. */
-export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly = false, reselection) {
+export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly = false, reselection, verdict = 'PASS') {
+  assert(VERDICTS.includes(verdict), `--verdict must be one of: ${VERDICTS.join(', ')}`);
   task = await realpath(task);
   const artifacts = path.join(task, 'artifacts');
   const resultPath = path.join(artifacts, 'qa-proof.json');
@@ -101,14 +119,48 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   const { verifyHarness } = await import(pathToFileURL(path.join(skillRoot, ownName.replace(/recipe-qa$/, 'recipe-cook'), 'scripts/verify-harness.mjs')).href);
   const lock = await verifyHarness(task);
   const engineRoot = await resolveEngineRoot(task, lock);
-  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = await importHarnessModule(engineRoot, 'runner', ['dist/engine/runner/index.js']);
-  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
+  const runner = await importHarnessModule(engineRoot, 'runner', ['dist/engine/runner/index.js']);
+  const { freezeRecipeSuiteScope, finalizeRecipeSuite } = runner;
+  const { digestRecipeDocument, RECIPE_SUITE_SCOPE_SCHEMA_URL, validateRecipeArtifactPackage, normalizeRecipeRef } = await importHarnessModule(engineRoot, 'core', ['dist/core/index.js', 'dist/engine/core/index.js']);
   const { validateRuntimeProof } = await importHarnessModule(engineRoot, 'harness', ['dist/engine/cli/harness/index.js']);
   assert.equal(typeof validateRuntimeProof, 'function', 'The locked harness must provide portable runtime proof validation');
   const source = await json(path.join(artifacts, 'qa-scope.json'));
   assert(record(index.packages) && record(index.smoke), 'Expected packages and smoke index');
+  assert(typeof index.smoke.caseId === 'string', 'smoke.caseId must be a string');
+  const notExecuted = index.notExecuted ?? {};
+  assert(record(notExecuted), 'notExecuted must map each case id to { reason_class, detail }');
+  const caseIds = [...new Set([...Object.keys(index.packages), ...Object.keys(notExecuted)])].sort();
+  assertRelative(suitePath);
+  assert(suitePath.split(/[\\/]/)[0].toLowerCase() !== FROZEN_CASES, `--suite cannot be ${FROZEN_CASES}: the frozen case list is kept there`);
   const suiteDir = path.join(artifacts, suitePath);
   const suiteScopePath = path.join(suiteDir, 'suite-scope.json');
+  // One frozen case list per task, whatever suite directory is named, written before any check that can
+  // refuse a listed case: a retry may change the verdict or the suite, never drop a case.
+  async function freezeTaskCases() {
+    const frozenPath = path.join(artifacts, FROZEN_CASES);
+    const read = (file) => readFile(file, 'utf8').catch((error) => { if (error.code !== 'ENOENT' && error.code !== 'EISDIR') throw error; return ''; });
+    let document = await read(frozenPath).then((text) => text && JSON.parse(text));
+    if (!document) {
+      // Earlier versions froze the cases inside each suite directory; every one of those still counts.
+      const suiteId = `qa-${path.basename(task)}`;
+      const earlier = [];
+      for (const entry of await readdir(artifacts, { recursive: true, withFileTypes: true })) {
+        if (entry.name !== 'suite-scope.json' || !entry.isFile()) continue;
+        const text = await read(path.join(entry.parentPath ?? entry.path, entry.name));
+        const scope = text.trim() ? JSON.parse(text) : {};
+        if (scope.suite_id === suiteId) earlier.push(...scope.cases.map(({ id }) => id));
+      }
+      const ids = earlier.length > 0 ? [...new Set(earlier)].sort() : caseIds;
+      document = { $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: suiteId, cases: ids.map((id) => ({ id })) };
+    }
+    // An interrupted or refused attempt of an earlier version could leave a scope without cases here.
+    const selected = await read(suiteScopePath);
+    if (!selected.trim() || JSON.parse(selected).cases?.length === 0) await rm(suiteScopePath, { force: true });
+    freezeRecipeSuiteScope(document);
+    assert(document.cases.some(({ id }) => id === index.smoke.caseId), 'Smoke must name a case of the suite');
+    await writeFile(frozenPath, JSON.stringify(document, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+    return json(frozenPath);
+  }
   // A smoke check validates a partial index without freezing the final suite.
   let scopeDocument;
   if (checkOnly) {
@@ -116,17 +168,17 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   } else if (reselection) {
     scopeDocument = await json(await contained(artifacts, `${reselection.previous.suitePath}/suite-scope.json`));
   } else {
-    await access(suiteScopePath).catch(async (error) => {
-      if (error.code !== 'ENOENT') throw error;
-      await mkdir(suiteDir, { recursive: true });
-      const cases = Object.keys(index.packages).sort().map((id) => ({ id }));
-      await writeFile(suiteScopePath, JSON.stringify({ $schema: RECIPE_SUITE_SCOPE_SCHEMA_URL, suite_id: `qa-${path.basename(task)}`, cases }, null, 2) + '\n', { flag: 'wx' });
-    });
+    await mkdir(suiteDir, { recursive: true });
     await contained(artifacts, suitePath);
-    scopeDocument = await json(suiteScopePath);
+    scopeDocument = await freezeTaskCases();
   }
   const scope = freezeRecipeSuiteScope(scopeDocument);
-  assert.deepEqual(Object.keys(index.packages).sort(), scope.scope.cases.map((item) => item.id).sort());
+  assert.deepEqual(caseIds, scope.scope.cases.map((item) => item.id).sort(), 'The index must name exactly the cases of the frozen suite, as packages or notExecuted');
+  for (const [id, row] of Object.entries(notExecuted)) {
+    assert(NOT_EXECUTED_REASONS.includes(row?.reason_class) && typeof row.detail === 'string' && row.detail.trim(), `notExecuted case ${id} needs reason_class ${NOT_EXECUTED_REASONS.join(' or ')} and a detail`);
+  }
+  assert(verdict !== 'PASS' || Object.keys(notExecuted).length === 0, 'Cases that did not run need --verdict "PASS WITH GAPS" or FAIL');
+  assert(!Object.keys(notExecuted).some((id) => Object.hasOwn(index.packages, id)), 'A case cannot be both executed and not executed');
   assert(Object.hasOwn(index.packages, index.smoke.caseId) && index.smoke.proofTarget, 'Smoke must name a declared case and proof target');
   if (reselection) {
     assert.deepEqual(reselection.previous.source, { baseSha: source.baseSha, headSha: source.headSha }, 'QA source changed');
@@ -137,6 +189,7 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     assert.deepEqual(Object.keys(index.packages).sort(), Object.keys(reselection.previous.packages).sort(), 'QA case selection changed');
   }
   const resolutions = [];
+  const failed = [];
   for (const [id, relative] of Object.entries(index.packages)) {
     const directory = await contained(artifacts, relative);
     const [recipe, summary, trace, manifest, recipeResolution] = await Promise.all(
@@ -152,17 +205,32 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
       await contained(directory, artifact.path);
       artifactPaths.push(artifact.path);
     }
-    validateRuntimeProof({ recipe, summary, trace, manifest, recipeResolution, resolvedRecipes, artifactPaths }, id === index.smoke.caseId ? index.smoke.proofTarget : undefined);
+    const bundle = { recipe, summary, trace, manifest, recipeResolution, resolvedRecipes, artifactPaths };
+    const smokeTarget = id === index.smoke.caseId ? index.smoke.proofTarget : undefined;
+    if (summary.status !== 'pass' && verdict === 'FAIL') {
+      // Without a pass there is no passing proof to check, but the evidence must still be a complete package.
+      const checked = validateRecipeArtifactPackage(bundle);
+      assert.equal(checked.status, 'valid', `QA case ${id} has an invalid package: ${JSON.stringify(checked.findings)}`);
+      assert(!checkOnly || summary.status === 'fail', `QA case ${id} ended ${summary.status}, neither pass nor fail: replay it within budget, or report BLOCKED`);
+      assert(!smokeTarget || recipe.proofTargets?.some((target) => target.id === smokeTarget), 'Smoke target is absent from recipe');
+      assert(!smokeTarget || reachedAssertion({ runner, normalizeRecipeRef }, bundle, smokeTarget), 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
+      if (summary.status === 'fail') failed.push(id);
+    } else {
+      assert(summary.status !== 'fail', `QA case ${id} failed: replay it within budget, or seal the failure with --verdict FAIL`);
+      validateRuntimeProof(bundle, smokeTarget);
+    }
     if (reselection) assert.equal(summary.status, 'pass', `QA case ${id} has no passing attempt`);
     resolutions.push({ id, kind: 'verdict', result: { status: summary.status, summaryPath: path.join(directory, 'summary.json') } });
   }
-  if (checkOnly) return { status: 'pass', packages: Object.keys(index.packages), smoke: index.smoke };
-  if (reselection) {
-    await mkdir(suiteDir);
-    await writeFile(suiteScopePath, JSON.stringify(scope.scope, null, 2) + '\n', { flag: 'wx' });
-  }
+  if (checkOnly) return { status: failed.length > 0 ? 'fail' : 'pass', packages: Object.keys(index.packages), smoke: index.smoke };
+  if (reselection) await mkdir(suiteDir);
+  await writeFile(suiteScopePath, JSON.stringify(scope.scope, null, 2) + '\n', { flag: 'wx' }).catch((error) => { if (error.code !== 'EEXIST') throw error; });
+  assert.equal(digestRecipeDocument(freezeRecipeSuiteScope(await json(suiteScopePath)).scope), digestRecipeDocument(scope.scope), 'The suite directory holds another scope');
+  for (const [id, { reason_class, detail }] of Object.entries(notExecuted)) resolutions.push({ id, kind: 'not_executed', reason_class, detail });
   await finalizeRecipeSuite({ scope, resolutions, outputDir: suiteDir });
   const result = { version: 1, source: { baseSha: source.baseSha, headSha: source.headSha }, suitePath, scope: { path: 'qa-scope.json', digest: digestRecipeDocument(source), suiteDigest: digestRecipeDocument(scope.scope) }, packages: index.packages, smoke: index.smoke };
+  // A passing result keeps its existing shape. Any other names its verdict, so it cannot read as a pass.
+  if (verdict !== 'PASS') Object.assign(result, { verdict, failed, notExecuted });
   // A warm run names the prior head its drafts came from; every package above was still proved at this head.
   if (record(source.priorQa)) {
     result.priorQa = {
@@ -188,12 +256,12 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
   return resultPath;
 }
 
-const USAGE = 'Usage: finalize-qa --task <task-dir> --index <packages-and-smoke.json> [--suite qa-suite] [--check-only | --reselect]';
+const USAGE = 'Usage: finalize-qa --task <task-dir> --index <packages-and-smoke.json> [--suite qa-suite] [--verdict "PASS WITH GAPS"|FAIL] [--check-only | --reselect]\n--check-only accepts --verdict FAIL for a smoke case that failed its assertion.';
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   let values;
   try {
-    ({ values } = parseArgs({ options: { task: { type: 'string' }, index: { type: 'string' }, suite: { type: 'string' }, 'check-only': { type: 'boolean' }, reselect: { type: 'boolean' }, help: { type: 'boolean' } } }));
+    ({ values } = parseArgs({ options: { task: { type: 'string' }, index: { type: 'string' }, suite: { type: 'string' }, verdict: { type: 'string' }, 'check-only': { type: 'boolean' }, reselect: { type: 'boolean' }, help: { type: 'boolean' } } }));
   } catch (error) {
     if (error.code !== 'ERR_PARSE_ARGS_UNKNOWN_OPTION' && error.code !== 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') throw error;
     console.error(`${error.message}\n${USAGE}`);
@@ -206,10 +274,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     process.exit(2);
   } else {
     assert(!values.reselect || (!values['check-only'] && !values.suite), '--reselect cannot be combined with --check-only or --suite');
+    assert(!values.verdict || (!values.reselect && (!values['check-only'] || values.verdict === 'FAIL')), '--verdict cannot be combined with --reselect, and --check-only accepts only FAIL');
     const index = await json(values.index);
     const result = values.reselect
       ? await reselectQa(values.task, index, finalizeQa)
-      : await finalizeQa(values.task, index, values.suite, values['check-only'] === true);
+      : await finalizeQa(values.task, index, values.suite, values['check-only'] === true, undefined, values.verdict);
     console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+    // `complete` would record the run as fixed or be refused. A hosted run settles this at its own gate.
+    if (values.verdict && values.verdict !== 'PASS' && !values['check-only'] && !existsSync(path.join(values.task, 'inputs/qa.json'))) {
+      console.log(`Sealed as ${values.verdict}. Never use \`mark complete\` for it. Once the report is written and every other step is marked, close with:\n${path.join(values.task, 'mark')} no-change --mark-last --reason "QA ${values.verdict}: <one-line cause>"`);
+    }
   }
 }

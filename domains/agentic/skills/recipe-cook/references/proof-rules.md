@@ -9,7 +9,7 @@ Apply the sections for this flow and platform at each step.
 - Keep proof under `<task>/artifacts/` and out of product commits.
 - Put clones, installs, tooling and loop workspaces in `<task>/../scratch-<id>` or `temp/`, never `artifacts/`.
 - Confirm the handoff's checklist path; never estimate or rewrite it.
-- Capture the summary and ACs, then verify retained tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>`. Run `<task>/mm-harness help --json | jq '{harnessVersion,adapter,target,discoveryCommands}'`. This compact view satisfies the checklist’s setup help read. Check `adapter` and `target` against the task before any live command. Use `discoveryCommands` for the next lookup and read the full guide when drafting the recipe.
+- Capture the summary and ACs in TASK.md under `## Recipe ACs` and run `scripts/record-acs.mjs <task>`. Never mark step 2 until it prints every AC: a failed write otherwise passes unnoticed. Then verify retained tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>`. Run `<task>/mm-harness help --json | jq '{harnessVersion,adapter,target,discoveryCommands}'`. This compact view satisfies the checklist’s setup help read. Check `adapter` and `target` against the task before any live command. Use `discoveryCommands` for the next lookup and read the full guide when drafting the recipe.
 - Preserve TASK.md, CHECKLIST.md, markers and receipts. If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - Follow `/mms-recipe-harness`: doctor/status for this checkout, then `launch` on Extension and Mobile (quick launch reuses a healthy live runtime; Core is headless and has no launch), then `verify` — that flow is Mobile, Extension and Core, and they require `artifacts/sandbox.json` with `ready: true`. A `sandbox.json` written by this task's preparation passes their gate; re-run the checks only when the app or dev server restarted since. Terminal is not a `prepare-sandbox` platform, so no `sandbox.json` is written for it: its gate is the configured doctor exiting 0, retained as `artifacts/doctor.json`.
 - Mobile requires the running simulator/device app; Extension requires reachable CDP. First recover with harness launch/doctor; block only on an external farm/device failure.
@@ -21,10 +21,13 @@ Apply the sections for this flow and platform at each step.
 - Reproduction and baseline happen only in the running app (or, for headless Core library runs, through the headless controller/venue/benchmark driver): a recipe through mm-harness with live actions, markers or logs. Before the Validate phase, do not write, run or embed unit, integration or E2E tests, and never put a test runner in a recipe node. An AC that is itself a test claim ("a unit test reproduces X") is proved by that test in Validate; the baseline still drives the code the test covers.
 - Core targets packages/controllers and fixtures, using headless `state`, `command` or `log` proof without PNGs. Headless Core library runs never require UI/client click-to-ACK captures, screenshots, or client-app interactions; they prove changes through headless controller/venue/benchmark proof + unit/regression tests (in Validate) + a contract impact matrix when public contracts change. A `command` proof drives the controller through its public API as a client does (real messenger, mocked only at the network boundary); it never runs Jest or another unit-test probe. Before running a standalone Core `tsx` `command` proof, use `@farmslot/adapter-node`'s `workspaceTsconfigEnv` source-map wiring (see harness `docs/RECIPES.md`) or run `yarn build` if package `dist/` outputs are missing.
 - Mobile targets iOS, Android or both; Extension targets popup, sidepanel, fullscreen or dapp. Record the rationale.
-- UI ACs use state/visual/mixed proof; visual proof requires a human-read PNG. Extension copy, labels, warnings, modals and toasts are visual or mixed.
+- UI ACs use state/visual/mixed proof; visual proof requires a human-read PNG. Extension copy, labels, warnings, modals and toasts are visual or mixed. After `NO REVIEWER:` or `NO RECORDER:`, declare `state` on a live text, value or presence assertion instead, read its screenshot, and list appearance-only claims (color, clipping, layout) as unproven in `recipe-coverage.md`.
+- An AC about the change itself (diff size, commits, revertability, PR text) needs a code reviewer. Decide its proof here: `record-acs.mjs` lists these when the task has none.
 - Development UI proof plans bind a fixture, semantic intent and verified live postcondition. Mobile uses adapter-owned current route mappings; Extension discovers runtime controls and keeps task recipes in `artifacts/recipe-library/recipes/`.
 - Name UI AC nodes `ac<N>-...`, plumbing nodes `setup-`/`teardown-`/`gate-`, and baseline captures `before-...`.
 - For persisted UI changes, assert the expected start state in setup and restore it in teardown.
+
+- Do not read a domain's docs (such as `docs/perps/`) or review skill upfront. The domain step opens them, and only after `domain-diff.mjs` prints `REVIEW:`.
 
 ### Supplied plan
 
@@ -38,7 +41,7 @@ Apply the sections for this flow and platform at each step.
 - Mobile/Extension: choose the most defensible approach without pausing. Before editing existing UI, capture comparable `before-*` evidence on the same route, state, target and viewport. For purely additive work, write `Baseline: N/A. additive` in TASK.md.
 - Draft the recipe file and require `mm-harness run <recipe> --plan` PASS.
 - Run it before implementation with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; require failure at the first new-behavior AC assertion, not setup, before marking the recipe gate. Mobile/Extension bug fixes follow Bug fixing instead: their baseline asserts the buggy behavior.
-- Place regression guards before the first new-behavior AC; guards must pass before and after implementation. If every AC is a guard, require the baseline run to pass end to end.
+- Place regression guards before the first new-behavior AC, but after the first input when they use `ui.wait_for`; guards must pass before and after implementation. If every AC is a guard, require the baseline run to pass end to end.
 - Record the recipe path and command, including for visual/mixed proof. Implement only after the recipe gate is marked PASS.
 - For a flag-gated UI change, capture flag-off then flag-on state before the first new-behavior node and declare two before/after pairs.
 
@@ -75,10 +78,26 @@ Apply the sections for this flow and platform at each step.
 
 - Keep the authored final recipe at `artifacts/recipe.json`; run `<task>/mm-harness run <task>/artifacts/recipe.json --json` without `--artifacts-dir` (export `RECIPE_TASK_DIR` once in the shell rather than using an inline env prefix that expands empty in the same command). The harness places each attempt under `<task>/artifacts/recipe-runs/<attempt>/`; `artifacts/latest-valid-recipe-run.json` names the selected attempt. Passing `--artifacts-dir` writes an isolated run and does not update `artifacts/latest-valid-recipe-run.json`, so run without `--artifacts-dir` when producing the final proof that feeds `acceptance-cli render`.
 - Use early recipe runs to validate the change. For final PR proof, finish tests and review fixes, then make the local commit if the task or operator authorizes it. Select the earlier proof only if it already came from the proposed clean head. Keep the commit local until publication is authorized.
-- Mobile/Extension add `--record-video=full-run`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
+- Mobile/Extension add `--record-video=full-run`, except after `NO RECORDER:`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
 - Core setup failures: inspect retained state/logs, diagnose and repair drift with `--heal auto`; never weaken assertions. Apply Cook's blocked rule.
-- At a rerun or no-rerun step, check the selected attempt's `product-provenance.json`. When preparing final PR proof, recapture if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Also rerun proof when proven behavior changed. Update the evidence manifest to the selected attempt's paths. Otherwise record an explicit no-rerun decision.
+- Any new attempt, even of an unchanged recipe, is newer than the mark on the step that declares `[PROOF: artifacts/recipe-runs]`, and completion then fails with `TASK_ARTIFACT_CONTRACT_FAIL` and `mark the step again`. So do not rerun without a reason, and after the last rerun do this in order: read the new evidence, update the evidence manifest and coverage to the selected attempt, then repeat `<task>/mark <that step>`. The same holds for any file a step declares in `[PROOF: ...]`: repeat its mark after rewriting it. Never answer this failure with `mark blocked`.
+- At a rerun or no-rerun step, rerun proof when proven behavior changed. When the task authorizes commits, check the selected attempt's `product-provenance.json` and recapture final PR proof if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Update the evidence manifest to the selected attempt's paths.
+- Without commit authorization, proof from the uncommitted change is accepted while the source stays unchanged; never commit to satisfy the finish gate. Run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>`: it writes `artifacts/no-rerun.md` when no source file changed since the selected attempt started, else prints `RERUN:`. When only comments, docs or tests changed since, write the note yourself in the format the gate reads: a line `Decision: no-rerun`, then a line `Reason: <files changed and why they cannot affect the proven behavior>`.
 - When the task registers no ACs, declare proof targets as `kind: "qa-check"` (`qa-case` in QA) and map claims in `recipe-coverage.md`; `acceptance` targets are refused with 'Claim AC-1 is not registered by the task'.
+
+### Verdict check after the run
+
+- As soon as the recipe run ends, and before marking its step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. The run itself writes the verdicts, so nothing later in the checklist can add a missing one.
+- `null`, `missing`, `weak` or `failed` on a registered worker AC means the recipe did not prove it. Find the node that should, fix it and rerun now. Finding it at the coverage step costs another recording plus the review and CI steps in between.
+- `awaiting-review` is expected on a `visual`, `mixed` or `review` AC once its evidence is read. An AC the runtime cannot reach stays unbound with its gap recorded (Coverage and finish).
+- After any later rerun, make the same check before marking the step again.
+
+### `ui.wait_for` needs an earlier input
+
+- The engine counts a passing `ui.wait_for` as proof only when one of these actions already passed earlier in the same run: `ui.press`, `ui.long_press`, `ui.key_press`, `ui.set_input`, `ui.swipe` or `ui.drag`. Navigation, setup, screenshots and lifecycle actions do not count.
+- So never bind an AC to a `ui.wait_for` placed before the first user action. This includes `expected: absent` checks such as "the banner is not shown", and regression guards that open the recipe. The node passes, but the AC gets no proof.
+- `--plan` passes with the wrong order: it only checks that the recipe has an input action somewhere. Check the order yourself before recording.
+- Put a real step of the user flow first, such as pressing the tab or row that opens the screen, instead of navigating there directly. When the flow has no input, prove the state with `assert_output` on an observation of this run. Never add a meaningless press to satisfy the rule.
 
 ### UI evidence
 
@@ -86,7 +105,7 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 
 - Read every visual/mixed PNG. The claimed target must be visible, without clipping, covers or a generic home/empty screen, and follow `ui.wait_for` on that target.
 - Bug-fix after captures must differ from `before-...` as the bug-to-fix claim describes. Fix insufficient evidence and rerun instead of shipping a caveat.
-- If video cannot start, retain the unsupported reason and mark visual ACs UNTESTABLE/BLOCKED; never substitute a recorder.
+- `check-recorder.mjs` says before the build whether Extension and Terminal can record. After `NO RECORDER:`, leave out `--record-video` and prove ACs as `state` with harness screenshots. If video fails to start on a machine with a recorder, retain the reason and mark visual ACs UNTESTABLE/BLOCKED. Never substitute another recorder.
 - Stop missing-capability probing after 10 minutes; record the gap in `learnings.md` and use the simplest supported proof.
 - Prove disabled controls with their visible reason, a read PNG and a real press attempt. Retain press refusals in a separate expected-fail probe.
 - If the press succeeds, assert unchanged state and no action/submission log. Never claim a press had no effect when it did not run.
@@ -102,13 +121,13 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 ### Extension runtime
 
 - Reload before recorded runs with `mm-harness doctor --expect-live`; run `mm-harness launch --verify` if the extension stopped responding. HMR is off.
-- Accept capture-helper screenshots only; reject screencapture and `Page.captureScreenshot` fallbacks.
+- Accept capture-helper screenshots only; after `NO RECORDER:`, accept the harness's own `ui.screenshot` captures. Always reject `screencapture` and hand-made `Page.captureScreenshot` captures.
 - File/JSON assertions (`assert_json`) over command output must depend on that command's success, register the output file first via `index_artifacts` with `category: "proof"` (omit `nodeId`, or set it to the indexing node id — never an earlier command node), and read a file written inside this run's artifacts directory; old files are not evidence.
 - The HUD renders intents in-page; `ui.wait_for` matches any rendered text.
 
 ## Tests
 
-- Write regression tests for the changed behavior. Core tests cover the reported bug and public exports; Mobile follows `/mms-mobile-testing` and Extension follows `/mms-extension-testing`. Use the repository's testing guidance if a skill is absent and record the gap.
+- Write regression tests for the changed behavior before the deterministic CI step, and commit both first when commits are authorized, so one CI run covers them. Core tests cover the reported bug and public exports; Mobile follows `/mms-mobile-testing`, and any focused Mobile Jest run (such as the revert check) adds `--watchman=false --forceExit`, since Watchman can be denied and open handles in suites such as `Engine.test.ts` otherwise hang the run; Extension follows `/mms-extension-testing`. Use the repository's testing guidance if a skill is absent and record the gap.
 - The deterministic `ci.local_check` script runs the repository's configured changed-file checks; read its receipt to verify which checks actually ran (some repositories run format, lint, typecheck and changelog checks without package tests). CI owns full suites, coverage and build matrices. Workers read the receipt and failures; they do not choose or launch commands. Never claim a check or unit-test pass count in `report.md` or `ac-matrix.md` unless it is backed by a retained receipt under `artifacts/`; otherwise mark it unverified pending CI.
 
 ## Self-review
@@ -122,6 +141,7 @@ Apply [review verdicts](team-libraries.md#review-verdicts).
 - Core tests must fail when their guarded behavior is removed. Running the focused regression test on a temporary revert during Validate/Self-review (revert, run, restore in one command) is expected and does not conflict with the pre-Validate recipe rule.
 - Restore any temporary revert in the same command (revert, run, restore).
 - Block on duplicated derivation, parsing or formulas introduced by this diff, including copies of existing logic.
+- On all four clients, Core included, verify every AC's proof: open `artifacts/recipe.json` and the selected attempt's `trace.json`, and follow each cited node and field. Block, then fix and rerun proof, whenever a claimed live AC rests on `app.status` alone, a presence proxy such as `hasTotals` for specific fields or analytics events, a silent Jest fallback or `proofMode` downgrade, or no observable outcome. Honest `tests_only` or `unverified` entries stay recorded as gaps, never `PROVEN`.
 - A test that waits on a real timer (sleep, real poll, backoff or timeout) is a blocking finding; use fake timers.
 - At the domain step, follow `references/team-libraries.md#dev-and-fix-bug-domain-review` with the checklist's stated parent step number.
 
@@ -131,10 +151,11 @@ Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 
 ## Coverage and finish
 
-- Write `artifacts/recipe-coverage.md` with one row per AC/claim: proof mode, evidence path under the selected attempt in `artifacts/recipe-runs/`, recipe nodes, verdict and rationale.
+- Write `artifacts/recipe-coverage.md` with one row per AC/claim: proof mode, evidence path under the selected attempt in `artifacts/recipe-runs/`, recipe nodes, verdict, rationale, and the class and exact citations that Cook's `AC proof` rule requires.
 - UI verdicts are PROVEN/WEAK/UNTESTABLE/MISSING. Check bug-fix rows against the selected attempt's `trace.json`; failed nodes are never PROVEN. Fix WEAK/MISSING proof and rerun.
 - Include `What this recipe does NOT prove`, ending with `Overall recipe coverage: <N>/<M> ACs PROVEN (untestable: <list or "none">, weak: 0, missing: 0)`.
 - Build `artifacts/recipe-quality.json` through Cook's [Finish instructions](../skill.md#finish). Never pass UI WEAK/MISSING rows, development assertions that also pass before implementation, or bug-fix recipes that pass with the fix reverted.
+- Shape scores (`short`, `composed`, `parameterized`) are advice. When every registered worker AC is covered, never rewrite or rerun a passing recipe to raise them, even if the task text or the feedback command suggests it: the scores stay recorded in `recipe-quality.json`, and one line in `recipe-coverage.md` says why the target was not reached. Shape them while drafting, before the recorded run.
 - Core bug fixes write recipe coverage/quality when `artifacts/recipe.json` exists; non-recipe AC verdicts remain required.
 - List all ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`.
 - Render the engine-owned coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`; reconcile it with the retained recipe assertions and coverage rows.
@@ -148,5 +169,5 @@ Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - The manifest accepts only `version`, `preferred_mode`, `summary`, `before_after_pairs`, `standalone`, `omit` and `videos`. Keep draft, review and runtime-status notes in the report, not additional manifest keys.
 - Development `before` images require screenshot nodes before the failing AC assertion. Core uses a media-free manifest, `{"version":1,"summary":"..."}`.
 - Core also writes `artifacts/report.md` with summary/root cause, changed files, contract impact matrix (when public contracts change), validation commands/results, recipe verdict/evidence, risks and client follow-ups.
-- Write `artifacts/learnings.md` and satisfy host handoff prerequisites. Commit only when the task or operator authorizes it. Use a Conventional Commit of intended contribution files before final PR proof. Use a new commit for later fixes and keep Mobile marker commits separate.
+- Write `artifacts/learnings.md` in the exact format the checklist's last step shows, and satisfy host handoff prerequisites. Commit only when the task or operator authorizes it. Never append `Co-Authored-By` or other AI attribution, even when the agent's defaults say to. Use a Conventional Commit of intended contribution files before final PR proof. Use a new commit for later fixes and keep Mobile marker commits separate.
 - Finish with `<task>/mark complete --mark-last`, subject to the skill's required-proof completion rules.

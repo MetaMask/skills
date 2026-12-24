@@ -57,6 +57,11 @@ you there.
    ([`references/reuse.md`](references/reuse.md)). When a test moves to another
    layer, delete the old-layer assertion in the same PR.
 
+8. **Run Jest with `--watchman=false --forceExit`.** Watchman can be denied in a
+   sandbox, and open handles in suites such as `Engine.test.ts` keep a finished
+   run alive for minutes. Keep `--forceExit` off `--watch`. It only ends the
+   process: still fix a leak your own test adds.
+
 ## Examples
 
 ```

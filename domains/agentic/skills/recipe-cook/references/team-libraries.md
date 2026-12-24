@@ -91,9 +91,9 @@ For a PR follow-up, retain previous findings and review only the new committed d
 
 ## Dev and fix-bug domain review
 
-Read domain `D` from `<task>/inputs/handoff.json`; never infer it from paths. In `artifacts/review.md`, record `N/A: no domain` if absent, or `N/A: no review skill for domain <D> (.agents/skills/mms-<D>-review-pr/SKILL.md absent)` if the skill is missing. Either completes the domain step.
+Domain `D` comes from `<task>/inputs/handoff.json`; never infer it from paths. Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task> --base <sha>` with the base SHA that self-review recorded, so both reviews cover the same diff. When it prints an `N/A:` line, copy that one line to `artifacts/review.md`; that completes the domain step without registering the child checklist. When it also prints a `NOTICE:` (a review skill is installed but no `--domain` was given), repeat that line in the final report. It prints `N/A:` when the task has no domain, the review skill is missing, or the whole diff, working tree included, leaving out the task directory, touches none of the skill's `references/owned-paths.json` and does not name the domain in or around a change. For Perps, MetaMask Pay and Confirmations files may name its transaction types, such as `TransactionType.perpsDeposit`, without counting. `REVIEW:` makes the full checklist mandatory. Run it again if the diff changes after an `N/A:`.
 
-Otherwise read the installed skill and applicable references. Review the implementation and test diff, including committed, staged, unstaged and untracked changes. Record base, head, working-tree status and reference revisions in `artifacts/review.md`; mark missing references `NOT_CHECKED`. Do not install or refresh skills mid-task.
+Only `REVIEW:` opens the domain's review material: read the installed skill, its applicable references and the domain docs (such as `docs/perps/`) here, never earlier because `--domain` was passed or a file names the domain. Review the implementation and test diff, including committed, staged, unstaged and untracked changes. Record base, head, working-tree status and reference revisions in `artifacts/review.md`; mark missing references `NOT_CHECKED`. Do not install or refresh skills mid-task.
 
 With `n` set to the parent's domain step, reuse its existing child on resume or register it once:
 

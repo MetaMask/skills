@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, realpath, rm, writeFile, copyFile, cp } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile, copyFile, cp } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -25,12 +25,30 @@ async function setup() {
   const modules = {
     'dist/engine/core/index.js': `import { createHash } from 'node:crypto';
       export const RECIPE_SUITE_SCOPE_SCHEMA_URL = 'https://example.test/suite';
+      export const validateRecipeArtifactPackage = ({ summary, trace }) => Array.isArray(trace) && summary.recipeRunId ? { status: 'valid', findings: [] } : { status: 'invalid', findings: ['incomplete'] };
+      export const normalizeRecipeRef = ref => ref;
       export const digestRecipeDocument = value => 'sha256:' + createHash('sha256').update(JSON.stringify(value)).digest('hex');`,
     'dist/engine/runner/index.js': `import { readFile, writeFile } from 'node:fs/promises'; import path from 'node:path';
-      export const freezeRecipeSuiteScope = scope => ({ scope });
+      export const freezeRecipeSuiteScope = scope => { if (!scope.cases.length || scope.cases.some(({ id }) => !id)) throw new Error('recipe_suite.invalid_cases'); return { scope }; };
+      // The harness rule in short: a call proves only through an assertion that ran inside it.
+      export function collectProofNodes(recipe, documents, prefix = '', nodes = new Map()) {
+        for (const [id, node] of Object.entries(recipe.workflow.nodes)) {
+          nodes.set(prefix + id, node);
+          if (node.action === 'call') collectProofNodes(documents.get(node.ref), documents, prefix + id + '/', nodes);
+        }
+        return nodes;
+      }
+      export function executedProofIndex(id, nodes, entries) {
+        const index = entries.findLastIndex(entry => entry.nodeId === id);
+        const entry = entries[index];
+        if (!entry || (!entry.ok && entry.cause_class !== 'subject')) return null;
+        if (nodes.get(id).action !== 'call') return nodes.get(id).action === 'assert_output' ? index : null;
+        return [...nodes.keys()].some(key => key.startsWith(id + '/') && executedProofIndex(key, nodes, entries) !== null) ? index : null;
+      }
       export async function finalizeRecipeSuite({ scope, resolutions, outputDir }) {
         const rows = [];
         for (const row of resolutions) {
+          if (row.kind === 'not_executed') { rows.push(row); continue; }
           const summary_path = row.id + '.summary.json';
           await writeFile(path.join(outputDir, summary_path), await readFile(row.result.summaryPath));
           rows.push({ id: row.id, kind: 'verdict', status: row.result.status, summary_path });
@@ -330,4 +348,160 @@ test('a warm scope adds a compact prior QA summary to the proof and the farm res
   await writeFile(path.join(f.artifacts, 'qa-scope.json'), json({ ...f.source, priorQa: { ...unproved, deltaRelation: 'rewritten', deltaCommits: [] } }));
   await f.finalizeQa(f.task, f.initial);
   assert.deepEqual(JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8')).priorQa, { headSha: priorQa.headSha, deltaRelation: 'rewritten', deltaFileCount: 2 });
+});
+
+test('no refused finalization lets a retry drop a case, and an unusable index freezes nothing', async (t) => {
+  const f = await fixture(t);
+  const clear = async () => { for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json']) await rm(path.join(f.artifacts, name), { recursive: true, force: true }); };
+  const reduced = { packages: { visible: 'earlier' }, smoke: f.initial.smoke };
+  const gap = { reason_class: 'prerequisite_missing', detail: 'no funded account' };
+  const refused = {
+    'a gap under a passing verdict': { ...reduced, notExecuted: { conformance: gap } },
+    'a gap without a valid reason': { ...reduced, notExecuted: { conformance: { reason_class: 'oversight', detail: 'x' } } },
+    'a case listed twice': { ...reduced, notExecuted: { visible: gap, conformance: gap } },
+    'smoke that did not run': { ...reduced, packages: { conformance: 'conformance' }, notExecuted: { visible: gap } },
+  };
+  await clear();
+  assert.match((await f.invokeCli({ ...f.initial, smoke: { caseId: ['visible'], proofTarget: 'rows' } })).stderr, /must be a string/);
+  for (const [name, index] of Object.entries(refused)) {
+    await clear();
+    assert.notEqual((await f.invokeCli(index)).status, 0, name);
+    const smoke = name === 'smoke that did not run' ? { packages: index.packages, smoke: { caseId: 'conformance', proofTarget: 'rows' } } : reduced;
+    assert.match((await f.invokeCli(smoke)).stderr, /exactly the cases of the frozen suite/, name);
+  }
+  assert.equal((await f.invokeCli(refused['a gap under a passing verdict'], '--verdict', 'PASS WITH GAPS')).status, 0, 'the honest verdict still follows');
+
+  for (const unusable of [{ ...reduced, packages: {} }, { ...reduced, packages: { visible: 'earlier', '': 'conformance' } }, { ...reduced, smoke: { caseId: 'absent', proofTarget: 'rows' } }]) {
+    await clear();
+    assert.notEqual((await f.invokeCli(unusable)).status, 0);
+    const corrected = await f.invokeCli(f.initial);
+    assert.equal(corrected.status, 0, corrected.stderr);
+  }
+
+  // A run that froze its cases before the task-level list existed keeps them.
+  await rm(path.join(f.artifacts, 'qa-suite-scope.json'));
+  for (const name of ['qa-proof.json', 'qa-result.json']) await rm(path.join(f.artifacts, name));
+  for (const suite of [[], ['--suite', 'retry']]) {
+    assert.match((await f.invokeCli(reduced, ...suite)).stderr, /exactly the cases of the frozen suite/);
+    await rm(path.join(f.artifacts, 'qa-suite-scope.json'));
+  }
+  // An invalid empty list, which an earlier version could leave behind, holds nothing back.
+  const suiteScope = path.join(f.artifacts, 'qa-suite/suite-scope.json');
+  const empty = json({ ...JSON.parse(await readFile(suiteScope, 'utf8')), cases: [] });
+  for (const [content, ...suite] of [[empty, '--suite', 'retry'], [empty], ['', '--suite', 'again'], ['']]) {
+    for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json', 'retry', 'again']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+    await mkdir(path.dirname(suiteScope));
+    await writeFile(suiteScope, content);
+    const recovered = await f.invokeCli(f.initial, ...suite);
+    assert.equal(recovered.status, 0, recovered.stderr);
+  }
+  // Also once another suite directory has frozen the task's list.
+  for (const name of ['qa-proof.json', 'qa-result.json']) await rm(path.join(f.artifacts, name));
+  await writeFile(suiteScope, empty);
+  const reused = await f.invokeCli(f.initial);
+  assert.equal(reused.status, 0, reused.stderr);
+});
+
+test('a suite directory cannot take the place of the frozen case list', async (t) => {
+  const f = await fixture(t);
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  for (const suite of ['qa-suite-scope.json', 'QA-suite-scope.json', 'qa-suite-scope.json/nested']) {
+    assert.match((await f.invokeCli(f.initial, '--suite', suite)).stderr, /--suite cannot be/, suite);
+  }
+  for (const suite of ['./qa-suite-scope.json', '../artifacts/qa-suite-scope.json', '../outside']) {
+    assert.match((await f.invokeCli(f.initial, '--suite', suite)).stderr, /must stay inside the task/, suite);
+  }
+  await assert.rejects(readdir(path.join(f.task, 'outside')), { code: 'ENOENT' });
+  // Only regular files are earlier case lists.
+  await writeFile(path.join(f.root, 'notes.txt'), 'not json');
+  await mkdir(path.join(f.artifacts, 'linked'));
+  await symlink(path.join(f.root, 'notes.txt'), path.join(f.artifacts, 'linked/suite-scope.json'));
+  assert.equal((await f.invokeCli(f.initial)).status, 0);
+});
+
+test('a failing or partial QA run seals its own verdict, and only when it is declared', async (t) => {
+  const f = await fixture(t);
+  const clear = async () => { for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json', 'retry']) await rm(path.join(f.artifacts, name), { recursive: true, force: true }); };
+  const proof = async () => JSON.parse(await readFile(path.join(f.artifacts, 'qa-proof.json'), 'utf8'));
+  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ name: 'failed', proofTargets: [{ id: 'rows' }], workflow: { nodes: { rows: { action: 'assert_output', proves: ['rows'] } } } }));
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), json([{ nodeId: 'setup', ok: true }, { nodeId: 'rows', ok: false, cause_class: 'subject' }]));
+  const failing = { ...f.initial, packages: { ...f.initial.packages, conformance: 'failed' } };
+  await clear();
+
+  const undeclared = await f.invokeCli(failing);
+  assert.notEqual(undeclared.status, 0);
+  assert.match(undeclared.stderr, /seal the failure with --verdict FAIL/);
+  assert.notEqual((await f.invokeCli(failing, '--verdict', 'PASS WITH GAPS')).status, 0, 'a failure is not a gap');
+  await assert.rejects(proof(), { code: 'ENOENT' });
+
+  // A refused attempt freezes its cases: the honest verdict can follow, dropping the failure cannot.
+  const dropped = await f.invokeCli({ ...failing, packages: { visible: 'earlier' } });
+  assert.match(dropped.stderr, /exactly the cases of the frozen suite/);
+  const elsewhere = await f.invokeCli({ ...failing, packages: { visible: 'earlier' } }, '--suite', 'retry');
+  assert.match(elsewhere.stderr, /exactly the cases of the frozen suite/, 'another suite directory does not start over');
+  await assert.rejects(proof(), { code: 'ENOENT' });
+  const sealed = await f.invokeCli(failing, '--verdict', 'FAIL');
+  assert.equal(sealed.status, 0, sealed.stderr);
+  assert.doesNotMatch(sealed.stdout, /no-change/, 'a dispatched task keeps its own completion gate');
+  assert.deepEqual([(await proof()).verdict, (await proof()).failed], ['FAIL', ['conformance']]);
+  const suite = JSON.parse(await readFile(path.join(f.artifacts, 'qa-suite/suite-result.json'), 'utf8'));
+  assert.equal(suite.resolutions.find(({ id }) => id === 'conformance').status, 'fail');
+
+  // The smoke case may be the failure. In a direct run the finalizer prints the closing command.
+  await clear();
+  await rm(path.join(f.task, 'inputs/qa.json'));
+  // The early gate accepts it only as a declared failure, and seals nothing.
+  const smokeOnly = { packages: { visible: 'failed' }, smoke: f.initial.smoke };
+  assert.notEqual((await f.invokeCli(smokeOnly, '--check-only')).status, 0);
+  assert.match((await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'PASS WITH GAPS')).stderr, /--check-only accepts only FAIL/);
+  const gate = await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'FAIL');
+  assert.equal(gate.status, 0, gate.stderr);
+  assert.equal(JSON.parse(gate.stdout).status, 'fail');
+  for (const name of ['qa-suite-scope.json', 'qa-suite/suite-scope.json']) await assert.rejects(readFile(path.join(f.artifacts, name)), { code: 'ENOENT' });
+  // An assertion that ran before an unknown end is no failure either.
+  await writeFile(path.join(f.artifacts, 'failed/summary.json'), json({ status: 'unknown', recipeRunId: 'failed' }));
+  assert.match((await f.invokeCli(smokeOnly, '--check-only', '--verdict', 'FAIL')).stderr, /ended unknown, neither pass nor fail/);
+  await writeFile(path.join(f.artifacts, 'failed/summary.json'), json({ status: 'fail', recipeRunId: 'failed' }));
+  const smoke = await f.invokeCli({ ...f.initial, packages: { ...f.initial.packages, visible: 'failed' } }, '--verdict', 'FAIL');
+  assert.equal(smoke.status, 0, smoke.stderr);
+  assert.match(smoke.stdout, /Never use `mark complete`/);
+  assert.match(smoke.stdout, /mark no-change --mark-last --reason "QA FAIL: /);
+
+  await clear();
+  const partial = { packages: { visible: 'earlier' }, smoke: f.initial.smoke, notExecuted: { conformance: { reason_class: 'prerequisite_missing', detail: 'no funded account' } } };
+  assert.notEqual((await f.invokeCli(partial)).status, 0, 'a passing verdict needs every case');
+  assert.equal((await f.invokeCli(partial, '--verdict', 'PASS WITH GAPS')).status, 0);
+  assert.deepEqual([(await proof()).verdict, (await proof()).notExecuted], ['PASS WITH GAPS', partial.notExecuted]);
+
+  await clear();
+  const noSmoke = { ...partial, packages: { conformance: 'conformance' }, notExecuted: { visible: partial.notExecuted.conformance } };
+  assert.notEqual((await f.invokeCli(noSmoke, '--verdict', 'FAIL')).status, 0, 'smoke that never ran is BLOCKED');
+  const smokeFailed = { ...f.initial, packages: { ...f.initial.packages, visible: 'failed' } };
+  for (const trace of [[{ nodeId: 'setup', ok: false, cause_class: 'environment' }], [{ nodeId: 'rows', ok: false, cause_class: 'harness' }]]) {
+    await writeFile(path.join(f.artifacts, 'failed/trace.json'), json(trace));
+    await clear();
+    assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
+  }
+  // Setup that passed inside a proving call is not its assertion.
+  const called = { workflow: { nodes: { setup: { action: 'command' }, tap: { action: 'ui.press' }, check: { action: 'assert_output' } } } };
+  await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ proofTargets: [{ id: 'rows' }], workflow: { nodes: { flow: { action: 'call', ref: 'shared', proves: ['rows'] } } } }));
+  await writeFile(path.join(f.artifacts, 'failed/called.json'), json(called));
+  await writeFile(path.join(f.artifacts, 'failed/recipe-resolution.json'), json({ dependencies: [{ ref: 'shared', digest: 'd1', artifact: 'called.json' }] }));
+  const flow = (last) => json([{ nodeId: 'flow/setup', ok: true }, last, { nodeId: 'flow', ok: false, cause_class: 'subject' }]);
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), flow({ nodeId: 'flow/tap', ok: false, cause_class: 'environment' }));
+  assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), flow({ nodeId: 'flow/check', ok: false, cause_class: 'subject' }));
+  assert.equal((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).status, 0);
+  await clear();
+  const oversight = { ...partial, notExecuted: { conformance: { reason_class: 'oversight', detail: 'forgot' } } };
+  assert.match((await f.invokeCli(oversight, '--verdict', 'FAIL')).stderr, /needs reason_class/);
+  await writeFile(path.join(f.artifacts, 'conformance/summary.json'), json({ status: 'unknown', recipeRunId: 'conformance' }));
+  assert.notEqual((await f.invokeCli(f.initial, '--verdict', 'PASS WITH GAPS')).status, 0, 'every executed case must pass');
+  await writeFile(path.join(f.artifacts, 'conformance/summary.json'), json({ status: 'pass', recipeRunId: 'conformance' }));
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), json({}));
+  assert.notEqual((await f.invokeCli(failing, '--verdict', 'FAIL')).status, 0, 'a failed case still needs a valid package');
+  await assert.rejects(proof(), { code: 'ENOENT' });
+
+  await f.finalizeQa(f.task, f.initial);
+  assert.equal('verdict' in await proof(), false, 'a passing proof keeps its shape');
 });

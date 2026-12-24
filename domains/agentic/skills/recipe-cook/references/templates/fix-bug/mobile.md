@@ -11,8 +11,10 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
   Read `<task>/inputs/handoff.json` and confirm its checklist path is this CHECKLIST.md; never rewrite it. Mark this step before doing anything else.
-- [ ] 2. Capture the ACs and bind the recorded harness
-  Record the summary and ACs in TASK.md, verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
+- [ ] 2. Capture the ACs and bind the recorded harness [PROOF: artifacts/recipe-acs.md]
+  Append the summary and ACs to TASK.md, one list item per AC under `## Recipe ACs`, with the file-edit tool (a failed shell heredoc loses them unnoticed).
+  Run `.agents/skills/mms-recipe-cook/scripts/record-acs.mjs <task>`: it refuses a missing or empty section, else writes `artifacts/recipe-acs.md`. Check that it printed every AC, and plan around any `NO REVIEWER:` notice.
+  Verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
   Mark this step before any source investigation. Investigate only this checkout and the reference checkouts listed in the task inputs; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
@@ -25,6 +27,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
 - [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
+  Never add `Co-Authored-By` or other AI attribution to a commit, even when the agent's defaults say to.
 
 ## Reproduce
 - [ ] 6. Build the AC matrix
@@ -42,13 +45,14 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
   Run it into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run --json`.
   Read every visual PNG (rules: proof-rules.md, UI evidence).
   Once marked, never delete or overwrite `artifacts/recipe-baseline-run`; if the baseline recipe must change, run it into `artifacts/recipe-baseline-run-2` (then `-3`) and record why in TASK.md.
 - [ ] 12. Exit early if already fixed or not reproduced [OPTIONAL: the bug still reproduces]
   If the baseline reproduced the bug, skip this step now with `--skip "bug reproduces"`. Otherwise mark it on this path; never skip it.
-  Write `artifacts/no-change-report.md` and `artifacts/learnings.md`, then follow Cook's Finish before `<task>/mark no-change --reason "..."` (rules: proof-rules.md, Bug fixing).
+  Write `artifacts/no-change-report.md` and `artifacts/learnings.md` (format in the last step), then follow Cook's Finish before `<task>/mark no-change --reason "..."` (rules: proof-rules.md, Bug fixing).
   Add `--already-fixed` to the terminal mark when this branch already fixes it.
 - [ ] 13. Record the root cause
   In TASK.md `## Root Cause`, confirm file:line from the marker, `metro.log` and code path.
@@ -65,14 +69,17 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 ## Validate
 - [ ] 16. Write the fixed-behavior after recipe and plan it [PROOF: artifacts/recipe.json]
   Write `artifacts/recipe.json`: it keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 17. Freeze the clean candidate
   Restore the fix after the revert check. Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
   Commit the fix and regression tests locally. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
+  When the task does not authorize commits, commit nothing: the uncommitted change is the candidate in this and later steps, and step 21 records it.
 - [ ] 18. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 18` on the clean candidate; the engine runs the frozen check. If a correction is needed, commit it, record the replacement clean HEAD, and repeat this mark. Do not launch validation commands.
 - [ ] 19. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
   On the clean candidate, run `mm-harness call app.lifecycle command=restart`, then `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Mobile runtime).
   After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).
+  Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
 
 ## Review
 - [ ] 20. Self-review the full diff
@@ -81,15 +88,17 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   If findings require a source or test change, commit the correction locally and record the replacement clean HEAD before refreshing its receipts.
 - [ ] 21. Verify the candidate CI and selected evidence [PROOF: artifacts/evidence-manifest.json]
   Read the step 18 deterministic receipt and verify it covers the clean candidate's inputs. Repeat its mark if stale.
-  Read the selected after attempt's product provenance and require `git_ref` equal to the clean candidate and `dirty: false`. Rerun the after proof in a fresh attempt if the binding is stale or proven behavior changed; otherwise record why no rerun is needed.
+  Read the selected after attempt's product provenance and require `git_ref` equal to the clean candidate and `dirty: false`. Rerun the after proof in a fresh attempt if the binding is stale or proven behavior changed. For an uncommitted candidate, run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>` instead and follow any `RERUN:` (rules: proof-rules.md, Runtime proof).
+  After any rerun, even of an unchanged recipe, run `<task>/mark 19` again once its evidence is read, or completion fails with `TASK_ARTIFACT_CONTRACT_FAIL` (rules: proof-rules.md, Runtime proof). Repeat this step's mark too when you rewrite its manifest.
   Write `artifacts/evidence-manifest.json` with `before_after_pairs` (rules: proof-rules.md, Coverage and finish). Verify the before evidence uses an accepted baseline and each selected media path matches its retained receipt and the mirrored hash when available. Record the missing or mismatched binding and resolve it before review.
 - [ ] 22. Record coverage and per-AC acceptance verdicts
   Write `artifacts/recipe-coverage.md`, checked against the selected attempt's `trace.json` under `artifacts/recipe-runs/`, and build `artifacts/recipe-quality.json` (rules: proof-rules.md, Coverage and finish).
   Map every clause of every registered AC to an executed proof node and its retained evidence, or record an explicit gap with the reason. Keep pending visual judgment distinct from missing runtime proof.
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
+  When every registered worker AC is covered, never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning; the scores stay in `recipe-quality.json`.
 - [ ] 23. Run the domain review
   Start only after the candidate, receipts and AC map in steps 21–22 agree.
-  Read domain D from `<task>/inputs/handoff.json`; with no domain or review skill, record the N/A line in `artifacts/review.md` (rules: team-libraries.md, Dev and fix-bug domain review).
+  Run `.agents/skills/mms-recipe-cook/scripts/domain-diff.mjs <task> --base <sha>` with the base recorded in self-review. When it prints `N/A: ...` (no domain, no review skill, or a diff that touches nothing of domain D), copy that line to `artifacts/review.md` and mark this step; repeat any `NOTICE:` line in the final report (rules: team-libraries.md, Dev and fix-bug domain review).
   Otherwise reuse the child on resume or register it once: `<task>/mark sub start <D>-review --step 23 --from .agents/skills/mms-<D>-review-pr/SKILL.md`.
   Work one row at a time with `<task>/mark sub <D>-review <criterion-number>` (never batch-mark rows in a loop); close it with `<task>/mark sub <D>-review complete --report artifacts/review.md`. When commits are forbidden, capture the uncommitted working tree with `git stash create` and pass `<base>..<sha>`.
 
@@ -97,5 +106,31 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 - [ ] 24. Render the PR body, retain artifacts and complete
   Write `artifacts/pr-description.md` with the root cause and marker SHA/log excerpt, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish). If review changes the candidate or selected proof, refresh steps 21–22, identify the changed review inputs, and send the revised inputs through the applicable review path before completion.
-  Format `artifacts/learnings.md` in Learnings v1: first line `# Learnings v1`, then `- None` when there is none, or one entry per failure in this run likely to recur (`- <kind>: <one-line lesson>` with two-space-indented fields; kinds: `add`, `edit`, or `retire` for a review rule with `evidence`, `family`/`examined`, and `confirmation`; `recipe-broken` or `recipe-missing` for a recipe; `workflow` for a template, tool, or setup step).
+  Write `artifacts/learnings.md` in Learnings v1. It is Markdown, not JSON. With nothing to report it is the header and `- None`. Otherwise write one entry per failure in this run likely to recur, copied from this block with every field of its kind and no other; delete the kinds you do not use.
+
+  ```md
+  # Learnings v1
+
+  - add: <one-line lesson: a check no review rule covers>
+    evidence: <repo> <path>:<line>
+    examined: <rules file>.md#<section-anchor>
+    confirmation: none
+  - edit: <one-line lesson: a review rule that missed or misfired>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - retire: <one-line lesson: a review rule that should go>
+    evidence: <repo> <path>:<line>
+    family: <rules file>.md#<section-anchor>
+    confirmation: none
+  - recipe-broken: <one-line lesson: a recipe defect, not a product defect>
+    recipe: <recipe file>#<node id>
+    failed: artifacts/<path>:<line>
+  - recipe-missing: <one-line lesson: a criterion no recipe covers>
+    criterion: <one line>
+    searched: <one line>
+  - workflow: <one-line lesson: a template, tool or setup step; no fields>
+  ```
+
+  `confirmation` is `none`, `run <other run id> <path>:<line>` or `fix <owner>/<repo>#<number>`, never this run's own report. Each value stays on one line; `evidence` and `examined` take several, separated by commas.
   Finish with `<task>/mark complete --mark-last`.

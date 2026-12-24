@@ -97,8 +97,8 @@ Optional: set `METAMASK_SKILLS_DIR=~/dev/metamask/skills` in `.skills.local` or
 your shell if you want to use a separate local checkout instead of the package.
 `yarn skills` pulls configured standalone Git checkouts every time. The automatic
 install after `yarn install` pulls each one at most once a day, so run `yarn skills`
-to pick up a newer commit sooner. Linked Git worktrees are used as they are and never
-pulled.
+to pick up a newer commit sooner. Linked Git worktrees and clones on a detached commit are
+used as they are and never pulled.
 
 ### For cloud agents (Cursor cloud, Codex cloud, etc.)
 
@@ -393,6 +393,12 @@ yarn skills
 Engineers without access to the private repo simply don't set
 `CONSENSYS_SKILLS_DIR` — the public set installs cleanly on its own, including the
 `agentic` recipe skills.
+
+If `CONSENSYS_SKILLS_DIR` cannot be used (the path is wrong, `git pull` fails or stalls, or it
+holds a skill the installer rejects), `tools/sync` skips the overlay, installs the public skills, and
+prints which check failed. `yarn skills` then exits 3; `postinstall` warns and still exits 0.
+Private skills already installed are left alone. (An override installed by 0.7.0 or earlier is
+recognised only while the overlay checkout is still on disk.)
 
 ## Authoring a skill
 

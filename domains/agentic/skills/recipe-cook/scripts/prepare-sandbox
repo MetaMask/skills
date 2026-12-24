@@ -43,15 +43,63 @@ if ! mm_harness="$("$script_dir/resolve-harness" "${resolve_args[@]}")"; then
   exit 1
 fi
 
+# Extension proof can be recorded only with capture-helper: say so before the build, not at the end.
+[ "$platform" != extension ] || node "$script_dir/check-recorder.mjs" >&2
+
 prepare_args=(prepare --platform "$platform" --artifacts-dir "$artifacts" --json)
 [ -z "$mobile_platform" ] || prepare_args+=(--mobile-platform "$mobile_platform")
 
 report="$(mktemp)"
 trap 'rm -f "$report"' EXIT
-set +e
-"$mm_harness" "${prepare_args[@]}" >"$report"
-prepare_status=$?
-set -e
+doctor="$artifacts/prepare/doctor.json"
+run_prepare() {
+  # Drop an earlier attempt's report: only this run's doctor may drive recovery.
+  rm -f "$doctor"
+  set +e
+  "$mm_harness" "${prepare_args[@]}" >"$report"
+  prepare_status=$?
+  set -e
+}
+
+# The harness honors an explicit --platform over detection, so confirm that the
+# checkout itself is Core before touching its wallet.
+is_core_checkout() {
+  [ "$platform" = core ] && node -e '
+    const { name } = JSON.parse(require("node:fs").readFileSync("package.json", "utf8"));
+    process.exit(name === "@metamask/core-monorepo" ? 0 : 1);
+  ' 2>/dev/null
+}
+
+# True only when this run failed on nothing but an absent wallet fixture.
+only_fixture_missing() {
+  node -e '
+    const value = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    const failed = value.failed ?? [];
+    const others = [...failed, ...(value.requiredChecks?.failed ?? [])].filter((id) => id !== "wallet-fixture");
+    const missing = failed.includes("wallet-fixture") && value.fixture?.status === "missing";
+    process.exit(missing && others.length === 0 ? 0 : 1);
+  ' "$doctor" 2>/dev/null
+}
+
+run_prepare
+
+# Headless Core only: a missing fixture takes the harness's disposable public test
+# wallet, then preparation reruns once. No --force, so an existing fixture is never
+# replaced. Mobile and Extension wallets stay the engineer's choice.
+auto_fixture=false
+if [ "$prepare_status" -ne 0 ] && is_core_checkout; then
+  auto_fixture=true
+  if only_fixture_missing; then
+    auto_fixture=false
+    # On success the harness suggests a --force replacement; show its output only on failure.
+    if init_output="$("$mm_harness" fixtures init --dev --adapter core --target "$PWD" 2>&1)"; then
+      echo "CORE FIXTURE: created the disposable public test wallet; never fund it. Record it in TASK.md and say so in the final reply." >&2
+      run_prepare
+    else
+      printf '%s\n' "$init_output" >&2
+    fi
+  fi
+fi
 
 if [ "$prepare_status" -ne 0 ]; then
   # A harness that died before emitting its report leaves nothing to quote, and a
@@ -60,7 +108,8 @@ if [ "$prepare_status" -ne 0 ]; then
   set +e
   user_action="$(node -e '
     const fs = require("node:fs");
-    const raw = fs.readFileSync(process.argv[1], "utf8").trim();
+    const [reportPath, doctorPath, autoFixture] = process.argv.slice(1);
+    const raw = fs.readFileSync(reportPath, "utf8").trim();
     if (!raw) process.exit(0);
     if (!raw.startsWith("{")) {
       process.stdout.write(raw);
@@ -69,8 +118,27 @@ if [ "$prepare_status" -ne 0 ]; then
     const value = JSON.parse(raw);
     if (value && value.error && typeof value.error.userAction === "string") {
       process.stdout.write(value.error.userAction);
+      process.exit(0);
     }
-  ' "$report")"
+    // A readiness record names the failed step; the doctor report holds its recovery.
+    const step = (value?.steps ?? []).find((item) => item.status === "fail");
+    if (!step) process.exit(0);
+    const lines = [`prepare: ${step.id} failed: ${step.reason ?? "no reason reported"}`];
+    if (step.id === "doctor" && fs.existsSync(doctorPath)) {
+      const doctor = JSON.parse(fs.readFileSync(doctorPath, "utf8"));
+      const failed = new Set([...(doctor.failed ?? []), ...(doctor.requiredChecks?.failed ?? [])]);
+      failed.delete("wallet-fixture");
+      for (const id of failed) {
+        const check = (doctor.checks ?? []).find((item) => item.id === id);
+        lines.push(`${id}: ${check?.message ?? "failed"}`);
+        if (check?.userAction) lines.push(check.userAction);
+      }
+      // Core creates its own missing fixture on the rerun, once the other failures are fixed.
+      const skipFixture = autoFixture === "true" && doctor.fixture?.status === "missing";
+      lines.push(...(doctor.nextActions ?? []).filter((line) => !(skipFixture && /^\d+\)/.test(line))));
+    }
+    process.stdout.write(lines.join("\n"));
+  ' "$report" "$doctor" "$auto_fixture")"
   set -e
   [ -z "$user_action" ] || printf '%s\n' "$user_action" >&2
   if printf '%s\n' "$user_action" | grep -qE '^[[:space:]]*[0-9]+[.)]'; then

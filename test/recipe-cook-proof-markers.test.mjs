@@ -4,6 +4,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
+const cook = fileURLToPath(new URL('../domains/agentic/skills/recipe-cook/', import.meta.url));
+const mobileTesting = fileURLToPath(new URL('../domains/testing/skills/mobile-testing/', import.meta.url));
+const markdownFiles = folder => readdirSync(folder, { recursive: true }).filter(file => file.endsWith('.md')).map(file => path.join(folder, file));
+
 const templates = fileURLToPath(new URL('../domains/agentic/skills/recipe-cook/references/templates/', import.meta.url));
 const PROOF = /\[PROOF:\s*([^\]]+?)\s*\]/;
 
@@ -36,4 +40,175 @@ test('every [PROOF: path] marker is task-relative, and a declared file is named 
     }
   }
   assert.ok(declared >= 30, `expected the recipe proof and file-producing steps to declare proof, found ${declared}`);
+});
+
+test('dev and fix-bug templates write tests before changed-file CI, and gate the ACs', () => {
+  const files = readdirSync(templates, { recursive: true }).filter(file => /^(dev|fix-bug)[\\/].*\.md$/.test(file));
+  assert.equal(files.length, 8);
+  for (const file of files) {
+    const markdown = readFileSync(path.join(templates, file), 'utf8');
+    const all = steps(markdown);
+    all.forEach(({ title }, index) => assert.ok(title.startsWith(`- [ ] ${index + 1}. `), `${file}: "${title}" is out of sequence`));
+    const at = pattern => all.findIndex(({ title }) => pattern.test(title));
+    const tests = at(/write regression tests/i);
+    const ci = at(/DETERMINISTIC: ci\.local_check/);
+    assert.ok(tests !== -1 && tests < ci, `${file}: regression tests must precede changed-file CI`);
+    const [beforeCall, call] = all.slice(tests + 1, ci + 1).flatMap(({ body }) => body).join('\n').split('Call `<task>/mark ');
+    assert.ok(call?.startsWith(`${ci + 1}\``), `${file}: the CI step must call its own mark`);
+    assert.match(all[ci].body.join('\n'), new RegExp(`Call \`<task>/mark ${ci + 1}\``), `${file}: that call belongs in the CI step`);
+    assert.match(beforeCall, /commit the (change and its|fix and regression) tests/i, `${file}: commit before CI`);
+    // Any other step that repeats the CI mark must name its current number.
+    const ciBody = [...markdown.matchAll(/(?:repeat|Call) `<task>\/mark (\d+)`/g)].map(match => Number(match[1]));
+    assert.ok(ciBody.length > 0 && ciBody.every(number => number === ci + 1), `${file}: CI mark numbers ${ciBody} should be ${ci + 1}`);
+    for (const [, number] of markdown.matchAll(/--step (\d+)/g)) assert.equal(Number(number), at(/Run the domain review/) + 1, file);
+    assert.match(all[1].title, /PROOF: artifacts\/recipe-acs\.md/, `${file}: step 2 must need the recorded ACs`);
+    assert.match(all[1].body.join('\n'), /record-acs\.mjs <task>/, file);
+    assert.match(markdown, /domain-diff\.mjs <task> --base <sha>/, file);
+    assert.match(markdown, /Never add `Co-Authored-By`/, file);
+    assert.match(markdown, /no-rerun\.mjs <task>/, `${file}: uncommitted proof needs its note`);
+    assert.match(markdown, /repeat any `NOTICE:` line in the final report/, file);
+    if (/(extension|terminal)\.md$/.test(file)) {
+      const recorder = at(/sandbox ready gate/i);
+      assert.match(all[recorder].body.join('\n'), /check-recorder\.mjs/, `${file}: check the recorder before any build`);
+    }
+  }
+});
+
+test('a template whose step declares the run folder says to repeat that mark after a rerun', () => {
+  let checked = 0;
+  for (const file of markdownFiles(templates)) {
+    const all = steps(readFileSync(file, 'utf8'));
+    const run = all.findIndex(({ title }) => title.includes('[PROOF: artifacts/recipe-runs]'));
+    if (run === -1) continue;
+    checked += 1;
+    const later = all.slice(run + 1).flatMap(({ body }) => body).join('\n');
+    const rule = later.match(/After any rerun, even of an unchanged recipe, run `(?:<task>|\{\{TASK_DIR\}\})\/mark (\d+)` again/);
+    assert.equal(Number(rule?.[1]), run + 1, `${file}: completion refuses a run newer than the mark of step ${run + 1}`);
+  }
+  assert.equal(checked, 9);
+});
+
+// The required fields of each kind, from @farmslot/protocol contracts/learnings.
+const LEARNING_FIELDS = {
+  add: ['evidence', 'examined', 'confirmation'],
+  edit: ['evidence', 'family', 'confirmation'],
+  retire: ['evidence', 'family', 'confirmation'],
+  'recipe-broken': ['recipe', 'failed'],
+  'recipe-missing': ['criterion', 'searched'],
+  workflow: [],
+};
+
+test('every learnings step shows the exact Learnings v1 fields of each kind', () => {
+  const files = markdownFiles(templates).filter(file => !/qa[\\/]pr\./.test(file));
+  assert.equal(files.length, 9);
+  for (const file of files) {
+    const [, block] = steps(readFileSync(file, 'utf8')).at(-1).body.join('\n').match(/```md\n([\s\S]*?)\n {2}```/) ?? [];
+    assert.ok(block, `${file}: the last step must show the format`);
+    const lines = block.split('\n').map(line => line.slice(2));
+    assert.equal(lines[0], '# Learnings v1', file);
+    const shown = {};
+    for (const line of lines.slice(1)) {
+      const kind = line.match(/^- ([a-z-]+): \S/)?.[1];
+      if (kind) shown[kind] = [];
+      else Object.values(shown).at(-1).push(line.match(/^ {2}([a-z]+): \S/)[1]);
+    }
+    assert.deepEqual(shown, LEARNING_FIELDS, file);
+  }
+});
+
+test('Mobile Jest commands run without Watchman and exit when done', () => {
+  const files = [...markdownFiles(mobileTesting), ...markdownFiles(path.join(cook, 'references/mobile-testing'))]
+    .filter(file => !file.endsWith('pr-description-template.md')); // Text for a PR body, not a command.
+  let commands = 0;
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8').replace(/\\\n/g, ' ');
+    for (const [command] of text.matchAll(/yarn (?:jest|test:unit(?::coverage)?)\b[^`\n]*/g)) {
+      commands += 1;
+      assert.match(command, /--watchman=false/, `${file}: ${command}`);
+      assert.equal(/--forceExit/.test(command), !/--watch(?!man)/.test(command), `${file}: ${command}`);
+    }
+  }
+  assert.ok(commands >= 30, `found ${commands}`);
+  assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /Mobile Jest run[^.]*`--watchman=false --forceExit`/);
+});
+
+test('domain docs open only after domain-diff asks for the review', () => {
+  assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /Do not read a domain's docs[^\n]*only after `domain-diff\.mjs` prints `REVIEW:`/);
+  assert.match(readFileSync(path.join(cook, 'references/team-libraries.md'), 'utf8'), /Only `REVIEW:` opens the domain's review material/);
+});
+
+test('dev and fix-bug templates check AC verdicts at the recipe run, order ui.wait_for after an input, and leave passing recipes alone', () => {
+  const files = markdownFiles(templates).filter(file => /^(dev|fix-bug)[\\/]/.test(path.relative(templates, file)));
+  assert.equal(files.length, 8);
+  for (const file of files) {
+    const all = steps(readFileSync(file, 'utf8'));
+    const one = pattern => {
+      const found = all.filter(({ title }) => pattern.test(title));
+      assert.equal(found.length, 1, `${file}: ${pattern} matched ${found.length} steps`);
+      return found[0];
+    };
+    const run = one(/\. Run the (recorded recipe|recipe and inspect|recorded after recipe|required recipe)/);
+    const coverage = one(/Record coverage and per-AC/);
+    assert.ok(all.indexOf(run) < all.indexOf(one(/Self-review/)), `${file}: the run precedes review`);
+    // Last in its step, so it reads the verdicts of the run above it.
+    assert.match(run.body.at(-1), /^ {2}Before marking this step, run `[^`]*acceptance-cli <task> list`\..*`null`, `missing`, `weak` or `failed`.*rerun now/, file);
+    assert.match(coverage.body.join('\n'), /never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning/, file);
+    const drafts = all.filter(({ title }) => /\. (Draft the (baseline )?recipe|Write the fixed-behavior after recipe)/.test(title));
+    assert.equal(drafts.length, /fix-bug[\\/](extension|mobile|terminal)/.test(file) ? 2 : 1, file);
+    for (const { title, body } of drafts) assert.match(body.join('\n'), /`ui\.wait_for` proves an AC only after an earlier input action.*navigation does not count/, `${file}: ${title}`);
+  }
+});
+
+test('proof rules name every input action the engine accepts before a ui.wait_for proof', () => {
+  const rules = readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8');
+  const section = heading => rules.split(`### ${heading}\n`)[1]?.split('\n### ')[0] ?? '';
+  // PROOF_INPUT_ACTIONS in the harness runner's evidence/assertions.
+  const listed = section('`ui.wait_for` needs an earlier input').split('\n').find(line => line.includes('counts a passing'));
+  assert.deepEqual([...listed.split('same run:')[1].matchAll(/`(ui\.\w+)`/g)].map(([, action]) => action).sort(),
+    ['ui.drag', 'ui.key_press', 'ui.long_press', 'ui.press', 'ui.set_input', 'ui.swipe']);
+  assert.match(listed, /Navigation[^.]*do not count/);
+  assert.match(section('Verdict check after the run'), /before marking its step, run `[^`]*acceptance-cli <task> list`/);
+  assert.match(rules, /Shape scores[^\n]*never rewrite or rerun a passing recipe/);
+  const skill = readFileSync(path.join(cook, 'skill.md'), 'utf8');
+  assert.match(skill, /proves an AC only after an earlier input action[^\n]*navigation does not count/);
+  assert.match(skill, /never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning/);
+});
+
+test('testnet is the default network, and every mainnet instruction sits under the opt-in condition', () => {
+  const skill = readFileSync(path.join(cook, 'skill.md'), 'utf8');
+  const lines = skill.split('\n## Mainnet rule\n')[1].split('\n## ')[0].split('\n').filter(Boolean);
+  assert.match(lines[0], /^- \*\*Testnet is the default\.\*\* Set `network: testnet`.*Never switch to mainnet or set `network: mainnet` unless the task or dispatch explicitly requests mainnet AND the operator opt-in is enabled/);
+  const scope = lines.findIndex(line => /^- \*\*Only when mainnet is explicitly requested and opted in \(`PERPS_ALLOW_MAINNET_WRITES=1`; Core also accepts `CORE_PERPS_ALLOW_MAINNET_WRITES=1`\)\*\*/.test(line));
+  assert.ok(scope > 0);
+  // An instruction to use mainnet: only as an indented child of the conditional bullet.
+  const nested = lines.slice(scope + 1).findIndex(line => !line.startsWith('  - '));
+  assert.equal(nested, 4, 'shared limits, Mobile, Extension and Core');
+  const outside = [...lines.slice(1, scope), ...lines.slice(scope + 1 + nested)];
+  for (const line of outside) assert.doesNotMatch(line, /network(: |=)mainnet|to mainnet/, line);
+  // Nowhere else in Cook or Recipe QA docs.
+  const qa = path.join(cook, '../recipe-qa');
+  const elsewhere = [...markdownFiles(cook), ...markdownFiles(qa)].filter(file => file !== path.join(cook, 'skill.md'));
+  for (const file of elsewhere) assert.doesNotMatch(readFileSync(file, 'utf8'), /network"?(: ?"?|=)mainnet|(switch|toggle)[^.\n]* to mainnet/i, file);
+});
+
+test('every AC needs an observable outcome, exact citations and an honest class, with no proof shortcuts', () => {
+  const rule = readFileSync(path.join(cook, 'skill.md'), 'utf8').split('\n').find(line => line.startsWith('| AC proof |')) ?? '';
+  assert.match(rule, /observable outcome.*negative control.*artifacts\/recipe\.json`.*recipe-runs\/<attempt>\/trace\.json/);
+  assert.deepEqual([...rule.matchAll(/`(\w+)` \(/g)].map(([, name]) => name), ['observed_behavior', 'controlled_probe', 'tests_only', 'unverified']);
+  assert.match(rule, /Never use `app\.status` alone.*`hasTotals`.*never silently substitute Jest or downgrade `proofMode`/);
+  assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /recipe-coverage\.md` with one row per AC[^\n]*Cook's `AC proof` rule/);
+});
+
+test('self-review on every client and review-pr follow each AC citation and block proof shortcuts', () => {
+  const section = (file, heading) => readFileSync(file, 'utf8').split(`\n## ${heading}\n`)[1]?.split('\n## ')[0] ?? '';
+  const shortcuts = /`app\.status` alone.*`hasTotals`.*silent Jest fallback or `proofMode` downgrade, or no observable outcome/;
+  const self = section(path.join(cook, 'references/proof-rules.md'), 'Self-review').split('\n').find(line => line.includes("verify every AC's proof")) ?? '';
+  assert.match(self, /^- On all four clients, Core included.*`artifacts\/recipe\.json`.*`trace\.json`.*Block, then fix and rerun proof/);
+  assert.match(self, shortcuts);
+  assert.match(self, /`tests_only` or `unverified` entries stay recorded as gaps, never `PROVEN`/);
+  const reasoning = path.join(cook, '../../../pr-workflow/skills/review-pr/references/reasoning.md');
+  const review = section(reasoning, '5. Match evidence to the claim').split('\n').find(line => line.includes('recipe.json')) ?? '';
+  assert.match(review, /trace\.json`.*allowed read tools.*Report a `HIGH` finding/);
+  assert.match(review, shortcuts);
+  assert.match(review, /`unverified` classification stays an open gap, not a `HIGH` finding.*`unavailable`; never run a disallowed shell command/);
 });

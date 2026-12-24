@@ -710,21 +710,21 @@ Before submitting any test file, verify:
 
 ```shell
 # Use this command for testing a specific file
-yarn jest <filename>
+yarn jest <filename> --watchman=false --forceExit
 # Use this command for testing specific test cases
-yarn jest <filename> -t "<test-name-pattern>"
+yarn jest <filename> -t "<test-name-pattern>" --watchman=false --forceExit
 # Use this command for running all unit tests
-yarn test:unit
+yarn test:unit --watchman=false --forceExit
 # Run a specific test file
-yarn jest MyComponent.test.tsx
-yarn jest utils/helpers.test.ts
+yarn jest MyComponent.test.tsx --watchman=false --forceExit
+yarn jest utils/helpers.test.ts --watchman=false --forceExit
 ```
 
 ### Coverage Reports
 
 ```shell
 # Use this command for coverage reports
-yarn test:unit:coverage
+yarn test:unit:coverage --watchman=false --forceExit
 ```
 
 ## Workflow Requirements
