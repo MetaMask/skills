@@ -44,6 +44,7 @@ test('generated shared and client checks compose through the standard installer 
       assert.ok(body.includes(rules.shared)); assert.ok(body.includes(rules[client]));
       assert.ok(body.includes("`src/**/fees.ts`"), "scan summaries preserve recursive glob paths");
       assert.ok(body.includes('artifacts/ticket-context.md'), `${repo}: consumes frozen ticket context before live Jira lookup`);
+      assert.match(body, /In an isolated or blind eval task, never read a sibling `\*-ref\/` checkout[^\n]*NOT_CHECKED[^\n]*Otherwise, use the reference checkouts/, `${repo}: blind evals read no reference checkout`);
       assert.ok(body.includes('Concrete Production Trigger Gate'), `${repo}: includes concrete production trigger gate`);
       assert.ok(body.includes('Severity calibration'), `${repo}: includes severity calibration`);
       assert.ok(body.includes('Follow-up / re-review convergence'), `${repo}: includes follow-up convergence guidance`);
