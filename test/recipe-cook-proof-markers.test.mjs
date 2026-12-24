@@ -198,3 +198,17 @@ test('every AC needs an observable outcome, exact citations and an honest class,
   assert.match(rule, /Never use `app\.status` alone.*`hasTotals`.*never silently substitute Jest or downgrade `proofMode`/);
   assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /recipe-coverage\.md` with one row per AC[^\n]*Cook's `AC proof` rule/);
 });
+
+test('self-review on every client and review-pr follow each AC citation and block proof shortcuts', () => {
+  const section = (file, heading) => readFileSync(file, 'utf8').split(`\n## ${heading}\n`)[1]?.split('\n## ')[0] ?? '';
+  const shortcuts = /`app\.status` alone.*`hasTotals`.*silent Jest fallback or `proofMode` downgrade, or no observable outcome/;
+  const self = section(path.join(cook, 'references/proof-rules.md'), 'Self-review').split('\n').find(line => line.includes("verify every AC's proof")) ?? '';
+  assert.match(self, /^- On all four clients, Core included.*`artifacts\/recipe\.json`.*`trace\.json`.*Block, then fix and rerun proof/);
+  assert.match(self, shortcuts);
+  assert.match(self, /`tests_only` or `unverified` entries stay recorded as gaps, never `PROVEN`/);
+  const reasoning = path.join(cook, '../../../pr-workflow/skills/review-pr/references/reasoning.md');
+  const review = section(reasoning, '5. Match evidence to the claim').split('\n').find(line => line.includes('recipe.json')) ?? '';
+  assert.match(review, /trace\.json`.*allowed read tools.*Report a `HIGH` finding/);
+  assert.match(review, shortcuts);
+  assert.match(review, /`unverified` classification stays an open gap, not a `HIGH` finding.*`unavailable`; never run a disallowed shell command/);
+});

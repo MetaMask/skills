@@ -141,6 +141,7 @@ Apply [review verdicts](team-libraries.md#review-verdicts).
 - Core tests must fail when their guarded behavior is removed. Running the focused regression test on a temporary revert during Validate/Self-review (revert, run, restore in one command) is expected and does not conflict with the pre-Validate recipe rule.
 - Restore any temporary revert in the same command (revert, run, restore).
 - Block on duplicated derivation, parsing or formulas introduced by this diff, including copies of existing logic.
+- On all four clients, Core included, verify every AC's proof: open `artifacts/recipe.json` and the selected attempt's `trace.json`, and follow each cited node and field. Block, then fix and rerun proof, whenever a claimed live AC rests on `app.status` alone, a presence proxy such as `hasTotals` for specific fields or analytics events, a silent Jest fallback or `proofMode` downgrade, or no observable outcome. Honest `tests_only` or `unverified` entries stay recorded as gaps, never `PROVEN`.
 - A test that waits on a real timer (sleep, real poll, backoff or timeout) is a blocking finding; use fake timers.
 - At the domain step, follow `references/team-libraries.md#dev-and-fix-bug-domain-review` with the checklist's stated parent step number.
 
