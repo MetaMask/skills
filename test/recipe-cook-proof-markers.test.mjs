@@ -190,3 +190,11 @@ test('testnet is the default network, and every mainnet instruction sits under t
   const elsewhere = [...markdownFiles(cook), ...markdownFiles(qa)].filter(file => file !== path.join(cook, 'skill.md'));
   for (const file of elsewhere) assert.doesNotMatch(readFileSync(file, 'utf8'), /network"?(: ?"?|=)mainnet|(switch|toggle)[^.\n]* to mainnet/i, file);
 });
+
+test('every AC needs an observable outcome, exact citations and an honest class, with no proof shortcuts', () => {
+  const rule = readFileSync(path.join(cook, 'skill.md'), 'utf8').split('\n').find(line => line.startsWith('| AC proof |')) ?? '';
+  assert.match(rule, /observable outcome.*negative control.*artifacts\/recipe\.json`.*recipe-runs\/<attempt>\/trace\.json/);
+  assert.deepEqual([...rule.matchAll(/`(\w+)` \(/g)].map(([, name]) => name), ['observed_behavior', 'controlled_probe', 'tests_only', 'unverified']);
+  assert.match(rule, /Never use `app\.status` alone.*`hasTotals`.*never silently substitute Jest or downgrade `proofMode`/);
+  assert.match(readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8'), /recipe-coverage\.md` with one row per AC[^\n]*Cook's `AC proof` rule/);
+});

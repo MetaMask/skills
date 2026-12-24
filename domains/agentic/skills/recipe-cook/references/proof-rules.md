@@ -150,7 +150,7 @@ Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 
 ## Coverage and finish
 
-- Write `artifacts/recipe-coverage.md` with one row per AC/claim: proof mode, evidence path under the selected attempt in `artifacts/recipe-runs/`, recipe nodes, verdict and rationale.
+- Write `artifacts/recipe-coverage.md` with one row per AC/claim: proof mode, evidence path under the selected attempt in `artifacts/recipe-runs/`, recipe nodes, verdict, rationale, and the class and exact citations that Cook's `AC proof` rule requires.
 - UI verdicts are PROVEN/WEAK/UNTESTABLE/MISSING. Check bug-fix rows against the selected attempt's `trace.json`; failed nodes are never PROVEN. Fix WEAK/MISSING proof and rerun.
 - Include `What this recipe does NOT prove`, ending with `Overall recipe coverage: <N>/<M> ACs PROVEN (untestable: <list or "none">, weak: 0, missing: 0)`.
 - Build `artifacts/recipe-quality.json` through Cook's [Finish instructions](../skill.md#finish). Never pass UI WEAK/MISSING rows, development assertions that also pass before implementation, or bug-fix recipes that pass with the fix reverted.

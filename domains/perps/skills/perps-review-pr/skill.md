@@ -45,6 +45,10 @@ For maintaining or adapting this skill to another team, see references/maintaini
 - [ ] Check the tests cover the change
   Prevents: Changed behavior that no test would catch.
   Inspect tests for meaningful coverage of changed behavior, failures and regressions. Record which tests were inspected versus executed; static inspection cannot establish runtime success.
+- [ ] Check the proof behind each AC
+  Prevents: An AC reported as proven by a health check, a proxy or a unit test.
+  When the task has recipe evidence or claims live proof, open its `artifacts/recipe.json` and `artifacts/recipe-runs/*/trace.json` and follow each AC's citation to the exact step and field; never rely on the summary or the verdict alone. Record NOT_APPLICABLE when there is neither.
+  Report a `major` blocking finding whenever an AC's claim rests on a health or proxy check (`app.status` alone, or `hasTotals` for specific fields or analytics events), on Jest silently used in place of the live run, or on no observable proof. It needs no production `Trigger:`; name the AC, the citation and what it fails to show. An AC openly classified `tests_only` or `unverified` is a reported gap, not this finding.
 - [ ] Check permissions, data, dependencies and wiring
   Prevents: Leaked secrets, unapproved dependencies, missing flags or copy.
   Inspect permissions, secrets/user-data handling, dependency changes and product wiring such as flags, localization and telemetry.

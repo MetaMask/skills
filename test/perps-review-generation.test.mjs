@@ -11,6 +11,7 @@ const hasRow = (text, instruction) => { const lines = text.split('\n'); const i 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const OWNED = { mobile: ['app/perps/**'], extension: ['ui/pages/perps/**'], core: ['packages/perps-controller/**'], terminal: ['src/perps/**'] };
 const generator = path.join(root, 'domains/perps/skills/perps-review-pr/scripts/materialize-review.mjs');
+const PROOF_ROW = /Check the proof behind each AC\n[^\n]*\n[^\n]*recipe\.json[^\n]*trace\.json[^\n]*\n[^\n]*`major` blocking finding[^\n]*`app\.status`[^\n]*`hasTotals`[^\n]*Jest[^\n]*no observable proof/;
 
 test('generated shared and client checks compose through the standard installer without a second catalog', () => {
   const temp = mkdtempSync(path.join(tmpdir(), 'perps-checklist-'));
@@ -45,6 +46,7 @@ test('generated shared and client checks compose through the standard installer 
       assert.ok(body.includes("`src/**/fees.ts`"), "scan summaries preserve recursive glob paths");
       assert.ok(body.includes('artifacts/ticket-context.md'), `${repo}: consumes frozen ticket context before live Jira lookup`);
       assert.match(body, /In an isolated or blind eval task, never read a sibling `\*-ref\/` checkout[^\n]*NOT_CHECKED[^\n]*Otherwise, use the reference checkouts/, `${repo}: blind evals read no reference checkout`);
+      assert.match(body, PROOF_ROW, `${repo}: reviews the proof behind each AC`);
       assert.ok(body.includes('Concrete Production Trigger Gate'), `${repo}: includes concrete production trigger gate`);
       assert.ok(body.includes('Severity calibration'), `${repo}: includes severity calibration`);
       assert.ok(body.includes('Follow-up / re-review convergence'), `${repo}: includes follow-up convergence guidance`);
@@ -62,6 +64,7 @@ test('generated shared and client checks compose through the standard installer 
       const inline = readFileSync(analyzer, 'utf8');
       assert.ok(inline.includes(`Inspect the ${client} failure`));
       assert.ok(inline.includes('artifacts/ticket-context.md'));
+      assert.match(inline, PROOF_ROW);
       assert.ok(inline.includes('Concrete Production Trigger Gate'));
       assert.ok(inline.includes('Severity calibration'));
       assert.ok(inline.includes('Follow-up / re-review convergence'));
