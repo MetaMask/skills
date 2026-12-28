@@ -843,6 +843,7 @@ class Installer {
     }
     for (const operator of operators) {
       this.copyResources(skill, `${home}/.${operator}/skills/${outName}`, `~/.${operator}/skills/${outName}`);
+      this.recordOrigin(skill, `${home}/.${operator}/skills/${outName}`);
     }
   }
 

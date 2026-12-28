@@ -291,6 +291,18 @@ for (const [name, change] of [
   assert.equal(await f.selected(), before);
 });
 
+test('a partial result can be reselected once its missing case passes, and never with fewer cases', async (t) => {
+  const f = await fixture(t);
+  for (const name of ['qa-proof.json', 'qa-result.json', 'qa-suite', 'qa-suite-scope.json']) await rm(path.join(f.artifacts, name), { recursive: true, force: true });
+  const partial = { packages: { visible: 'earlier' }, smoke: f.initial.smoke, notExecuted: { conformance: { reason_class: 'prerequisite_missing', detail: 'no funded account' } } };
+  assert.equal((await f.invokeCli(partial, '--verdict', 'PASS WITH GAPS')).status, 0);
+  await assert.rejects(f.select({ packages: { visible: 'corrected' }, smoke: f.initial.smoke }), /exactly the cases of the frozen suite/);
+  await f.select(f.initial);
+  const selected = JSON.parse(await f.selected());
+  assert.deepEqual(selected.packages, f.initial.packages);
+  assert.equal(selected.verdict, undefined, 'a full pass names no gaps');
+});
+
 test('changed source or QA input cannot replace the frozen selection', async (t) => {
   const f = await fixture(t);
   const before = await f.selected();
@@ -482,6 +494,10 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
     await clear();
     assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
   }
+  // An assertion that passed before something else broke is no product failure.
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), json([{ nodeId: 'rows', ok: true }, { nodeId: 'close', ok: false, cause_class: 'environment' }]));
+  await clear();
+  assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /No assertion of the smoke case failed.*BLOCKED, not FAIL/);
   // Setup that passed inside a proving call is not its assertion.
   const called = { workflow: { nodes: { setup: { action: 'command' }, tap: { action: 'ui.press' }, check: { action: 'assert_output' } } } };
   await writeFile(path.join(f.artifacts, 'failed/recipe.json'), json({ proofTargets: [{ id: 'rows' }], workflow: { nodes: { flow: { action: 'call', ref: 'shared', proves: ['rows'] } } } }));
@@ -490,6 +506,8 @@ test('a failing or partial QA run seals its own verdict, and only when it is dec
   const flow = (last) => json([{ nodeId: 'flow/setup', ok: true }, last, { nodeId: 'flow', ok: false, cause_class: 'subject' }]);
   await writeFile(path.join(f.artifacts, 'failed/trace.json'), flow({ nodeId: 'flow/tap', ok: false, cause_class: 'environment' }));
   assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /BLOCKED, not FAIL/);
+  await writeFile(path.join(f.artifacts, 'failed/trace.json'), json([{ nodeId: 'flow/check', ok: true }, { nodeId: 'flow/tap', ok: false, cause_class: 'environment' }, { nodeId: 'flow', ok: false, cause_class: 'subject' }]));
+  assert.match((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).stderr, /No assertion of the smoke case failed/);
   await writeFile(path.join(f.artifacts, 'failed/trace.json'), flow({ nodeId: 'flow/check', ok: false, cause_class: 'subject' }));
   assert.equal((await f.invokeCli(smokeFailed, '--verdict', 'FAIL')).status, 0);
   await clear();

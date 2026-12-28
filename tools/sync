@@ -739,10 +739,12 @@ keep_installed() {
 # starting a process per skill takes minutes under Git for Windows.
 overridden_by_overlay() {
   local file name id dir
+  local dirs=("$TARGET/.claude/skills" "$TARGET/.agents/skills" "$TARGET/.cursor/rules")
+  ! $INCLUDE_USER || dirs+=("$HOME/.claude/skills" "$HOME/.codex/skills")
   while IFS=$'\t' read -r file name; do
     file="${file#"$METAMASK_SKILLS_DIR"/}"
-    for dir in .claude/skills .agents/skills .cursor/rules; do
-      keep_installed "$TARGET/$dir/mms-$name" "$file" || continue
+    for dir in "${dirs[@]}"; do
+      keep_installed "$dir/mms-$name" "$file" || continue
       id="${file#domains/}"
       id="${id%/skill.md}"
       printf '%s\n' "${id/\/skills\///}"

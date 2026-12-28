@@ -97,8 +97,10 @@ const NAMES = [
 // Unchanged lines around a Pay change may branch on a Perps type. A changed line that compares one, gives
 // it a number, or uses a predicate other than to import or pass it on, changes what Perps users get.
 const CONTEXT_WORDS = new RegExp([...NAMES, REFERENCE, PREDICATE].join('|'), 'gu');
+// So does a `case` for one, or a list lookup on the same line.
+const LOOKUP = '\\.(?:includes|indexOf|has|some|every|find)\\(';
 const CHANGED_WORDS = new RegExp(
-  [...NAMES, `(?<![=!]==? *(?:\\w+\\.)?)${REFERENCE}(?! *[=!]==?|\\]?: *-?[.\\d])`, `${PREDICATE}(?= *(?:,|\\}|$))`].join('|'),
+  [...NAMES, `(?<!(?:[=!]==?|\\bcase) *(?:\\w+\\.)?)(?<!${LOOKUP}.*)${REFERENCE}(?! *[=!]==?|\\]?: *-?[.\\d]|.*${LOOKUP})`, `${PREDICATE}(?= *(?:,|\\}|$))`].join('|'),
   'gu',
 );
 const COMMENT = /^[ +-]?\s*(?:\/\/|\/?\*)/u;

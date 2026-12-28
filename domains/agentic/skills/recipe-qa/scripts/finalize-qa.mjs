@@ -97,14 +97,22 @@ const FROZEN_CASES = 'qa-suite-scope.json';
 const VERDICTS = ['PASS', 'PASS WITH GAPS', 'FAIL'];
 const NOT_EXECUTED_REASONS = ['prerequisite_missing', 'needs_manual'];
 
-/** Whether the run executed an assertion for this target, by the harness's own proof rules. */
-function reachedAssertion({ runner, normalizeRecipeRef }, { recipe, trace, manifest, recipeResolution, resolvedRecipes }, target) {
+/** Whether the run executed an assertion for this target, and whether any proving assertion failed, by the harness's own proof rules. */
+function checkedAssertions({ runner, normalizeRecipeRef }, { recipe, trace, manifest, recipeResolution, resolvedRecipes }, target) {
   const { collectProofNodes, executedProofIndex } = runner;
   assert([collectProofNodes, executedProofIndex, normalizeRecipeRef].every((item) => typeof item === 'function'), 'The locked harness cannot check a failed smoke case; update it');
   const documents = new Map(recipeResolution.dependencies.map(({ ref, digest }) => [normalizeRecipeRef(ref), resolvedRecipes[digest]]));
   const nodes = collectProofNodes(recipe, documents);
   const entries = Array.isArray(trace) ? trace : trace.entries;
-  return [...nodes].some(([id, node]) => node.proves?.includes(target) && executedProofIndex(id, nodes, entries, manifest.artifacts) !== null);
+  const proofIndex = (id) => executedProofIndex(id, nodes, entries, manifest.artifacts);
+  const proving = [...nodes].filter(([, node]) => node.proves?.length > 0);
+  return {
+    reached: proving.some(([id, node]) => node.proves.includes(target) && proofIndex(id) !== null),
+    // A call can fail on its setup after its assertion passed, so only the assertions inside it count.
+    failed: [...nodes].some(([id, node]) => node.action !== 'call'
+      && proving.some(([owner]) => id === owner || id.startsWith(`${owner}/`))
+      && proofIndex(id) !== null && entries[proofIndex(id)].ok === false),
+  };
 }
 
 /** Assemble the standard suite and task index from actual retained run packages. */
@@ -186,7 +194,6 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
     assert.equal(reselection.previous.scope.digest, digestRecipeDocument(source), 'Frozen QA scope changed');
     assert.equal(reselection.previous.scope.suiteDigest, digestRecipeDocument(scope.scope), 'Frozen QA cases changed');
     assert.deepEqual(index.smoke, reselection.previous.smoke, 'QA smoke selection changed');
-    assert.deepEqual(Object.keys(index.packages).sort(), Object.keys(reselection.previous.packages).sort(), 'QA case selection changed');
   }
   const resolutions = [];
   const failed = [];
@@ -213,7 +220,11 @@ export async function finalizeQa(task, index, suitePath = 'qa-suite', checkOnly 
       assert.equal(checked.status, 'valid', `QA case ${id} has an invalid package: ${JSON.stringify(checked.findings)}`);
       assert(!checkOnly || summary.status === 'fail', `QA case ${id} ended ${summary.status}, neither pass nor fail: replay it within budget, or report BLOCKED`);
       assert(!smokeTarget || recipe.proofTargets?.some((target) => target.id === smokeTarget), 'Smoke target is absent from recipe');
-      assert(!smokeTarget || reachedAssertion({ runner, normalizeRecipeRef }, bundle, smokeTarget), 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
+      if (smokeTarget) {
+        const { reached, failed: productFailed } = checkedAssertions({ runner, normalizeRecipeRef }, bundle, smokeTarget);
+        assert(reached, 'Smoke never reached its assertion: that is BLOCKED, not FAIL');
+        assert(productFailed || summary.status !== 'fail', 'No assertion of the smoke case failed, so something else stopped it: that is BLOCKED, not FAIL');
+      }
       if (summary.status === 'fail') failed.push(id);
     } else {
       assert(summary.status !== 'fail', `QA case ${id} failed: replay it within budget, or seal the failure with --verdict FAIL`);

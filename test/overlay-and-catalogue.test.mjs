@@ -262,6 +262,26 @@ test('skipping the overlay keeps the private skills already installed', (t) => {
   }
 });
 
+test('skipping the overlay keeps the private user-scope skills already installed', (t) => {
+  const f = overlayFixture(t);
+  const home = path.join(scratch(t), 'home');
+  for (const operator of ['.claude', '.codex']) mkdirSync(path.join(home, operator), { recursive: true });
+  const upstream = f.git(f.overlay, 'remote', 'get-url', 'origin').trim();
+  writeSkill(f.publicSource, 'testing/personal', { frontmatter: 'base: true\nscope: user\n' });
+  writeSkill(upstream, 'testing/personal', { body: 'private', frontmatter: 'base: true\nscope: user\n' });
+  f.git(upstream, 'add', '.');
+  f.git(upstream, 'commit', '-qm', 'personal');
+  const sync = () => f.run('sync', { args: ['--include-user'], env: { HOME: home } });
+  const bodies = () => ['.claude', '.codex'].map((operator) => readFileSync(path.join(home, operator, 'skills', 'mms-personal', 'SKILL.md'), 'utf8').trim().split('\n').at(-1));
+  const first = sync();
+  assert.equal(first.status, 0, first.output);
+  assert.deepEqual(bodies(), ['private', 'private']);
+  rmSync(f.overlay, { recursive: true });
+  const second = sync();
+  assert.equal(second.status, 3, second.output);
+  assert.deepEqual(bodies(), ['private', 'private'], 'the public version must not replace the override');
+});
+
 test('a private override installed before overlays were recorded is kept', (t) => {
   const f = overlayFixture(t);
   assert.equal(f.run('sync').status, 0);
