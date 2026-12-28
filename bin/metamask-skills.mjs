@@ -39,6 +39,9 @@ Discover skills:
 Common selection options:
   --domain <list> --maturity <level> --include <list> --exclude <list> --save --prune-stale --force --dry-run
 
+  --include adds skills to the selected domains (default: all). To install only
+  the base skills plus the ones you name, also pass --domain none.
+
   --force overwrites edited files in an installed skill's knowledge/ and bundled
   directories (references/, scripts/, assets/, adapters/, workflows/). Without it,
   an edited directory is refused: sync and install exit non-zero, and postinstall
@@ -863,7 +866,7 @@ function listSkills(args) {
   }
   process.stdout.write(`MetaMask skills\n  repo:     ${repo}\n  target:   ${options.target}\n  sources:  ${sources.join(', ')}\n  maturity: ${options.maturity}\n  domain:   ${options.domain || '<all>'}\n\n`);
   process.stdout.write(formatSkillTable(filtered));
-  process.stdout.write('\nTip: install one skill with `metamask-skills sync --include domain/skill --save`.\n');
+  process.stdout.write('\nTip: add one skill with `metamask-skills sync --include domain/skill --save`; add `--domain none` to install only it and the base skills.\n');
   return 0;
 }
 

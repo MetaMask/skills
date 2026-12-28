@@ -56,6 +56,31 @@ test('every experimental skill installs from source, explain-video included', (t
   installEverything(root, path.join(scratch(t), 'target'));
 });
 
+test('--include adds to the default skills, and the documented recipe-only command installs just those and the base skills', (t) => {
+  const install = (...args) => {
+    const target = scratch(t);
+    const result = spawnSync(
+      process.execPath,
+      [path.join(root, 'bin', 'metamask-skills.mjs'), 'install', '--target', target, '--repo', REPO, ...args],
+      { encoding: 'utf8', env: cleanEnv },
+    );
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    return listSkills(target);
+  };
+  const documented = readFileSync(path.join(root, 'README.md'), 'utf8').match(/yarn skills --domain none \\\n {2}--include (\S+)/u)[1];
+  const named = documented.split(',').map((id) => `mms-${id.split('/')[1]}`);
+  assert.ok(named.includes('mms-recipe-pretty-pr'));
+  const base = install('--domain', 'none');
+  const stable = install();
+  assert.ok(stable.length > base.length);
+  assert.deepEqual(install('--domain', 'none', '--include', documented), [...new Set([...base, ...named])].sort());
+  assert.deepEqual(install('--include', documented), [...new Set([...stable, ...named])].sort());
+  // Setup's own command names only skills that exist.
+  const setup = readFileSync(path.join(root, 'domains/agentic/skills/recipe-setup/skill.md'), 'utf8').match(/yarn skills --include (\S+) --save/u)[1].split(',');
+  assert.ok(setup.includes('agentic/recipe-pretty-pr'));
+  for (const id of setup) assert.ok(existsSync(path.join(root, 'domains', id.replace('/', '/skills/'), 'skill.md')), id);
+});
+
 test('every experimental skill installs from the packed npm tarball', (t) => {
   const directory = scratch(t);
   const tarball = path.join(directory, 'package.tgz');

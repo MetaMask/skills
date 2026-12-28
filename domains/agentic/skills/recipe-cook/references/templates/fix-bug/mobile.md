@@ -7,6 +7,7 @@ postRunDebrief: true
 # Mobile fix-bug checklist
 
 Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after marking step 1, before the first gate it governs. Use its matching flow/platform rules at every gate.
+Mark each finished step in the same shell command as the next step's first action: `<task>/mark N && <next command>`. Never mark a step before it is finished.
 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
@@ -25,6 +26,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
   Run `mm-harness help` and `mm-harness fixtures balances` to pick fixture accounts by intent instead of probing live RPCs.
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+  Do not read harness source (`dist/`, `packages/`, `library/actions/`), here or while drafting. Use `mm-harness actions --action <name>`, the harness's `docs/RECIPES.md`, `--plan` or one live call; after two failed tries, note the gap in `artifacts/learnings.md` and pick a simpler assertion (rules: proof-rules.md, Stay out of harness source).
 - [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
   Never add `Co-Authored-By` or other AI attribution to a commit, even when the agent's defaults say to.
@@ -43,12 +45,14 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Add `Logger.log('[<ticket>] BUG_MARKER: <condition>')` at the bug condition and observe it in `metro.log`.
   Commit it alone as `debug(<ticket>): add reproduction marker`. Retain the SHA and log excerpt.
 - [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
+  Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
-  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
   Run it into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run --json`.
-  Read every visual PNG (rules: proof-rules.md, UI evidence).
+  Read every visual PNG of the baseline once, whether the run passed or failed (rules: proof-rules.md, UI evidence).
+  If a dev build hides the bug (React StrictMode, for example), do not exit as not reproduced: use a recorded, reverted build-mode change or a failing test as the baseline (rules: proof-rules.md, When a dev build hides the bug).
   Once marked, never delete or overwrite `artifacts/recipe-baseline-run`; if the baseline recipe must change, run it into `artifacts/recipe-baseline-run-2` (then `-3`) and record why in TASK.md.
 - [ ] 12. Exit early if already fixed or not reproduced [OPTIONAL: the bug still reproduces]
   If the baseline reproduced the bug, skip this step now with `--skip "bug reproduces"`. Otherwise mark it on this path; never skip it.
@@ -62,23 +66,25 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 
 ## Fix
 - [ ] 14. Make the minimal AC-mapped fix
-  Do not edit product source until step 11 is marked (apart from the step 9 marker). No unrelated refactoring; locator `testID` additions are allowed (rules: proof-rules.md, Implementation and checks).
+  Do not edit product source until step 11 is marked, apart from the step 9 marker and the recorded, reverted build-mode change of step 11. No unrelated refactoring; locator `testID` additions are allowed (rules: proof-rules.md, Implementation and checks).
 - [ ] 15. Write regression tests
   Follow `/mms-mobile-testing` (rules: proof-rules.md, Tests).
+  Write at least one test per AC, or record in TASK.md why an AC has none, before marking this step.
 
 ## Validate
 - [ ] 16. Write the fixed-behavior after recipe and plan it [PROOF: artifacts/recipe.json]
   Write `artifacts/recipe.json`: it keeps the baseline nodes, asserts fixed values, passes `--plan` and fails with the fix reverted (rules: proof-rules.md, Bug fixing).
-  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
+  Before the revert check, save the fix: commit it with its tests, or `git add` both when commits are not authorized. Then revert, run and restore (rules: proof-rules.md, Revert check).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 17. Freeze the clean candidate
-  Restore the fix after the revert check. Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
-  Commit the fix and regression tests locally. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
+  Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
+  Commit the fix and regression tests locally if the revert check has not already. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
   When the task does not authorize commits, commit nothing: the uncommitted change is the candidate in this and later steps, and step 21 records it.
 - [ ] 18. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 18` on the clean candidate; the engine runs the frozen check. If a correction is needed, commit it, record the replacement clean HEAD, and repeat this mark. Do not launch validation commands.
 - [ ] 19. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
-  On the clean candidate, run `mm-harness call app.lifecycle command=restart`, then `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Mobile runtime).
-  After captures must differ from `before-...` as the bug-to-fix claim describes; read every PNG (rules: proof-rules.md, UI evidence).
+  On the clean candidate, use one shell command: fetch the bundle and confirm an introduced string, restart with `mm-harness call app.lifecycle command=restart`, run `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json`, then print the status and only the failed nodes (rules: proof-rules.md, One command per proof run).
+  After captures must differ from `before-...` as the bug-to-fix claim describes. Read the PNGs only once the run passes; on a rerun, open only the screens your change affects (rules: proof-rules.md, UI evidence).
   Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
 
 ## Review

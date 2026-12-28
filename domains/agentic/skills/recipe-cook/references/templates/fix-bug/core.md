@@ -8,6 +8,7 @@ postRunDebrief: true
 # Core fix-bug checklist
 
 Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after marking step 1, before the first gate it governs. Use its matching flow/platform rules at every gate.
+Mark each finished step in the same shell command as the next step's first action: `<task>/mark N && <next command>`. Never mark a step before it is finished.
 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
@@ -26,6 +27,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
   Run `mm-harness help` to pick fixture accounts by intent instead of probing live RPCs.
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+  Do not read harness source (`dist/`, `packages/`, `library/actions/`), here or while drafting. Use `mm-harness actions --action <name>`, the harness's `docs/RECIPES.md`, `--plan` or one live call; after two failed tries, note the gap in `artifacts/learnings.md` and pick a simpler assertion (rules: proof-rules.md, Stay out of harness source).
 - [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
   Never add `Co-Authored-By` or other AI attribution to a commit, even when the agent's defaults say to.
@@ -40,9 +42,10 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - [ ] 9. Draft the baseline recipe in reuse order
+  Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Draft `artifacts/recipe.json` asserting fixed behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing). When `recipe-decision.json` sets `required: false`, use a headless `command` driver through the public API.
   Headless controller/venue/benchmark recipe only (no UI/client click-to-ACK captures); unit/regression tests come in Validate (rules: proof-rules.md, Plan and baseline).
-  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 10. Probe setup and retain the failing baseline run [PROOF: artifacts/recipe-baseline-run]
   Probe reused recipe entry/setup boundaries with a short bound (if using a `tsx` `command` proof, run `yarn build` first if workspace `dist/` outputs are missing), then run into `<task>/artifacts/recipe-baseline-run` with `--json`.
   Require failure at the reported bug's AC assertion, also when the decision sets `required: false`: with no library recipe, use a headless `command` proof through the public API. Focused tests are never the baseline proof for a runtime claim.
@@ -62,11 +65,13 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
 ## Validate
 - [ ] 14. Write regression tests
   Cover the reported bug and public exports (rules: proof-rules.md, Tests).
+  Check that each test fails without the fix. Save the fix first: commit it with its tests, or `git add` both when commits are not authorized (rules: proof-rules.md, Revert check).
+  Write at least one test per AC, or record in TASK.md why an AC has none, before marking this step.
 - [ ] 15. Changed-file CI [DETERMINISTIC: ci.local_check]
   When the task authorizes commits, commit the change and its tests first; a later commit makes the receipt stale.
   Call `<task>/mark 15`; the engine runs the frozen check. Read the receipt and fix failures. Repeat its mark after source or test changes. Do not launch validation commands.
 - [ ] 16. Run the required recipe [OPTIONAL: the proof decision records no recipe requirement]
-  When the decision requires proof, `<task>/mm-harness run <task>/artifacts/recipe.json --json`; it must pass (rules: proof-rules.md, Runtime proof).
+  When the decision requires proof, in one shell command, run `<task>/mm-harness run <task>/artifacts/recipe.json --json`, then print the status and only the failed nodes (rules: proof-rules.md, One command per proof run). It must pass.
   On setup failures, inspect retained state/logs and repair drift with `--heal auto`; never weaken assertions.
   Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
 - [ ] 17. Run the domain smoke when applicable [OPTIONAL: the project declares no domain smoke]

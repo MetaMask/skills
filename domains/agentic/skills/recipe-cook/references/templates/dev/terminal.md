@@ -8,6 +8,7 @@ postRunDebrief: true
 # Terminal dev checklist
 
 Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after marking step 1, before the first gate it governs. Use its matching flow/platform rules at every gate.
+Mark each finished step in the same shell command as the next step's first action: `<task>/mark N && <next command>`. Never mark a step before it is finished.
 
 ## Setup
 - [ ] 1. Confirm the checklist handoff
@@ -27,6 +28,7 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.
   Run `mm-harness help` and `mm-harness fixtures balances` to pick fixture accounts by intent instead of probing live RPCs.
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
+  Do not read harness source (`dist/`, `packages/`, `library/actions/`), here or while drafting. Use `mm-harness actions --action <name>`, the harness's `docs/RECIPES.md`, `--plan` or one live call; after two failed tries, note the gap in `artifacts/learnings.md` and pick a simpler assertion (rules: proof-rules.md, Stay out of harness source).
 - [ ] 5. Create the local task branch
   Create or switch to `<ticket>-<flow>-<slug>-hhmm` before product edits. Do not open a PR.
   Never add `Co-Authored-By` or other AI attribution to a commit, even when the agent's defaults say to.
@@ -47,11 +49,12 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Before editing existing UI, capture `before-*` evidence on the same route, state, target and viewport.
   For purely additive work, write `Baseline: N/A. additive` in TASK.md (rules: proof-rules.md, Development).
 - [ ] 11. Draft the recipe and run pre-implementation proof [PROOF: artifacts/recipe-baseline-run]
+  Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Discover with `mm-harness run --list --json`, draft in reuse order and require `mm-harness run <recipe> --plan` PASS (rules: proof-rules.md, Development).
   Run it with `--artifacts-dir <task>/artifacts/recipe-baseline-run --json`; it must fail at the first new-behavior AC assertion, not setup. If every AC is a regression guard, it must pass end to end instead.
   Record the recipe path and command. Implement only after this gate is marked PASS.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
-  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
+  A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 
 ## Implement
 - [ ] 12. Implement the gated, AC-mapped change
@@ -65,10 +68,10 @@ Read and apply `.agents/skills/mms-recipe-cook/references/proof-rules.md` after 
   Call `<task>/mark 14`; the engine runs the frozen check. Read the receipt and fix failures. Repeat its mark after source or test changes. Do not launch validation commands.
 - [ ] 15. Run the recorded recipe [PROOF: artifacts/recipe-runs]
   Run `mm-harness launch --verify` first if the slot browser stopped responding.
-  `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json` (rules: proof-rules.md, Runtime proof).
+  In one shell command, run `<task>/mm-harness run <task>/artifacts/recipe.json --record-video=full-run --json`, then print the status and only the failed nodes (rules: proof-rules.md, One command per proof run).
   Before marking this step, run `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`. If a registered worker AC is `null`, `missing`, `weak` or `failed`, fix the recipe and rerun now, not at the coverage step (rules: proof-rules.md, Verdict check after the run).
 - [ ] 16. Pass the visual evidence gate
-  Read every visual/mixed PNG: the claimed target is visible, unclipped and not a generic home or empty screen (rules: proof-rules.md, UI evidence).
+  Once the run passes, read every visual/mixed PNG; on a rerun, open only the screens your change affects. Check that the claimed target is visible, unclipped and not a generic home or empty screen (rules: proof-rules.md, UI evidence).
   Accept capture-helper screenshots only, or harness `ui.screenshot` captures after `NO RECORDER:`. Fix insufficient evidence and rerun instead of shipping a caveat.
 
 ## Review

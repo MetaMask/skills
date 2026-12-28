@@ -58,6 +58,8 @@ Optional:
   --include <list>    Comma-separated skill opt-ins. Each item may be
                       domain/skill or skill; explicit includes bypass domain
                       and maturity filters. Repeatable. Alias: --skill.
+                      Adds to the selected domains; for base skills plus only
+                      these, also pass --domain none.
   --exclude <list>    Comma-separated skill opt-outs. Each item may be
                       domain/skill or skill; explicit excludes win. Repeatable.
   --include-user      Also install skills with \`scope: user\` (writes to

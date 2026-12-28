@@ -84,7 +84,9 @@ Options:
                        'all' = every domain; default: all for an explicit run)
   --maturity <level>    Minimum maturity: experimental, stable, deprecated
   --include <list>      Comma-separated skill opt-ins (domain/skill or skill).
-                       Repeatable. Alias: --skill.
+                       Repeatable. Alias: --skill. Adds to the selected
+                       domains; for base skills plus only these, also pass
+                       --domain none.
   --exclude <list>      Comma-separated skill opt-outs (domain/skill or skill).
                        Repeatable.
   --save               Persist CLI domain/maturity/include/exclude to .skills.local

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
@@ -211,4 +213,101 @@ test('self-review on every client and review-pr follow each AC citation and bloc
   assert.match(review, /trace\.json`.*allowed read tools.*Report a `HIGH` finding/);
   assert.match(review, shortcuts);
   assert.match(review, /`unverified` classification stays an open gap, not a `HIGH` finding.*`unavailable`; never run a disallowed shell command/);
+});
+
+const proofRules = readFileSync(path.join(cook, 'references/proof-rules.md'), 'utf8');
+const ruleSection = heading => proofRules.split(`### ${heading}\n`)[1]?.split(/\n##+ /)[0] ?? '';
+
+test('every proof-rules section a template names exists', () => {
+  const headings = new Set([...proofRules.matchAll(/^##+ (.+)$/gm)].map(([, heading]) => heading.replace(/`/g, '')));
+  for (const file of markdownFiles(templates)) {
+    for (const [, cited] of readFileSync(file, 'utf8').matchAll(/\(rules: proof-rules\.md, ([^)]+)\)/g)) {
+      assert.ok(headings.has(cited.replace(/`/g, '')), `${file}: no section "${cited}"`);
+    }
+  }
+});
+
+test('dev and fix-bug templates keep workers out of harness source, prove in one command and chain marks', () => {
+  for (const file of markdownFiles(templates).filter(name => /^(dev|fix-bug)[\\/]/.test(path.relative(templates, name)))) {
+    const markdown = readFileSync(file, 'utf8');
+    const all = steps(markdown);
+    const body = pattern => all.filter(({ title }) => pattern.test(title)).map(step => step.body.join('\n')).join('\n');
+    assert.match(markdown.split('\n## ')[0], /same shell command as the next step's first action: `<task>\/mark N && <next command>`\. Never mark a step before it is finished/, file);
+    assert.match(body(/Discover loaded harness/), /Do not read harness source \(`dist\/`, `packages\/`, `library\/actions\/`\).*after two failed tries/, file);
+    assert.match(body(/Draft the (baseline )?recipe/), /Stay out of harness source/, file);
+    assert.match(body(/Run the (recorded recipe|recipe and inspect|recorded after recipe|required recipe)/), /one shell command|same shell command/, file);
+    assert.match(body(/Run the (recorded recipe|recipe and inspect|recorded after recipe|required recipe)/), /only the failed nodes/, file);
+    if (!file.endsWith('core.md')) assert.match(markdown, /on a rerun, open only the screens your change affects/, file);
+  }
+});
+
+test('fix-bug templates save the fix before a revert, allow a hidden-bug baseline and ask for a test per AC', () => {
+  for (const platform of ['core', 'extension', 'mobile', 'terminal']) {
+    const all = steps(readFileSync(path.join(templates, 'fix-bug', `${platform}.md`), 'utf8'));
+    const body = pattern => all.find(({ title }) => pattern.test(title)).body.join('\n');
+    assert.match(body(/Write regression tests/), /at least one test per AC, or record in TASK\.md why an AC has none/, platform);
+    assert.match(body(platform === 'core' ? /Write regression tests/ : /after recipe and plan it/), /[Ss]ave the fix.*commit it with its tests, or `git add` both when commits are not authorized/, platform);
+    if (platform !== 'core') assert.match(body(/Run the recorded baseline/), /do not exit as not reproduced.*reverted build-mode change or a failing test/, platform);
+  }
+});
+
+test('the documented revert check brings back every fix file, committed or only staged', t => {
+  const command = ruleSection('Revert check').match(/`(git restore --source=[^`]+)`/)[1];
+  for (const committed of [true, false]) {
+    const repo = mkdtempSync(path.join(os.tmpdir(), 'mms-revert-'));
+    t.after(() => rmSync(repo, { recursive: true, force: true }));
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: repo, encoding: 'utf8' });
+    const read = file => (existsSync(path.join(repo, file)) ? readFileSync(path.join(repo, file), 'utf8') : null);
+    const state = () => ['edited', 'added'].map(read);
+    git('init', '-q');
+    writeFileSync(path.join(repo, 'edited'), 'bug');
+    git('add', '.');
+    git('commit', '-qm', 'before');
+    writeFileSync(path.join(repo, 'edited'), 'fix');
+    writeFileSync(path.join(repo, 'added'), 'new');
+    git('add', '-A');
+    if (committed) git('commit', '-qm', 'fix');
+    const parts = command
+      .replace('<before-fix>', committed ? 'HEAD~1' : 'HEAD')
+      .replaceAll('<fix files>', 'edited added')
+      .replace('<run the recipe or test>', 'false')
+      .split('; ');
+    assert.equal(parts.length, 3);
+    // Interrupted after the revert, then restored by the last part alone.
+    execFileSync('sh', ['-c', parts[0]], { cwd: repo });
+    assert.deepEqual(state(), ['bug', null]);
+    execFileSync('sh', ['-c', parts[2]], { cwd: repo });
+    assert.deepEqual(state(), ['fix', 'new']);
+    execFileSync('sh', ['-c', parts.join('; ')], { cwd: repo });
+    assert.deepEqual(state(), ['fix', 'new'], 'a failing run does not stop the restore');
+    assert.equal(git('diff', '--', 'edited', 'added'), '');
+  }
+});
+
+test('the documented proof command prints the status and only the failed nodes', t => {
+  const snippet = ruleSection('One command per proof run').match(/```sh\n([\s\S]*?)```/)[1];
+  const task = mkdtempSync(path.join(os.tmpdir(), 'mms-proof-run-'));
+  t.after(() => rmSync(task, { recursive: true, force: true }));
+  mkdirSync(path.join(task, 'artifacts'));
+  const trace = path.join(task, 'trace.json');
+  writeFileSync(trace, JSON.stringify({ entries: [{ nodeId: 'setup-open', ok: true }, { nodeId: 'ac1-total', ok: false, error: 'expected 2' }] }));
+  const prove = (refresh, payload) => {
+    writeFileSync(path.join(task, 'mm-harness'), `#!/bin/sh\necho '${JSON.stringify(payload)}'\nexit 1\n`);
+    chmodSync(path.join(task, 'mm-harness'), 0o755);
+    return spawnSync('bash', ['-c', snippet.replaceAll('<task>', task).replace('<refresh>', refresh)], { encoding: 'utf8' }).stdout;
+  };
+  // The harness reports the trace path in either place, depending on how the run failed.
+  for (const payload of [{ status: 'fail', result: { tracePath: trace } }, { status: 'fail', tracePath: trace }]) {
+    const output = prove('true', payload);
+    assert.match(output, /"status": "fail"/);
+    assert.match(output, /\{"nodeId":"ac1-total","error":"expected 2"\}/);
+    assert.doesNotMatch(output, /setup-open/);
+  }
+  assert.equal(prove('false', {}), '', 'a failed refresh never shows an earlier run');
+});
+
+test('the recipe entry skills document the Pi command form', () => {
+  for (const name of ['recipe-cook', 'recipe-dev', 'recipe-fix-bug', 'recipe-setup']) {
+    assert.ok(readFileSync(path.join(cook, '..', name, 'skill.md'), 'utf8').includes(`In Pi, type \`/skill:mms-${name}\``), name);
+  }
 });
