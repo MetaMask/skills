@@ -10,6 +10,7 @@ import {
   buildCatalog,
   parseCodeowners,
   resolveCodeowners,
+  sanitizeCommitSubject,
   writeCatalogDist,
 } from '../site/build-catalog.mjs';
 import { buildLeaderboard } from '../site/leaderboard.mjs';
@@ -87,6 +88,20 @@ describe('CODEOWNERS resolution', () => {
       '@MetaMask/extension-platform',
       '@MetaMask/mobile-platform',
     ]);
+  });
+});
+
+describe('sanitizeCommitSubject', () => {
+  test('redacts email addresses without reintroducing unsafe multi-character HTML sequences', () => {
+    assert.equal(
+      sanitizeCommitSubject('chore: global typo sweep for ops@consensys.net (#40)'),
+      'chore: global typo sweep for [redacted] (#40)',
+    );
+    const nested = sanitizeCommitSubject('fix: <scrip<ops@consensys.net>t>alert(1)</script>');
+    assert.equal(nested.includes('@'), false);
+    assert.equal(nested.includes('<script'), false);
+    assert.equal(nested, 'fix: <scrip<[redacted]>t>alert(1)</script>');
+    assert.equal(sanitizeCommitSubject('   '), 'Update skill');
   });
 });
 
@@ -195,6 +210,25 @@ describe('buildCatalog', () => {
     );
     const sha5 = git(['rev-parse', 'HEAD']);
 
+    // Commit 6: Bot-authored commit with human Co-authored-by trailer must attribute human owner without leaking email
+    const coAuthoredDir = path.join(dir, 'domains', 'assets', 'skills', 'epic-decomposer');
+    mkdirSync(coAuthoredDir, { recursive: true });
+    writeFileSync(
+      path.join(coAuthoredDir, 'skill.md'),
+      '---\nname: epic-decomposer\ndescription: Decompose epics.\n---\nBody.\n',
+    );
+    git(['add', '.']);
+    git(
+      [
+        'commit',
+        '-m',
+        'feat: add epic-decomposer\n\nCo-authored-by: Prithpal Sooriya <prithpal@consensys.net>',
+      ],
+      'Cursor Agent',
+      'agent@cursor.com',
+      '2026-03-02T10:00:00Z',
+    );
+
     const prMetadata = new Map([
       [
         10,
@@ -222,7 +256,11 @@ describe('buildCatalog', () => {
       fetchGitHub: false,
     });
 
-    assert.equal(catalog.skills.length, 13);
+    assert.equal(catalog.skills.length, 14);
+
+    const coAuthored = catalog.skills.find((s) => s.id === 'assets/epic-decomposer');
+    assert.ok(coAuthored?.owner, 'expected human Co-authored-by fallback on bot-authored skill');
+    assert.equal(coAuthored.owner.name, 'Prithpal Sooriya');
 
     const mobileTesting = catalog.skills.find((s) => s.id === 'testing/mobile-testing');
     assert.ok(mobileTesting, 'expected testing/mobile-testing in catalog');
@@ -290,6 +328,11 @@ describe('buildCatalog', () => {
     const outDir = mkdtempSync(path.join(os.tmpdir(), 'mms-catalog-dist-'));
     t.after(() => rmSync(outDir, { recursive: true, force: true }));
 
+    const isShallowRepo =
+      execFileSync('git', ['-C', REPO_ROOT, 'rev-parse', '--is-shallow-repository'], {
+        encoding: 'utf8',
+      }).trim() === 'true';
+
     const { catalog, details } = await writeCatalogDist({
       repoRoot: REPO_ROOT,
       outDir,
@@ -300,8 +343,10 @@ describe('buildCatalog', () => {
     assert.ok(catalog.domains.length >= 15, `expected 15+ domains, got ${catalog.domains.length}`);
 
     const epicDecomposer = catalog.skills.find((s) => s.id === 'assets/epic-decomposer');
-    assert.ok(epicDecomposer?.owner, 'expected human Co-authored-by fallback on bot-authored skill');
-    assert.equal(epicDecomposer.owner.name, 'Prithpal Sooriya');
+    if (!isShallowRepo) {
+      assert.ok(epicDecomposer?.owner, 'expected human Co-authored-by fallback on bot-authored skill');
+      assert.equal(epicDecomposer.owner.name, 'Prithpal Sooriya');
+    }
 
     const planning = catalog.skills.find((s) => s.id === 'planning/planning');
     assert.ok(planning?.relationships, 'expected relationships on catalog skill');
@@ -340,7 +385,15 @@ describe('buildCatalog', () => {
       readFileSync(path.join(outDir, 'skills', 'testing', 'mobile-testing.json'), 'utf8'),
     );
     assert.equal(mobileTestingDetail.commits.length, mobileTestingCatalog?.commitCount);
-    assert.match(mobileTestingDetail.commits[0].url, /^https:\/\/github\.com\/MetaMask\/skills\/commit\/[0-9a-f]{40}$/u);
+    if (!isShallowRepo) {
+      assert.ok(mobileTestingDetail.commits.length > 0, 'expected commits in full checkout');
+    }
+    if (mobileTestingDetail.commits.length > 0) {
+      assert.match(
+        mobileTestingDetail.commits[0].url,
+        /^https:\/\/github\.com\/[^/]+\/[^/]+\/commit\/[0-9a-f]{40}$/u,
+      );
+    }
 
     for (const [id, detail] of details.entries()) {
       const commitsJson = JSON.stringify(detail.commits);
@@ -352,9 +405,11 @@ describe('buildCatalog', () => {
     }
 
     const board = buildLeaderboard(catalog.skills);
-    assert.ok(board.totals.contributors > 10);
-    assert.ok(board.owners.length > 5);
-    assert.ok(board.maintainers.length > 5);
+    if (!isShallowRepo) {
+      assert.ok(board.totals.contributors > 10);
+      assert.ok(board.owners.length > 5);
+      assert.ok(board.maintainers.length > 5);
+    }
     for (const ownerEntry of board.owners) {
       const domainSum = ownerEntry.ownedDomains.reduce((sum, item) => sum + item.count, 0);
       assert.equal(domainSum, ownerEntry.ownedCount);

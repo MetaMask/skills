@@ -893,13 +893,21 @@ function renderPeopleCluster(skill) {
   `;
 }
 
-function renderRepoPills(skill) {
+function renderRepoPills(skill, maxVisible = Infinity) {
   if (skill.repos.length === 0) {
     return '<span class="pill">All repos</span>';
   }
-  return skill.repos
-    .map((repo) => `<span class="pill">${escapeHtml(REPO_SHORT_LABELS[repo] || repo)}</span>`)
-    .join('');
+  const labels = skill.repos.map((repo) => REPO_SHORT_LABELS[repo] || repo);
+  if (labels.length > maxVisible) {
+    const visibleHtml = labels
+      .slice(0, maxVisible)
+      .map((label) => `<span class="pill">${escapeHtml(label)}</span>`)
+      .join('');
+    const restCount = labels.length - maxVisible;
+    const tooltip = escapeHtml(labels.join(', '));
+    return `${visibleHtml}<span class="pill pill-mono" title="${tooltip}">+${restCount}</span>`;
+  }
+  return labels.map((label) => `<span class="pill">${escapeHtml(label)}</span>`).join('');
 }
 
 function renderMaturityPill(maturity) {
@@ -1072,7 +1080,7 @@ function renderSkillRow(skill, index) {
         ${deprecatedPill}
         ${basePill}
         ${explicitPill}
-        ${renderRepoPills(skill)}
+        ${renderRepoPills(skill, 2)}
         ${inapplicablePill}
       </div>
       ${renderPeopleCluster(skill)}

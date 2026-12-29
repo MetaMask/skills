@@ -18,7 +18,6 @@ import {
   hasSkillsSource,
   isTruthy,
   parseFrontmatter,
-  repoNameFromGitHubUrl,
   repoOverlays,
 } from '../bin/metamask-skills.mjs';
 import { BUNDLE_DIRS, INSTALLED_PREFIX, KNOWN_REPOS } from '../tools/skill-schema.mjs';
@@ -45,8 +44,8 @@ const BOT_NAME_RE =
   /(?:\[bot\]$|^dependabot$|^github-actions$|^renovate$|^metamaskbot$|^cursor agent$|^claude$|^copilot$)/iu;
 const BOT_EMAIL_RE = /(?:@cursor\.com$|@anthropic\.com$|noreply@github\.com$|\[bot\]@)/iu;
 const CO_AUTHOR_ENTRY_RE = /^([^<]+)<([^>]+)>$/u;
-const EMAIL_IN_TEXT_RE =
-  /\s*<[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}>|[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
+const EMAIL_IN_TEXT_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu;
+const GITHUB_IDENT_RE = /^[A-Za-z0-9_.-]{1,100}$/u;
 
 const RELATED_HEADING_RE =
   /^(?:related(?:\s+skills)?|do\s+not\s+use(?:\s+when)?|when\s+not\s+to\s+use|out\s+of\s+scope|non-goals|scope:\s+what\s+this\s+skill\s+is\s+not|behaviors\s+that\s+mislead|problem\s*(?:→|->)\s*reference\s+map)$/iu;
@@ -152,8 +151,14 @@ function sanitizeDisplayName(rawName, fallbackLogin) {
   return trimmed;
 }
 
-function sanitizeCommitSubject(rawSubject) {
-  const cleaned = (rawSubject ?? '').replace(EMAIL_IN_TEXT_RE, '').replace(/\s{2,}/gu, ' ').trim();
+export function sanitizeCommitSubject(rawSubject) {
+  let current = String(rawSubject ?? '');
+  let previous;
+  do {
+    previous = current;
+    current = current.replace(EMAIL_IN_TEXT_RE, '[redacted]');
+  } while (current !== previous);
+  const cleaned = current.replace(/\s{2,}/gu, ' ').trim();
   return cleaned || 'Update skill';
 }
 
@@ -326,28 +331,20 @@ function inferGitHubSlug(repoRoot) {
   });
   const remoteUrl = remoteResult.status === 0 ? remoteResult.stdout.trim() : '';
   const match = /(?:github\.com(?:-[^/:]+)?[:/])([^/]+)\/([^/#]+?)(?:\.git)?$/u.exec(remoteUrl);
-  if (match) {
+  if (match && GITHUB_IDENT_RE.test(match[1]) && GITHUB_IDENT_RE.test(match[2])) {
     return { owner: match[1], repo: match[2] };
   }
 
-  const pkgText = readTextIfExists(path.join(repoRoot, 'package.json'));
-  if (pkgText) {
-    try {
-      const pkg = JSON.parse(pkgText);
-      const rawRepo = pkg.repository;
-      const url = typeof rawRepo === 'string' ? rawRepo : rawRepo?.url ?? '';
-      const pkgMatch = /github\.com[:/]([^/]+)\/([^/#]+?)(?:\.git)?$/u.exec(url);
-      if (pkgMatch) {
-        return { owner: pkgMatch[1], repo: pkgMatch[2] };
-      }
-      const fallbackRepo = repoNameFromGitHubUrl(url);
-      if (fallbackRepo) {
-        return { owner: 'MetaMask', repo: fallbackRepo };
-      }
-    } catch {
-      // Ignore malformed package.json
-    }
+  const envRepo = (process.env.GITHUB_REPOSITORY ?? '').trim();
+  const envParts = envRepo.split('/');
+  if (
+    envParts.length === 2 &&
+    GITHUB_IDENT_RE.test(envParts[0]) &&
+    GITHUB_IDENT_RE.test(envParts[1])
+  ) {
+    return { owner: envParts[0], repo: envParts[1] };
   }
+
   return { owner: 'MetaMask', repo: 'skills' };
 }
 
@@ -376,7 +373,7 @@ function resolveGitHubToken(explicitToken, allowGhCli = false) {
 
 async function fetchMergedPullRequestsInternal({ owner, repo, token }) {
   const prMap = new Map();
-  if (!token) {
+  if (!token || !GITHUB_IDENT_RE.test(owner) || !GITHUB_IDENT_RE.test(repo)) {
     return prMap;
   }
 

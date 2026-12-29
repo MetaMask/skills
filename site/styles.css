@@ -1812,12 +1812,23 @@ kbd {
   min-height: 41px;
   padding: 6px 12px;
   display: grid;
-  grid-template-columns: 18px 12px minmax(160px, 240px) minmax(64px, 1fr) auto minmax(120px, auto) auto;
+  grid-template-columns: 18px 12px minmax(148px, 216px) minmax(48px, 1fr) auto minmax(104px, 172px) auto;
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid var(--border-hairline);
   cursor: pointer;
   transition: background-color 110ms var(--ease-out);
+}
+
+.list-row .skill-slug {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-row .people-cluster {
+  min-width: 0;
 }
 
 .list-row:last-child {
@@ -1875,6 +1886,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
 }
 
 /* Empty State */
@@ -2941,11 +2953,11 @@ button.pill {
 /* Floating Multi-Select Bundle Bar */
 .bundle-bar {
   position: fixed;
-  left: 50%;
+  left: calc(50% + var(--sidebar-width) / 2);
   bottom: 18px;
   transform: translateX(-50%);
   z-index: 30;
-  max-width: min(820px, calc(100vw - 24px));
+  max-width: min(820px, calc(100vw - var(--sidebar-width) - 32px));
   padding: 8px 10px 8px 14px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-strong);
@@ -3103,11 +3115,11 @@ button.pill {
 /* Toast Notifications */
 .toast-region {
   position: fixed;
-  left: 50%;
+  left: calc(50% + var(--sidebar-width) / 2);
   bottom: 18px;
   transform: translateX(-50%);
   z-index: 70;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100vw - var(--sidebar-width) - 32px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3366,6 +3378,12 @@ button.pill {
   .list-row .row-badges,
   .list-row .people-cluster {
     display: none;
+  }
+
+  .bundle-bar,
+  .toast-region {
+    left: 50%;
+    max-width: min(820px, calc(100vw - 24px));
   }
 }
 
