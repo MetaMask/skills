@@ -42,3 +42,6 @@ secrets.json
 
 # Maintainer-local config for tools/deploy
 .targets.local
+
+# Generated static marketplace output
+site/dist/

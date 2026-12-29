@@ -75,6 +75,20 @@ That keeps cache behavior, `.skills.local` parsing, maturity filtering, and
 experimental skill opt-in semantics uniform across Mobile, Extension, Core, and
 future org packages.
 
+### Skills Marketplace (web UI)
+
+Browse every skill visually — with domain, maturity, `base` vs opt-in status,
+repo overlays, original owner, maintainers, and 1-click copyable CLI install
+commands and agent prompts — on GitHub Pages at
+`https://metamask.github.io/skills/`, or run it locally:
+
+```bash
+yarn site
+
+# Include private Consensys/skills overlay in the local marketplace:
+CONSENSYS_SKILLS_DIR=~/dev/Consensys/skills yarn site
+```
+
 
 ### For engineers in `metamask-extension` / `metamask-mobile` / `core`
 

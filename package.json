@@ -22,7 +22,9 @@
     "pack:dry-run": "yarn pack --dry-run",
     "lint": "yarn lint:changelog",
     "lint:changelog": "auto-changelog validate --formatter oxfmt",
-    "audit:skills": "node .github/scripts/lint-skill-entry.mjs"
+    "audit:skills": "node .github/scripts/lint-skill-entry.mjs",
+    "site": "node site/serve-catalog.mjs",
+    "site:build": "node site/build-catalog.mjs"
   },
   "publishConfig": {
     "access": "public",
