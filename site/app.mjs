@@ -116,9 +116,9 @@ function normalizeSearchScope(raw) {
 const state = {
   catalog: null,
   leaderboard: null,
-  skillById: {},
+  skillById: Object.create(null),
   filteredSkills: [],
-  detailCache: {},
+  detailCache: new Map(),
   preset: 'all',
   domain: null,
   maturity: 'all',
@@ -289,12 +289,12 @@ function buildCliCommand(skills, targetRepo) {
   const userSuffix = needsUserFlag ? ' --include-user' : '';
 
   if (targetRepo === 'standalone') {
-    return `npx @metamask/skills install --target . --domain none --include ${ids}${userSuffix}`;
+    return `yarn metamask-skills install --target . --domain none --include ${ids}${userSuffix}`;
   }
   if (isConsumerRepo(targetRepo)) {
     return `yarn skills --include ${ids} --save${userSuffix}`;
   }
-  return `npx @metamask/skills sync --include ${ids} --save${userSuffix}`;
+  return `yarn metamask-skills sync --include ${ids} --save${userSuffix}`;
 }
 
 function buildAgentPrompt(skills, targetRepo) {
@@ -321,7 +321,7 @@ function buildBootstrapCommand(skill, targetRepo) {
 
 function buildStandaloneCommand(skill) {
   const userSuffix = skill.scope === 'user' ? ' --include-user' : '';
-  return `npx @metamask/skills install --target . --domain none --include ${skill.id}${userSuffix}`;
+  return `yarn metamask-skills install --target . --domain none --include ${skill.id}${userSuffix}`;
 }
 
 function buildDomainCommand(domainEntry) {
@@ -332,9 +332,9 @@ function buildDomainCommand(domainEntry) {
     return `yarn skills --domain ${domainEntry.id}${maturityFlag} --save`;
   }
   if (state.targetRepo === 'standalone') {
-    return `npx @metamask/skills install --target . --domain ${domainEntry.id}${maturityFlag}`;
+    return `yarn metamask-skills install --target . --domain ${domainEntry.id}${maturityFlag}`;
   }
-  return `npx @metamask/skills sync --domain ${domainEntry.id}${maturityFlag} --save`;
+  return `yarn metamask-skills sync --domain ${domainEntry.id}${maturityFlag} --save`;
 }
 
 function buildCopyPayload(skills, mode) {
@@ -1959,17 +1959,25 @@ function attachAvatarFallbacks(container) {
   }
 }
 
-async function loadSkillDetail(skillId) {
-  if (state.detailCache[skillId]) {
-    return state.detailCache[skillId];
+function lookupSkillById(rawId) {
+  if (typeof rawId !== 'string' || !Object.hasOwn(state.skillById, rawId)) {
+    return null;
   }
-  const [domain, dirName] = skillId.split('/');
+  return state.skillById[rawId];
+}
+
+async function loadSkillDetail(skill) {
+  const canonicalId = skill.id;
+  if (state.detailCache.has(canonicalId)) {
+    return state.detailCache.get(canonicalId);
+  }
+  const [domain, dirName] = canonicalId.split('/');
   const res = await fetch(`./skills/${encodeURIComponent(domain)}/${encodeURIComponent(dirName)}.json`);
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
   }
   const detail = await res.json();
-  state.detailCache[skillId] = detail;
+  state.detailCache.set(canonicalId, detail);
   return detail;
 }
 
@@ -2106,7 +2114,7 @@ function renderDependencyEdgeBadges(edge, targetSkill) {
 }
 
 function renderDependencyNode(edge, direction) {
-  const targetSkill = state.skillById[edge.id] || null;
+  const targetSkill = lookupSkillById(edge.id);
   let displaySlug = edge.id;
   let domainHue = 'var(--accent)';
   let maturity = 'stable';
@@ -2183,7 +2191,7 @@ function renderFlowConnectorSvg() {
 }
 
 function renderPeerNode(peerId) {
-  const peerSkill = state.skillById[peerId] || null;
+  const peerSkill = lookupSkillById(peerId);
   let slug = peerId;
   let hue = 'var(--accent)';
   if (peerSkill) {
@@ -2634,11 +2642,13 @@ function renderOpenDrawerOnly() {
   if (!state.activeSkillId || !state.catalog) {
     return;
   }
-  const skill = state.skillById[state.activeSkillId] || state.catalog.skills.find((s) => s.id === state.activeSkillId);
+  const skill =
+    lookupSkillById(state.activeSkillId) ||
+    state.catalog.skills.find((s) => s.id === state.activeSkillId);
   if (!skill) {
     return;
   }
-  const detail = state.detailCache[skill.id] || null;
+  const detail = state.detailCache.get(skill.id) || null;
   const scroll = document.getElementById('drawer-scroll');
   scroll.innerHTML = renderDrawerBody(skill, detail);
   attachAvatarFallbacks(scroll);
@@ -2648,14 +2658,15 @@ async function openDrawer(skillId) {
   if (!state.catalog) {
     return;
   }
-  const skill = state.skillById[skillId] || state.catalog.skills.find((s) => s.id === skillId);
+  const skill = lookupSkillById(skillId) || state.catalog.skills.find((s) => s.id === skillId);
   if (!skill) {
     return;
   }
+  const canonicalId = skill.id;
 
-  const isSkillChange = state.activeSkillId !== skillId;
-  state.activeSkillId = skillId;
-  const visibleIdx = state.filteredSkills.findIndex((s) => s.id === skillId);
+  const isSkillChange = state.activeSkillId !== canonicalId;
+  state.activeSkillId = canonicalId;
+  const visibleIdx = state.filteredSkills.findIndex((s) => s.id === canonicalId);
   if (visibleIdx !== -1) {
     state.focusedIndex = visibleIdx;
   }
@@ -2673,7 +2684,7 @@ async function openDrawer(skillId) {
   drawer.hidden = false;
   drawer.setAttribute('aria-hidden', 'false');
 
-  const cached = state.detailCache[skillId] || null;
+  const cached = state.detailCache.get(canonicalId) || null;
   scroll.innerHTML = renderDrawerBody(skill, cached);
   if (isSkillChange) {
     scroll.scrollTop = 0;
@@ -2682,13 +2693,13 @@ async function openDrawer(skillId) {
 
   if (!cached) {
     try {
-      const detail = await loadSkillDetail(skillId);
-      if (state.activeSkillId === skillId) {
+      const detail = await loadSkillDetail(skill);
+      if (state.activeSkillId === canonicalId) {
         scroll.innerHTML = renderDrawerBody(skill, detail);
         attachAvatarFallbacks(scroll);
       }
     } catch (error) {
-      if (state.activeSkillId === skillId) {
+      if (state.activeSkillId === canonicalId) {
         const msg = error instanceof Error ? error.message : String(error);
         scroll.innerHTML = renderDrawerBody(skill, null, msg);
       }
@@ -3227,9 +3238,11 @@ function renderAll() {
   syncUrlState();
 
   if (state.activeSkillId) {
-    const skill = state.catalog?.skills.find((s) => s.id === state.activeSkillId);
+    const skill =
+      lookupSkillById(state.activeSkillId) ||
+      state.catalog?.skills.find((s) => s.id === state.activeSkillId);
     if (skill) {
-      const detail = state.detailCache[skill.id] || null;
+      const detail = state.detailCache.get(skill.id) || null;
       const scroll = document.getElementById('drawer-scroll');
       scroll.innerHTML = renderDrawerBody(skill, detail);
       attachAvatarFallbacks(scroll);
@@ -4054,7 +4067,7 @@ async function boot() {
     }
     state.catalog = await response.json();
     state.leaderboard = buildLeaderboard(state.catalog.skills);
-    const skillIndex = {};
+    const skillIndex = Object.create(null);
     for (const skill of state.catalog.skills) {
       skillIndex[skill.id] = skill;
     }
@@ -4066,10 +4079,11 @@ async function boot() {
       document.getElementById('repo-contribute-link').href = `${state.catalog.repositoryUrl}/blob/main/CONTRIBUTING.md`;
     }
 
-    const initialSkill = state.activeSkillId;
+    const initialSkill = lookupSkillById(state.activeSkillId);
+    state.activeSkillId = initialSkill ? initialSkill.id : null;
     renderAll();
     if (initialSkill) {
-      await openDrawer(initialSkill);
+      await openDrawer(initialSkill.id);
     }
   } catch (error) {
     const loadingEl = document.getElementById('loading-state');
