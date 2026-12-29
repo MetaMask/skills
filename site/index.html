@@ -1,0 +1,561 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MetaMask Skills — Agent Skills Marketplace</title>
+    <meta
+      name="description"
+      content="Browse, inspect, and install MetaMask agent skills across Mobile, Extension, Core, and Web3 tooling."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem('mms-theme') || 'dark';
+          var resolved =
+            pref === 'system'
+              ? window.matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark'
+              : pref;
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.style.colorScheme = resolved;
+        } catch (_e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="app-shell">
+      <div class="sidebar-backdrop" id="sidebar-backdrop" hidden></div>
+
+      <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-header">
+          <a class="brand" href="#" id="brand-reset" title="Reset filters">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 32 32" fill="none">
+                <path
+                  d="M6.5 7.5L13 13.2L16 10.8L19 13.2L25.5 7.5L24 18L20 23.8H12L8 18L6.5 7.5Z"
+                  fill="currentColor"
+                  fill-opacity="0.16"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M12.2 18L14.2 19.8H17.8L19.8 18"
+                  stroke="var(--text-primary)"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-title">MetaMask Skills</span>
+              <span class="brand-version" id="pkg-version">v0.7.0</span>
+            </span>
+          </a>
+          <button
+            type="button"
+            class="icon-btn cmdk-trigger"
+            id="open-cmdk-sidebar"
+            title="Quick find (k)"
+            aria-label="Quick find"
+          >
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5" />
+              <path d="M10.6 10.6L13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="sidebar-target">
+          <label class="target-label" for="target-repo-select">Install target</label>
+          <div class="select-wrap">
+            <select id="target-repo-select" class="linear-select" aria-label="Install target repository">
+              <option value="all">All consumer repos</option>
+              <option value="metamask-mobile">MetaMask Mobile</option>
+              <option value="metamask-extension">MetaMask Extension</option>
+              <option value="core">MetaMask Core</option>
+              <option value="standalone">Web3 / Standalone</option>
+            </select>
+            <svg class="select-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="sidebar-scroll">
+          <nav class="nav-group" aria-label="Views">
+            <div class="nav-section-header">Views</div>
+            <div id="preset-nav" class="nav-list"></div>
+          </nav>
+
+          <nav class="nav-group" aria-label="Domains">
+            <div class="nav-section-header">
+              <span>Domains</span>
+              <span class="nav-section-count" id="domains-count">0</span>
+            </div>
+            <div id="domain-nav" class="nav-list"></div>
+          </nav>
+        </div>
+
+        <div class="sidebar-footer">
+          <div class="shortcut-bar" aria-label="Keyboard shortcuts">
+            <span class="shortcut-item shortcut-wide" title="Quick find across all skills &amp; actions (k)">
+              <kbd data-kbd-hint="k">k</kbd>
+              <span>Quick find</span>
+            </span>
+            <span class="shortcut-item shortcut-wide" title="Copy CLI install command or prompt (c)">
+              <kbd data-kbd-hint="c">c</kbd>
+              <span>Copy</span>
+            </span>
+            <span class="shortcut-item shortcut-wide" title="Search and filter skills (/)">
+              <kbd data-kbd-hint="/">/</kbd>
+              <span>Search</span>
+            </span>
+            <span class="shortcut-item shortcut-wide" title="Open focused skill details (Enter)">
+              <kbd data-kbd-hint="enter" aria-label="Enter">
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path
+                    d="M9.5 3V6.5C9.5 7.05 9.05 7.5 8.5 7.5H2.5M2.5 7.5L4.75 5.25M2.5 7.5L4.75 9.75"
+                    stroke="currentColor"
+                    stroke-width="1.35"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </kbd>
+              <span>Open</span>
+            </span>
+            <span class="shortcut-item" title="Move focus up (w)" aria-label="w: Move up">
+              <kbd data-kbd-hint="w">w</kbd>
+              <svg class="shortcut-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M6 9.5V2.5M6 2.5L3 5.5M6 2.5L9 5.5"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="shortcut-item" title="Move focus left (a)" aria-label="a: Move left">
+              <kbd data-kbd-hint="a">a</kbd>
+              <svg class="shortcut-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M9.5 6H2.5M2.5 6L5.5 3M2.5 6L5.5 9"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="shortcut-item" title="Move focus down (s)" aria-label="s: Move down">
+              <kbd data-kbd-hint="s">s</kbd>
+              <svg class="shortcut-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M6 2.5V9.5M6 9.5L3 6.5M6 9.5L9 6.5"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span class="shortcut-item" title="Move focus right (d)" aria-label="d: Move right">
+              <kbd data-kbd-hint="d">d</kbd>
+              <svg class="shortcut-arrow" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                <path
+                  d="M2.5 6H9.5M9.5 6L6.5 3M9.5 6L6.5 9"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+          </div>
+          <div class="footer-links">
+            <a
+              id="repo-github-link"
+              href="https://github.com/MetaMask/skills"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-link"
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M8 1.4C4.35 1.4 1.4 4.35 1.4 8C1.4 10.92 3.29 13.39 5.91 14.26C6.24 14.32 6.36 14.12 6.36 13.95V12.74C4.53 13.14 4.14 11.96 4.14 11.96C3.84 11.2 3.41 11 3.41 11C2.81 10.59 3.46 10.6 3.46 10.6C4.12 10.65 4.47 11.28 4.47 11.28C5.06 12.29 6.01 12 6.39 11.83C6.45 11.4 6.62 11.11 6.81 10.94C5.35 10.77 3.81 10.21 3.81 7.69C3.81 6.97 4.07 6.38 4.49 5.92C4.42 5.75 4.2 5.08 4.55 4.17C4.55 4.17 5.1 3.99 6.36 4.84C6.89 4.69 7.45 4.62 8.01 4.62C8.57 4.62 9.13 4.69 9.66 4.84C10.92 3.99 11.47 4.17 11.47 4.17C11.82 5.08 11.6 5.75 11.53 5.92C11.95 6.38 12.21 6.97 12.21 7.69C12.21 10.22 10.67 10.77 9.2 10.94C9.44 11.15 9.65 11.55 9.65 12.18V13.95C9.65 14.12 9.77 14.33 10.11 14.26C12.72 13.39 14.6 10.92 14.6 8C14.6 4.35 11.65 1.4 8 1.4Z"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>GitHub</span>
+            </a>
+            <a
+              id="repo-contribute-link"
+              href="https://github.com/MetaMask/skills/blob/main/CONTRIBUTING.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-link"
+            >
+              <span>Author a skill</span>
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M5 11L11 5M11 5H6.2M11 5V9.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+          </div>
+        </div>
+      </aside>
+
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button
+              type="button"
+              class="icon-btn mobile-menu-btn"
+              id="mobile-menu-btn"
+              aria-label="Open navigation"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M2.5 4.5H13.5M2.5 8H13.5M2.5 11.5H13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+            <div class="view-heading">
+              <h1 class="view-title" id="view-title">All skills</h1>
+              <span class="view-count" id="view-count">0</span>
+              <span class="overlay-indicator" id="overlay-indicator" hidden>Public + Private overlay</span>
+            </div>
+          </div>
+
+          <div class="topbar-center">
+            <div class="search-field" id="search-field">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5" />
+                <path d="M10.6 10.6L13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+              <input
+                type="search"
+                id="search-input"
+                class="search-input"
+                placeholder="Search all skills by name, domain, description, @owner, or team..."
+                autocomplete="off"
+                spellcheck="false"
+                aria-label="Search skills"
+              />
+              <button
+                type="button"
+                class="search-clear"
+                id="search-clear"
+                aria-label="Clear search"
+                hidden
+              >
+                ×
+              </button>
+              <div class="search-scope" id="search-scope" role="group" aria-label="Search scope">
+                <button
+                  type="button"
+                  class="search-scope-btn is-active"
+                  data-search-scope="all"
+                  title="Search across the entire skills catalog"
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  class="search-scope-btn"
+                  data-search-scope="view"
+                  id="search-scope-view-btn"
+                  title="Search only within the current view and active filters"
+                >
+                  In view
+                </button>
+              </div>
+              <kbd class="search-kbd" id="search-kbd">/</kbd>
+            </div>
+          </div>
+
+          <div class="topbar-right">
+            <div class="segmented" id="copy-mode-group" role="group" aria-label="Default 1-click copy format">
+              <button type="button" class="seg-btn is-active" data-copy-mode="cli" title="1-click copies CLI install command">
+                CLI
+              </button>
+              <button type="button" class="seg-btn" data-copy-mode="prompt" title="1-click copies Agent prompt">
+                Prompt
+              </button>
+            </div>
+
+            <div class="segmented" id="view-mode-group" role="group" aria-label="Layout view">
+              <button
+                type="button"
+                class="seg-btn is-active"
+                data-view-mode="grid"
+                title="Marketplace grid view (v)"
+                aria-label="Marketplace grid view"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="2.2" y="2.2" width="4.8" height="4.8" rx="1.1" stroke="currentColor" stroke-width="1.4" />
+                  <rect x="9" y="2.2" width="4.8" height="4.8" rx="1.1" stroke="currentColor" stroke-width="1.4" />
+                  <rect x="2.2" y="9" width="4.8" height="4.8" rx="1.1" stroke="currentColor" stroke-width="1.4" />
+                  <rect x="9" y="9" width="4.8" height="4.8" rx="1.1" stroke="currentColor" stroke-width="1.4" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="seg-btn"
+                data-view-mode="list"
+                title="Grouped list view (v)"
+                aria-label="Grouped list view"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M2.5 4.2H13.5M2.5 8H13.5M2.5 11.8H13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="segmented" role="group" aria-label="Color theme">
+              <button type="button" class="seg-btn" data-theme-pref="light" title="Light theme" aria-label="Light theme">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.4" />
+                  <path
+                    d="M8 1.8V3.1M8 12.9V14.2M1.8 8H3.1M12.9 8H14.2M3.6 3.6L4.5 4.5M11.5 11.5L12.4 12.4M12.4 3.6L11.5 4.5M4.5 11.5L3.6 12.4"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+              <button type="button" class="seg-btn" data-theme-pref="dark" title="Dark theme" aria-label="Dark theme">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M12.9 9.9A5.4 5.4 0 0 1 6.1 3.1A5.4 5.4 0 1 0 12.9 9.9Z"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+              <button type="button" class="seg-btn" data-theme-pref="system" title="System theme" aria-label="System theme">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="2.2" y="2.8" width="11.6" height="8" rx="1.4" stroke="currentColor" stroke-width="1.4" />
+                  <path d="M5.5 13.2H10.5M8 10.8V13.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="filterbar" id="filterbar" role="toolbar" aria-label="Skill filters">
+          <div class="filter-pills" id="maturity-pills">
+            <button type="button" class="filter-chip is-active" data-maturity="all">All</button>
+            <button type="button" class="filter-chip" data-maturity="stable">
+              <span class="status-dot status-stable" aria-hidden="true"></span>
+              <span>Stable</span>
+            </button>
+            <button type="button" class="filter-chip" data-maturity="experimental">
+              <span class="status-dot status-experimental" aria-hidden="true"></span>
+              <span>Experimental</span>
+            </button>
+            <button type="button" class="filter-chip" data-maturity="deprecated">
+              <span class="status-dot status-deprecated" aria-hidden="true"></span>
+              <span>Deprecated</span>
+            </button>
+          </div>
+
+          <div class="filter-divider" aria-hidden="true"></div>
+
+          <div class="filter-pills">
+            <button type="button" class="filter-chip" id="toggle-base-only" aria-pressed="false">
+              Base only
+            </button>
+            <button type="button" class="filter-chip" id="toggle-compatible-only" aria-pressed="false" hidden>
+              Compatible only
+            </button>
+            <button type="button" class="filter-chip active-person-chip" id="person-filter-chip" hidden>
+              <span id="person-filter-label"></span>
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+
+          <div class="filterbar-right">
+            <button type="button" class="text-action" id="reset-filters-btn" hidden>
+              Reset filters
+            </button>
+            <div class="select-wrap select-compact" id="sort-select-wrap">
+              <select id="sort-select" class="linear-select" aria-label="Sort skills">
+                <option value="relevance" id="sort-relevance-option" hidden>Sort: Best match</option>
+                <option value="domain">Group: Domain</option>
+                <option value="name">Sort: Name A–Z</option>
+                <option value="updated">Sort: Recently updated</option>
+                <option value="contributors">Sort: Most maintainers</option>
+              </select>
+              <svg class="select-chevron" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="domain-banner" id="domain-banner" hidden>
+          <div class="domain-banner-main">
+            <span class="domain-banner-desc" id="domain-banner-desc"></span>
+            <span class="domain-banner-owners" id="domain-banner-owners"></span>
+          </div>
+          <button type="button" class="copy-btn copy-btn-subtle" id="copy-domain-cmd">
+            <span>Copy domain install</span>
+          </button>
+        </div>
+
+        <div class="person-banner" id="person-banner" hidden></div>
+
+        <main class="catalog-main" id="catalog-main" tabindex="-1">
+          <div class="skeleton-grid" id="loading-state" aria-busy="true" aria-label="Loading skills catalog">
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+            <div class="skeleton-card"></div>
+          </div>
+          <div id="catalog-results" hidden></div>
+          <div class="empty-state" id="empty-state" hidden>
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5" />
+                <path d="M16.2 16.2L20 20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </div>
+            <h2 class="empty-title" id="empty-title">No matching skills</h2>
+            <p class="empty-desc" id="empty-desc">
+              No skills match the active search or filters. Clear filters to browse all skills.
+            </p>
+            <div class="empty-actions">
+              <button type="button" class="primary-btn" id="empty-search-all-btn" hidden>
+                Search all skills
+              </button>
+              <button type="button" class="primary-btn" id="empty-reset-btn">Clear all filters</button>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+      <aside
+        class="inspector-drawer"
+        id="inspector-drawer"
+        aria-label="Skill details"
+        aria-hidden="true"
+        hidden
+      >
+        <div
+          class="drawer-resizer"
+          id="drawer-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-controls="inspector-drawer"
+          aria-label="Resize skill details panel"
+          aria-valuemin="400"
+          aria-valuemax="2400"
+          aria-valuenow="560"
+          tabindex="0"
+          title="Drag to resize · Double-click to reset"
+        ></div>
+        <div class="drawer-topbar">
+          <div class="drawer-breadcrumb" id="drawer-breadcrumb"></div>
+          <div class="drawer-actions">
+            <button type="button" class="icon-btn" id="drawer-prev-btn" title="Previous skill (w / a)" aria-label="Previous skill">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 9.75L8 6.25L11.5 9.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="drawer-next-btn" title="Next skill (s / d)" aria-label="Next skill">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 6.25L8 9.75L11.5 6.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button type="button" class="icon-btn" id="drawer-share-btn" title="Copy direct link to skill" aria-label="Copy direct link">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path
+                  d="M6.8 9.2L9.2 6.8M5.6 7.1L4.4 8.3A2.4 2.4 0 0 0 7.8 11.7L8.9 10.6M7.1 5.4L8.2 4.3A2.4 2.4 0 0 1 11.6 7.7L10.4 8.9"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <a
+              id="drawer-github-link"
+              href="https://github.com/MetaMask/skills"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="icon-btn"
+              title="Open skill source on GitHub"
+              aria-label="Open skill source on GitHub"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M5 11L11 5M11 5H6.2M11 5V9.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </a>
+            <button type="button" class="icon-btn" id="drawer-close-btn" title="Close panel (Esc)" aria-label="Close panel">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="drawer-scroll" id="drawer-scroll"></div>
+      </aside>
+    </div>
+
+    <div class="bundle-bar" id="bundle-bar" role="region" aria-label="Selected skills bundle" hidden>
+      <div class="bundle-meta">
+        <span class="bundle-count" id="bundle-count">0 selected</span>
+        <code class="bundle-preview" id="bundle-preview"></code>
+      </div>
+      <div class="bundle-actions">
+        <button type="button" class="primary-btn" id="bundle-copy-cli">Copy install command</button>
+        <button type="button" class="secondary-btn" id="bundle-copy-prompt">Copy prompt</button>
+        <button type="button" class="icon-btn" id="bundle-clear" title="Clear selection" aria-label="Clear selection">
+          ×
+        </button>
+      </div>
+    </div>
+
+    <div class="cmdk-overlay" id="cmdk-overlay" role="dialog" aria-modal="true" aria-label="Quick find" hidden>
+      <div class="cmdk-panel">
+        <div class="cmdk-input-row">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.5" />
+            <path d="M10.6 10.6L13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <input
+            type="text"
+            id="cmdk-input"
+            class="cmdk-input"
+            placeholder="Jump to skill, @contributor, leaderboard, repo, or theme..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <kbd>ESC</kbd>
+        </div>
+        <div class="cmdk-results" id="cmdk-results" role="listbox"></div>
+      </div>
+    </div>
+
+    <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
