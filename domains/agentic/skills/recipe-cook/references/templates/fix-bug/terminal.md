@@ -16,7 +16,7 @@ Mark each finished step in the same shell command as the next step's first actio
   Append the summary and ACs to TASK.md, one list item per AC under `## Recipe ACs`, with the file-edit tool (a failed shell heredoc loses them unnoticed).
   Run `.agents/skills/mms-recipe-cook/scripts/record-acs.mjs <task>`: it refuses a missing or empty section, else writes `artifacts/recipe-acs.md`. Check that it printed every AC, and plan around any `NO REVIEWER:` notice.
   Verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
-  Mark this step before any source investigation. Investigate only this checkout and the reference checkouts listed in the task inputs; never search the host for an existing fix.
+  Mark this step before any source investigation. Investigate only this checkout, plus the reference checkouts listed in the task inputs unless this is an isolated or blind eval task; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
   Run the configured recipe doctor command for this checkout; its dev server must answer and the CDP port must be free or held by this slot's own browser. The doctor does not need a live browser: the recipe's launch node starts it.
@@ -46,12 +46,14 @@ Mark each finished step in the same shell command as the next step's first actio
 - [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Draft `artifacts/recipe-baseline.json` asserting the fixed behavior, so the unfixed app fails at the first new-behavior `ac<N>` node, and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
+  Give every non-terminal node an `intent` that states what the user sees or gets. `--plan` rejects one that repeats the action, node ID or selector, or opens with the mechanic, such as "Press" or "Wait" (`workflow.invalid_intent`). Good: `{ "action": "ui.press", "test_id": "order-type-limit", "intent": "Let the trader choose a Limit price", "next": "ac1-limit" }`.
   `ui.set_input` requires a non-empty string and reads `el.value` immediately after typing, which can race controlled or formatted inputs (`Input target value mismatch`); seed a clean initial value (e.g. a preset button) before typing and assert the rendered value with `ui.wait_for` rather than changing product code for readback.
   Pair ordering, portal or z-index screenshots with a bounding-box read.
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
   A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
   Run the configured recipe command into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run`.
+  With several ACs, give each its own baseline assertion on the unedited product, in extra `recipe-baseline-run-<n>` runs when the first run stops early (rules: proof-rules.md, Baseline for several ACs).
   It must fail at the first new-behavior `ac<N>` node, not in setup.
   Read every visual PNG of the baseline once, whether the run passed or failed (rules: proof-rules.md, UI evidence).
   If a dev build hides the bug (React StrictMode, for example), do not exit as not reproduced: use a recorded, reverted build-mode change or a failing test as the baseline (rules: proof-rules.md, When a dev build hides the bug).
@@ -103,6 +105,7 @@ Mark each finished step in the same shell command as the next step's first actio
 ## Finish
 - [ ] 22. Record coverage and per-AC acceptance verdicts
   Write `artifacts/recipe-coverage.md`, checked against the selected attempt's `trace.json` under `artifacts/recipe-runs/`, and build `artifacts/recipe-quality.json` (rules: proof-rules.md, Coverage and finish).
+  Mark an AC `PROVEN` only when a node it cites asserts the claimed value or order; a read, log or screenshot node alone is `WEAK` (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
   When every registered worker AC is covered, never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning; the scores stay in `recipe-quality.json`.
 - [ ] 23. Render the PR body, retain artifacts and complete

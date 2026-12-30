@@ -556,6 +556,17 @@ describe('review-task.mjs start integration with preflight-diff-checks', () => {
       assert.equal(r1Record.preflight.blocking, 1);
       assert.equal(r1Record.preflight.advisoryVerify, 1);
 
+      const checklist = readFileSync(path.join(r1Dir, 'CHECKLIST.md'), 'utf8');
+      assert.match(checklist, /reference checkouts/);
+      env.FARMSLOT_BLIND_SEATBELT = '1';
+      task('start', 'main..feature', '--pr', '502');
+      delete env.FARMSLOT_BLIND_SEATBELT;
+      assert.match(task('start', 'main..feature', '--pr', '502'), /Started cold round r2/, 'a blind round is not resumed by an ordinary one');
+      const blind = readFileSync(path.join(repo, 'temp/tasks/review/pr-502/r1/CHECKLIST.md'), 'utf8');
+      assert.doesNotMatch(blind, /reference checkout|recorded revisions|references\/parity|MM_HARNESS_REF_|-ref\/|git fetch/);
+      const rows = text => text.match(/^- \[ \] .*$/gm);
+      assert.deepEqual(rows(blind), rows(checklist));
+
       // Resuming the unfinished round keeps the preflight pointer in output.
       const resumeOut = task('start', 'main..feature', '--pr', '501');
       assert.match(resumeOut, /Resuming cold round r1/);

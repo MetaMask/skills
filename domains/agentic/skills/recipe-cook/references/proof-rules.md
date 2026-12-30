@@ -53,6 +53,12 @@ Apply the sections for this flow and platform at each step.
 - Record the recipe path and command, including for visual/mixed proof. Implement only after the recipe gate is marked PASS.
 - For a flag-gated UI change, capture flag-off then flag-on state before the first new-behavior node and declare two before/after pairs.
 
+### Baseline for several ACs
+
+- A run stops at its first failed assertion, so one failing baseline says nothing about the ACs after it. Before the first product edit, get a baseline for every new-behavior or bug AC.
+- Run each AC that the first run did not reach from its own entry, into `recipe-baseline-run-2`, `-3` and so on. In TASK.md, list which run and node covers which AC.
+- Take them all on the unedited product: before each run, `git diff <commit before your change>` and the untracked files in `git status --short` show no product change apart from the exceptions in Bug fixing. When an edit came first, that AC has no before-edit baseline. Save the change, revert it, run the baseline and restore it (Revert check), and say so in the coverage row.
+
 ### Bug fixing
 
 - Keep the sandbox green before baseline and fix. Do not write the fix until the recorded baseline demonstrates the failure; a manual probe does not count. Locator testIDs, the Mobile reproduction marker and a recorded, reverted build-mode change (When a dev build hides the bug) are allowed before baseline.
@@ -107,7 +113,7 @@ Without a named cause in the code, the bug is not reproduced.
 - Mobile/Extension add `--record-video=full-run`, except after `NO RECORDER:`; Mobile video is under the selected attempt's `videos/`. Core bug-fix recipes run only when required and must pass.
 - Core setup failures: inspect retained state/logs, diagnose and repair drift with `--heal auto`; never weaken assertions. Apply Cook's blocked rule.
 - Any new attempt, even of an unchanged recipe, is newer than the mark on the step that declares `[PROOF: artifacts/recipe-runs]`, and completion then fails with `TASK_ARTIFACT_CONTRACT_FAIL` and `mark the step again`. So do not rerun without a reason, and after the last rerun do this in order: read the new evidence, update the evidence manifest and coverage to the selected attempt, then repeat `<task>/mark <that step>`. The same holds for any file a step declares in `[PROOF: ...]`: repeat its mark after rewriting it. Never answer this failure with `mark blocked`.
-- At a rerun or no-rerun step, rerun proof when proven behavior changed. When the task authorizes commits, check the selected attempt's `product-provenance.json` and recapture final PR proof if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. Update the evidence manifest to the selected attempt's paths.
+- At a rerun or no-rerun step, rerun proof when proven behavior changed. When the task authorizes commits, check the selected attempt's `product-provenance.json` and recapture final PR proof if `git_ref` differs from the proposed head, `dirty` is not `false`, or the record is missing. The one exception is a doc-only review round (Self-review). Update the evidence manifest to the selected attempt's paths.
 - Without commit authorization, proof from the uncommitted change is accepted while the source stays unchanged; never commit to satisfy the finish gate. Run `.agents/skills/mms-recipe-cook/scripts/no-rerun.mjs <task>`: it writes `artifacts/no-rerun.md` when no source file changed since the selected attempt started, else prints `RERUN:`. When only comments, docs or tests changed since, write the note yourself in the format the gate reads: a line `Decision: no-rerun`, then a line `Reason: <files changed and why they cannot affect the proven behavior>`.
 - When the task registers no ACs, declare proof targets as `kind: "qa-check"` (`qa-case` in QA) and map claims in `recipe-coverage.md`; `acceptance` targets are refused with 'Claim AC-1 is not registered by the task'.
 
@@ -154,7 +160,9 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 - Stop missing-capability probing after 10 minutes; record the gap in `learnings.md` and use the simplest supported proof.
 - Prove disabled controls with their visible reason, a read PNG and a real press attempt. Retain press refusals in a separate expected-fail probe.
 - If the press succeeds, assert unchanged state and no action/submission log. Never claim a press had no effect when it did not run.
-- Write recipe `intent` as the user-visible goal, without action narration or UI text targets.
+- Write recipe `intent` as the user-visible goal, without action narration or UI text targets. `--plan` fails with `workflow.invalid_intent` when a non-terminal node has no intent, or one that repeats the action, node ID or selector, or opens with the mechanic. Bad for `ui.press`: "Press the Limit button". Good: "Let the trader choose a Limit price".
+- Read one contact sheet per proof run instead of opening each PNG. Put every visual/mixed capture of the selected attempt on it, in recipe order, and label the tiles by order in `recipe-coverage.md`. A claim read clearly on its tile counts as a read PNG. Open a single frame only when its tile is unclear: small text, clipping, exact color or spacing, or a suspected defect. The sheet is a reading aid: the evidence manifest still names the original PNGs.
+- To build the sheet, list the PNG paths in `<sheet-dir>/frames.txt` as `file '<absolute path>'` lines, then run `ffmpeg -v error -reinit_filter 0 -f concat -safe 0 -i <sheet-dir>/frames.txt -vf "scale=640:640:force_original_aspect_ratio=decrease,pad=640:640:(ow-iw)/2:(oh-ih)/2:eval=frame,tile=4x<rows>" -frames:v 1 -y <sheet-dir>/contact-sheet.png`, with `<rows>` large enough for every frame. Without `ffmpeg`, open the frames singly.
 
 ### Mobile runtime
 
@@ -180,13 +188,15 @@ Applies to Mobile, Extension and Terminal only — N/A for headless Core library
 Apply [review verdicts](team-libraries.md#review-verdicts).
 
 - Mobile/Extension/Terminal: run `/mms-review-pr non-interactive` as self-review of this checkout; apply Cook's blocked rule if the skill is missing.
+- When every open review finding is doc-only, fix the text and skip the app: no launch, recipe run, recording or new screenshots in that round. Doc-only means that the fix changes only the PR title or body, Markdown, a changelog or prose in task artifacts. Write `artifacts/no-rerun.md` yourself in the format under Runtime proof, with the finding IDs and changed files in its reason: once the fix is committed, `no-rerun.mjs` prints `RERUN:` because the head moved. The earlier proof stays valid across such a commit even though `git_ref` differs.
+- One open finding about code, tests, configuration, a recipe, user-visible copy or missing or wrong proof makes the round a normal one. If a completion gate still refuses the earlier proof, follow the gate.
 - Core has no generic `review-pr` overlay (domain reviews still run at the domain step below); review correctness, error/boundary paths, performance, named constants, separation of concerns, dead/debug code, scope, simpler alternatives, downstream compatibility and exports.
 - Include committed, staged, unstaged and untracked changes; record base, head, working-tree state, findings and skipped/unchecked areas in `artifacts/review.md`.
 - Fix findings here; repeat the deterministic CI mark after source/test changes and rerun proof when proven behavior changed.
 - Core tests must fail when their guarded behavior is removed. Running the focused regression test on a temporary revert during Validate/Self-review (revert, run, restore in one command) is expected and does not conflict with the pre-Validate recipe rule.
 - For any temporary revert, save the fix first and restore it in the same command (Revert check).
 - Block on duplicated derivation, parsing or formulas introduced by this diff, including copies of existing logic.
-- On all four clients, Core included, verify every AC's proof: open `artifacts/recipe.json` and the selected attempt's `trace.json`, and follow each cited node and field. Block, then fix and rerun proof, whenever a claimed live AC rests on `app.status` alone, a presence proxy such as `hasTotals` for specific fields or analytics events, a silent Jest fallback or `proofMode` downgrade, or no observable outcome. Honest `tests_only` or `unverified` entries stay recorded as gaps, never `PROVEN`.
+- On all four clients, Core included, verify every AC's proof: open `artifacts/recipe.json` and the selected attempt's `trace.json`, and follow each cited node and field. Block, then fix and rerun proof, whenever a claimed live AC rests on `app.status` alone, a presence proxy such as `hasTotals` for specific fields or analytics events, a value or order claim that none of its cited nodes asserts, a silent Jest fallback or `proofMode` downgrade, or no observable outcome. Honest `tests_only` or `unverified` entries stay recorded as gaps, never `PROVEN`.
 - A test that waits on a real timer (sleep, real poll, backoff or timeout) is a blocking finding; use fake timers.
 - At the domain step, follow `references/team-libraries.md#dev-and-fix-bug-domain-review` with the checklist's stated parent step number.
 
@@ -198,6 +208,7 @@ Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 
 - Write `artifacts/recipe-coverage.md` with one row per AC/claim: proof mode, evidence path under the selected attempt in `artifacts/recipe-runs/`, recipe nodes, verdict, rationale, and the class and exact citations that Cook's `AC proof` rule requires.
 - UI verdicts are PROVEN/WEAK/UNTESTABLE/MISSING. Check bug-fix rows against the selected attempt's `trace.json`; failed nodes are never PROVEN. Fix WEAK/MISSING proof and rerun.
+- An AC is PROVEN only when a node it cites asserts the claim itself in the selected attempt: the exact value for a value claim, the sequence for an order claim. Assertion nodes are `assert_output`, `assert_json`, `assert_file`, a `ui.wait_for` on that state or on text that no other value contains (`10` also matches `100`; for an exact value use `text_match=exact` with a `test_id` on Mobile, or read the value and assert it with `assert_output`), or an action parameter that fails on a mismatch, such as `expect_order`. A headless `command` driver counts when it exits non-zero on a mismatch. A node that only reads, logs or captures is WEAK even when its output looks right, and so is an assertion of presence or row count for a value or order claim. Add the assertion and rerun. An appearance-only claim is proved by a human-read PNG instead (Plan and baseline).
 - Include `What this recipe does NOT prove`, ending with `Overall recipe coverage: <N>/<M> ACs PROVEN (untestable: <list or "none">, weak: 0, missing: 0)`.
 - Build `artifacts/recipe-quality.json` through Cook's [Finish instructions](../skill.md#finish). Never pass UI WEAK/MISSING rows, development assertions that also pass before implementation, or bug-fix recipes that pass with the fix reverted.
 - Shape scores (`short`, `composed`, `parameterized`) are advice. When every registered worker AC is covered, never rewrite or rerun a passing recipe to raise them, even if the task text or the feedback command suggests it: the scores stay recorded in `recipe-quality.json`, and one line in `recipe-coverage.md` says why the target was not reached. Shape them while drafting, before the recorded run.

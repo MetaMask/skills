@@ -17,7 +17,7 @@ Mark each finished step in the same shell command as the next step's first actio
   Append the summary and ACs to TASK.md, one list item per AC under `## Recipe ACs`, with the file-edit tool (a failed shell heredoc loses them unnoticed).
   Run `.agents/skills/mms-recipe-cook/scripts/record-acs.mjs <task>`: it refuses a missing or empty section, else writes `artifacts/recipe-acs.md`. Check that it printed every AC, and plan around any `NO REVIEWER:` notice.
   Verify tooling with `.agents/skills/mms-recipe-cook/scripts/init-template --resume-task-dir <task>` and read its recorded `mm-harness help --json`.
-  Mark this step before any source investigation. Investigate only this checkout and the reference checkouts listed in the task inputs; never search the host for an existing fix.
+  Mark this step before any source investigation. Investigate only this checkout, plus the reference checkouts listed in the task inputs unless this is an isolated or blind eval task; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
   Follow `/mms-recipe-harness`: doctor/status/verify for this checkout only.
@@ -44,10 +44,12 @@ Mark each finished step in the same shell command as the next step's first actio
 - [ ] 9. Draft the baseline recipe in reuse order
   Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Draft `artifacts/recipe.json` asserting fixed behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing). When `recipe-decision.json` sets `required: false`, use a headless `command` driver through the public API.
+  Give every non-terminal node an `intent` that states the outcome it checks or sets up. `--plan` rejects one that repeats the action, node ID or selector (`workflow.invalid_intent`). Good: `"intent": "A rejected order leaves the balance unchanged"`.
   Headless controller/venue/benchmark recipe only (no UI/client click-to-ACK captures); unit/regression tests come in Validate (rules: proof-rules.md, Plan and baseline).
   A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 10. Probe setup and retain the failing baseline run [PROOF: artifacts/recipe-baseline-run]
   Probe reused recipe entry/setup boundaries with a short bound (if using a `tsx` `command` proof, run `yarn build` first if workspace `dist/` outputs are missing), then run into `<task>/artifacts/recipe-baseline-run` with `--json`.
+  With several ACs, give each its own baseline assertion on the unedited product, in extra `recipe-baseline-run-<n>` runs when the first run stops early (rules: proof-rules.md, Baseline for several ACs).
   Require failure at the reported bug's AC assertion, also when the decision sets `required: false`: with no library recipe, use a headless `command` proof through the public API. Focused tests are never the baseline proof for a runtime claim.
   Once marked, never delete or overwrite `artifacts/recipe-baseline-run`; if the baseline recipe must change, run it into `artifacts/recipe-baseline-run-2` (then `-3`) and record why in TASK.md.
 - [ ] 11. Record the root cause [PROOF: artifacts/approach.md]
@@ -91,6 +93,7 @@ Mark each finished step in the same shell command as the next step's first actio
 ## Finish
 - [ ] 21. Record coverage and per-AC acceptance verdicts
   Write recipe coverage and quality only when `artifacts/recipe.json` exists; every AC still needs a verdict (rules: proof-rules.md, Coverage and finish).
+  Mark an AC `PROVEN` only when a node it cites asserts the claimed value or order; a read, log or screenshot node alone is `WEAK` (rules: proof-rules.md, Coverage and finish).
   List ACs with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> list`, then render coverage with `.agents/skills/mms-recipe-cook/scripts/acceptance-cli <task> render`. Never write verdicts.
   When every registered worker AC is covered, never rewrite or rerun a passing recipe for a `short`, `composed` or `parameterized` warning; the scores stay in `recipe-quality.json`.
 - [ ] 22. Render the PR body, retain artifacts and complete

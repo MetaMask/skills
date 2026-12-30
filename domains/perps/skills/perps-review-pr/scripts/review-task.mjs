@@ -137,7 +137,7 @@ async function start() {
   const last = rounds.at(-1);
   const lastFile = last && path.join(base, `r${last}`, 'review.json');
   const previous = lastFile && fs.existsSync(lastFile) ? readJson(lastFile) : undefined;
-  if (previous && !previous.verdict && previous.head === review.head && !force && previous.round >= minRound) return report(path.join(base, `r${last}`), previous, 'Resuming');
+  if (previous && !previous.verdict && previous.head === review.head && Boolean(previous.blind) === blind && !force && previous.round >= minRound) return report(path.join(base, `r${last}`), previous, 'Resuming');
 
   const round = Math.max((last ?? 0) + 1, minRound);
   const dir = path.join(base, `r${round}`);
@@ -156,6 +156,7 @@ async function start() {
     ...(rebased ? { rebased: true } : {}),
     previous: previous ? `r${previous.round}` : null,
     ...(priorReviewPath ? { priorReview: 'inputs/prior-review.json' } : {}),
+    ...(blind ? { blind } : {}),
     startedAt: new Date().toISOString(),
   };
   fs.mkdirSync(path.join(dir, 'inputs'), { recursive: true });
@@ -211,7 +212,16 @@ async function start() {
 }
 
 const rowsOf = text => [...text.matchAll(/^- \[[ xX]\] (?:\d+\. )?(.*)$/gm)].map(match => match[1]);
-const checklistText = () => fs.readFileSync(skillFile, 'utf8').replace(/^[\s\S]*?(?=^## Setup$)/m, '');
+// A blind trial must not be pointed at other checkouts. The rows stay, so numbering and the ledger match.
+const blind = process.env.FARMSLOT_BLIND_SEATBELT === '1';
+const withoutReferences = text => text
+  .replace(/In an isolated or blind eval task, never read .*$/gm, 'Blind eval: review from this checkout alone and fetch nothing. Record rows that need another client or repository as NOT_CHECKED with the reason `blind eval`.')
+  .replace(/^  When screens, hooks, formatters or shared behavior change, .*$/gm, '  When screens, hooks, formatters or shared behavior change, judge them from this checkout. Record NOT_CHECKED (`blind eval`) for each other client the change can affect.')
+  .replace(/^  When controller state, methods, events, exports or package versions change, .*$/gm, '  When controller state, methods, events, exports or package versions change, check the public imports, compatibility and migrations visible in this checkout. Record NOT_CHECKED (`blind eval`) for consumers elsewhere.');
+const checklistText = () => {
+  const text = fs.readFileSync(skillFile, 'utf8').replace(/^[\s\S]*?(?=^## Setup$)/m, '');
+  return blind ? withoutReferences(text) : text;
+};
 
 // A mark says a row is done; its ledger section says what was found.
 function ledgerGaps(text) {

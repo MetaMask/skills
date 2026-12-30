@@ -41,6 +41,7 @@ postRunDebrief: true
   Record the selected library recipe(s)/action(s) (or why none fit) before drafting.
 - [ ] 4. Compose and run the frozen baseline smoke
   Compose it in `artifacts/recipe.json` from discovered actions/recipes; pass assertion and proof preflight, execute within the two-attempt budget and inspect retained evidence.
+  Give every non-terminal node an `intent` that states what the user sees or gets. `--plan` rejects one that repeats the action, node ID or selector, or opens with the mechanic, such as "Press" or "Wait" (`workflow.invalid_intent`). Good: `{ "action": "ui.press", "test_id": "order-type-limit", "intent": "Let the trader choose a Limit price", "next": "ac1-limit" }`.
   With a smoke-only package index, run `node .agents/skills/mms-recipe-qa/scripts/finalize-qa.mjs --task <TASK_DIR> --index <smoke-index.json> --check-only` to validate execution without finalizing a suite.
   Diagnose failure within budget or report the blocker; preserve every attempt and never broaden the suite.
   When smoke's own assertion still fails after its budget, validate it with the same command plus `--verdict FAIL`, then mark this step. In step 5 record the plan without registering a child, mark step 6, and in step 7 list every selected feature case as `notExecuted` (`prerequisite_missing`, detail: the smoke failure) and seal with `--verdict FAIL`. Smoke that never reached its assertion is `BLOCKED`.

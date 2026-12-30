@@ -203,7 +203,7 @@ test('every AC needs an observable outcome, exact citations and an honest class,
 
 test('self-review on every client and review-pr follow each AC citation and block proof shortcuts', () => {
   const section = (file, heading) => readFileSync(file, 'utf8').split(`\n## ${heading}\n`)[1]?.split('\n## ')[0] ?? '';
-  const shortcuts = /`app\.status` alone.*`hasTotals`.*silent Jest fallback or `proofMode` downgrade, or no observable outcome/;
+  const shortcuts = /`app\.status` alone.*`hasTotals`.*none of its cited nodes asserts.*silent Jest fallback or `proofMode` downgrade, or no observable outcome/;
   const self = section(path.join(cook, 'references/proof-rules.md'), 'Self-review').split('\n').find(line => line.includes("verify every AC's proof")) ?? '';
   assert.match(self, /^- On all four clients, Core included.*`artifacts\/recipe\.json`.*`trace\.json`.*Block, then fix and rerun proof/);
   assert.match(self, shortcuts);
