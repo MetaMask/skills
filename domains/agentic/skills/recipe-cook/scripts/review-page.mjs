@@ -61,8 +61,11 @@ const images = stills.filter((still) => retained(still.path) && /\.(?:png|jpe?g)
 
 const proof = ledger.criteria.flatMap(({ id, evidence = [], moments = [] }) =>
   evidence.map(relative).filter((file) => /\.(?:mp4|webm|mov)$/iu.test(file)).map((file) => ({ id, file, moments })));
-const runs = [...new Set(ledger.criteria.flatMap(({ evidence = [] }) => evidence)
-  .map((file) => /^artifacts\/recipe-runs\/[^/]+/u.exec(file)?.[0]).filter(Boolean))];
+// The harness names the run it selected, which may sit below its attempt (`recipe-runs/r1/mobile`).
+const selected = read(path.join(artifacts, 'latest-valid-recipe-run.json'))?.relativeArtifactRoot;
+const cited = ledger.criteria.flatMap(({ evidence = [] }) => evidence)
+  .map((file) => /^artifacts\/recipe-runs\/[^/]+/u.exec(file)?.[0]).filter(Boolean);
+const runs = selected ? [`artifacts/${relative(selected)}`] : [...new Set(cited)];
 const findings = [];
 const recording = async (file, caption) => {
   const claims = proof.filter((entry) => entry.file === file);

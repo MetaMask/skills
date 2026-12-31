@@ -103,6 +103,21 @@ test('the selected run shows its recording when no criterion cites it', (t) => {
   assert.match(readFileSync(page, 'utf8'), /Recipe recordings<\/h2><figure><video [^>]*run\.mp4"[^>]*><track /u);
 });
 
+test('a selected run below its attempt keeps its recording and viewer command', (t) => {
+  const { task, artifact, run, page } = scratch(t);
+  const nested = 'recipe-runs/r1/mobile';
+  cpSync(path.join(task, 'artifacts', RUN), path.join(task, 'artifacts', nested), { recursive: true });
+  const ledger = JSON.parse(readFileSync(path.join(task, 'artifacts/acceptance-status.json'), 'utf8'));
+  ledger.criteria[0].evidence = [`artifacts/${nested}/trace.json`];
+  ledger.recording = { status: 'complete', segments: [{ videoPath: 'videos/run.mp4' }] };
+  artifact('acceptance-status.json', ledger);
+  artifact('latest-valid-recipe-run.json', { version: 1, relativeArtifactRoot: nested });
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(`mm-harness status --html ${JSON.stringify(path.join(task, 'artifacts', nested))}`));
+  assert.match(readFileSync(page, 'utf8'), /<video [^>]*src="recipe-runs\/r1\/mobile\/videos\/run\.mp4"[^>]*><track /u);
+});
+
 test('a task without verdicts, or without Recipe QA installed, is skipped with the reason', (t) => {
   const bare = scratch(t);
   rmSync(path.join(bare.task, 'artifacts/acceptance-status.json'));
