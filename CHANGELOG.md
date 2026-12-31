@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `recipe-cook`: dev and fix-bug finish with `artifacts/review.html`, one page with every acceptance criterion, its recorded verdict, screenshots and recordings. `scripts/review-page.mjs` writes it and prints the `mm-harness status --html <run-dir>` command that steps through the run.
+- `recipe-qa`: a recording with a verified timeline has subtitles in `report.html` that name the running step and its result, with no script. `coverageState` accepts `awaiting-review`.
 - Add the Mobile-only `platform/open-link` base skill, installed by default as `mms-open-link`, for choosing an external link mode and fallback, handling native sheet dismissal and results, and tracking attempts in the caller. ([#342](https://github.com/MetaMask/skills/pull/342))
 - Add the explicit-only `general/catalogue` base skill, installed as `mms-catalogue`, to route a task across installed `mms-*` skills (default, always-include named skills). `mms-planning` and `mms-planning-spec` now call it instead of repeating the rule. ([#396](https://github.com/MetaMask/skills/pull/396))
 - Add `assets/explain-video`: a skill that turns a PR, branch, or product/technical doc into a short narrated explainer video with a local Kokoro voice, a source-traced facts ledger, Whisper closed-loop caption validation, a bundled zero-dependency renderer, and a renderer layout and contrast check (`--check`, with non-failing spacing notes) with per-theme safe areas, readable colour tokens, and a small layout kit, MetaMask design-system type roles and dark colour tokens synced from `@metamask/design-tokens`, and an opt-in Tailwind-style class sheet. ([#198](https://github.com/MetaMask/skills/pull/198))
