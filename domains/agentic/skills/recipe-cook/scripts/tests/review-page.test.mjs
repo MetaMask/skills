@@ -66,6 +66,7 @@ test('a finished task gets one review page with its verdicts, evidence and viewe
   assert.match(html, /<h1>Clear the &lt;stale&gt; recipient<\/h1>/u);
   assert.match(html, /1\/3 criteria proved/u);
   assert.match(html, /AWAITING REVIEW/u);
+  assert.match(html, /Recorded verdict: awaiting-review<\/p>/u);
   assert.match(html, /INCOMPLETE PROOF/u);
   assert.match(html, /src="data:image\/png;base64,/u);
   assert.match(html, /<video [^>]*src="recipe-runs\/run-1\/videos\/run\.mp4"[^>]*><track kind="subtitles"/u);
@@ -75,16 +76,31 @@ test('a finished task gets one review page with its verdicts, evidence and viewe
   assert.equal(readFileSync(ledger, 'utf8'), before);
 });
 
-test('a recording whose timeline does not verify still gets a page, without step times', (t) => {
-  const { artifact, timeline, run, page } = scratch(t);
-  artifact(`${RUN}/videos/run.mp4.timeline.json`, { ...timeline, traceDigest: 'sha256:other' });
-  const result = run();
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^NOTICE: .*Timeline trace digest mismatch$/mu);
-  const html = readFileSync(page, 'utf8');
-  assert.match(html, /<video /u);
-  assert.match(html, /The recording has no step times/u);
-  assert.doesNotMatch(html, /<track|Watch /u);
+test('a timeline that does not verify costs only its own recording the step times', (t) => {
+  const { task, artifact, timeline, run, page } = scratch(t);
+  cpSync(path.join(task, 'artifacts', RUN), path.join(task, 'artifacts/baseline'), { recursive: true });
+  artifact('evidence-manifest.json', { version: 1, videos: { before: 'baseline/videos/run.mp4' } });
+  for (const [bad, reason] of [[{ ...timeline, traceDigest: 'sha256:other' }, /Timeline trace digest mismatch/u], ['{broken', /JSON/u]]) {
+    artifact('baseline/videos/run.mp4.timeline.json', bad);
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^NOTICE: baseline\/videos\/run\.mp4 is shown without step times: /mu);
+    assert.match(result.stdout, reason);
+    const html = readFileSync(page, 'utf8');
+    assert.match(html, /<video [^>]*src="recipe-runs\/run-1\/videos\/run\.mp4"[^>]*><track /u);
+    assert.match(html, /<video [^>]*src="baseline\/videos\/run\.mp4"[^>]*><\/video>/u);
+    assert.match(html, /A recording has no step times/u);
+  }
+});
+
+test('the selected run shows its recording when no criterion cites it', (t) => {
+  const { task, artifact, run, page } = scratch(t);
+  const ledger = JSON.parse(readFileSync(path.join(task, 'artifacts/acceptance-status.json'), 'utf8'));
+  ledger.criteria[0].evidence.pop();
+  ledger.recording = { status: 'complete', segments: [{ videoPath: 'videos/run.mp4' }] };
+  artifact('acceptance-status.json', ledger);
+  assert.equal(run().status, 0);
+  assert.match(readFileSync(page, 'utf8'), /Recipe recordings<\/h2><figure><video [^>]*run\.mp4"[^>]*><track /u);
 });
 
 test('a task without verdicts, or without Recipe QA installed, is skipped with the reason', (t) => {

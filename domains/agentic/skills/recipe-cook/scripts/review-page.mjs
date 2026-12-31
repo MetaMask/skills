@@ -43,7 +43,7 @@ const manifest = read(path.join(artifacts, 'evidence-manifest.json')) ?? {};
 const criteria = ledger.criteria.map((criterion) => {
   const { detail, ...recorded } = VERDICTS[criterion.verdict] ?? { ...VERDICTS.missing, detail: 'No verdict recorded yet.' };
   return {
-    id: criterion.id, sourceId: 'task', text: criterion.text, ...recorded, detail: criterion.note || detail,
+    id: criterion.id, sourceId: 'task', text: criterion.text, ...recorded, recordedVerdict: criterion.verdict ?? 'none', detail: criterion.note || detail,
     evidence: (criterion.evidence ?? []).map(relative).filter(retained).map((file) => ({ label: file, url: file })),
   };
 });
@@ -61,24 +61,41 @@ const images = stills.filter((still) => retained(still.path) && /\.(?:png|jpe?g)
 
 const proof = ledger.criteria.flatMap(({ id, evidence = [], moments = [] }) =>
   evidence.map(relative).filter((file) => /\.(?:mp4|webm|mov)$/iu.test(file)).map((file) => ({ id, file, moments })));
-const recording = (file, caption) => {
+const runs = [...new Set(ledger.criteria.flatMap(({ evidence = [] }) => evidence)
+  .map((file) => /^artifacts\/recipe-runs\/[^/]+/u.exec(file)?.[0]).filter(Boolean))];
+const findings = [];
+const recording = async (file, caption) => {
   const claims = proof.filter((entry) => entry.file === file);
+  const plain = { path: file, caption, criterionIds: claims.map(({ id }) => id) };
   const timelinePath = `${file}.timeline.json`;
+  if (!retained(timelinePath)) return plain;
+  // The verdicts do not depend on step times, so a timeline that fails its checks costs only those.
+  try {
+    const timed = withTimeline(plain, timelinePath, claims);
+    await renderReport({ ...data, images: [], videos: [timed] }, artifacts);
+    return timed;
+  } catch (error) {
+    console.log(`NOTICE: ${file} is shown without step times: ${error.message}`);
+    findings.push({ kind: 'Evidence', id: file, title: 'A recording has no step times', detail: error.message, nextAction: 'Play it by hand, or record the run again.' });
+    return plain;
+  }
+};
+const withTimeline = (plain, timelinePath, claims) => {
   const timeline = read(path.join(artifacts, timelinePath));
   const markers = claims.flatMap(({ id, moments }) => moments
-    .filter((moment) => moment.videoDigest === timeline?.videoDigest)
+    .filter((moment) => moment.videoDigest === timeline.videoDigest)
     .map(({ traceIndex }) => ({ traceIndex, criterionIds: [id], label: timeline.markers.find((marker) => marker.traceIndex === traceIndex)?.intent || id })));
-  return { path: file, caption, criterionIds: claims.map(({ id }) => id), ...(timeline ? { timelinePath, markers } : {}) };
+  return { ...plain, timelinePath, markers };
 };
 const recordings = new Map([
   ...[...new Set(proof.map(({ file }) => file))].map((file) => [file, 'Recording of the run that proves this']),
+  // The selected run's own recording, also when no criterion cites it.
+  ...(runs.length === 1 ? (ledger.recording?.segments ?? []) : [])
+    .map(({ videoPath }) => [`${relative(runs[0])}/${videoPath}`, 'Recording of the selected run']).filter(([file]) => !proof.some((entry) => entry.file === file)),
   ...(manifest.videos?.before ? [[manifest.videos.before, 'Before the change']] : []),
   ...(manifest.videos?.after ? [[manifest.videos.after, 'After the change']] : []),
 ]);
-const videos = [...recordings].filter(([file]) => retained(file)).map(([file, caption]) => recording(file, caption));
 
-const runs = [...new Set(ledger.criteria.flatMap(({ evidence = [] }) => evidence)
-  .map((file) => /^artifacts\/recipe-runs\/[^/]+/u.exec(file)?.[0]).filter(Boolean))];
 const viewers = runs.map((run) => `mm-harness status --html ${JSON.stringify(path.join(taskDir, run))}`);
 
 const taskText = existsSync(path.join(taskDir, 'TASK.md')) ? readFileSync(path.join(taskDir, 'TASK.md'), 'utf8') : '';
@@ -90,7 +107,7 @@ const data = {
   summary: manifest.summary || `${count('PASS')} of ${criteria.length} acceptance criteria are proved.`,
   boundary: 'Verdicts are the ones the harness recorded for this task. This page adds none.',
   sources: [{ id: 'task', label: 'Task', title }],
-  criteria, images, videos,
+  criteria, images, findings,
   nextSteps: ['Read each criterion with its evidence, then the diff.', ...viewers.map((command) => `Step through the run with its timeline: ${command}`)],
   exportNote: 'Screenshots and text are inside this file. Recordings play from the files beside it, so keep it in the artifacts folder.',
 };
@@ -100,18 +117,10 @@ if (build?.git_ref) data.scope = [
   { label: 'Tested checkout', value: `${build.branch} @ ${build.git_ref}${build.dirty ? ', with uncommitted changes' : ''}` },
 ];
 
-let html;
-try {
-  html = await renderReport(data, artifacts);
-} catch (error) {
-  if (!videos.some((video) => video.timelinePath)) throw error;
-  // The verdicts do not depend on the recording's timeline, so a bad one costs the step times only.
-  data.findings = [{ kind: 'Evidence', id: 'timeline', title: 'The recording has no step times', detail: error.message, nextAction: 'Play the recording by hand, or record the run again.' }];
-  data.videos = videos.map(({ path: file, caption, criterionIds }) => ({ path: file, caption, criterionIds }));
-  html = await renderReport(data, artifacts);
-  console.log(`NOTICE: the recording's step times were left out: ${error.message}`);
-}
+data.videos = [];
+for (const [file, caption] of recordings) if (retained(file)) data.videos.push(await recording(file, caption));
+
 const out = path.join(artifacts, 'review.html');
-writeFileSync(out, html);
+writeFileSync(out, await renderReport(data, artifacts));
 console.log(`Review page: ${out}`);
 for (const command of viewers) console.log(`Step-by-step viewer: ${command}`);

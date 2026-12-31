@@ -295,7 +295,9 @@ test('video timeline validation resolves standalone protocol from installed harn
 <c.fail>✗ Fail</c> check-fee 4/4
 `);
   assert.doesNotMatch(await renderReport({ ...data, videos: [{ ...data.videos[0], timelinePath: undefined, markers: [] }] }, artifacts), /<track/);
-  timeline.markers[2].startRangeMs = [0, 0];
-  await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify(timeline));
-  await assert.rejects(renderReport(data, artifacts), /not in its execution trace/);
+  for (const wrong of [{ startRangeMs: [0, 0] }, { endRangeMs: [900, 900] }, { nodeId: 'other' }]) {
+    const markers = timeline.markers.map((marker, index) => (index === 2 ? { ...marker, ...wrong } : marker));
+    await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify({ ...timeline, markers }));
+    await assert.rejects(renderReport(data, artifacts), /does not match its execution trace/);
+  }
 });

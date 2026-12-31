@@ -121,10 +121,10 @@ const vttTime = ms => new Date(ms).toISOString().slice(11, 23);
 function stepSubtitles(timeline, trace) {
   const steps = timeline.markers.flatMap(marker => {
     const entry = trace[marker.traceIndex];
-    const at = Date.parse(entry?.startedAt);
+    const matches = (time, range) => Date.parse(time) - timeline.clock.latestZeroUnixMs === range[0] && Date.parse(time) - timeline.clock.earliestZeroUnixMs === range[1];
     if (marker.nodeId !== entry?.nodeId || marker.action !== entry?.action || marker.ok !== entry?.ok
-      || at - timeline.clock.latestZeroUnixMs !== marker.startRangeMs[0] || at - timeline.clock.earliestZeroUnixMs !== marker.startRangeMs[1])
-      throw new Error('Recording marker is not in its execution trace');
+      || !matches(entry.startedAt, marker.startRangeMs) || !matches(entry.endedAt, marker.endRangeMs))
+      throw new Error('Recording step does not match its execution trace');
     const middle = range => (range[0] + range[1]) / 2;
     const start = Math.round(middle(marker.startRangeMs));
     // A step already running at the first frame shows from there.
@@ -280,7 +280,7 @@ export async function renderReport(data, assetRoot) {
     const passed = relevant.filter(c => c.verdict === 'PASS').length;
     const rows = criteria.map(c => `<details${exclusions.has(c.id) && c.verdict === 'UNTESTABLE' ? '' : ' open'} class="criterion" data-verdict="${c.verdict}" data-outside-plan="${exclusions.has(c.id)}">
       <summary>${displayBadge(c)}<strong>${escape(c.title || c.text.split('\n')[0].replace(/^Scenario:\s*/, ''))}</strong><code>${escape(c.id)}</code></summary>
-      <div id="ac-${data.criteria.indexOf(c)+1}" class="criterion-body"><p class="note">Recorded verdict: ${escape(c.verdict)}${c.verdict === 'UNTESTABLE' ? ' · A missing proof is not evidence that this interaction is impossible to test.' : ''}</p><p class="eyebrow">Frozen acceptance criterion</p><div class="verbatim">${escape(c.text)}</div>
+      <div id="ac-${data.criteria.indexOf(c)+1}" class="criterion-body"><p class="note">Recorded verdict: ${escape(c.recordedVerdict ?? c.verdict)}${c.verdict === 'UNTESTABLE' && c.coverageState !== 'awaiting-review' ? ' · A missing proof is not evidence that this interaction is impossible to test.' : ''}</p><p class="eyebrow">Frozen acceptance criterion</p><div class="verbatim">${escape(c.text)}</div>
       <p><strong>${c.verdict === 'PASS' ? 'What was proved' : c.verdict === 'FAIL' ? 'What failed' : 'What remains unproved'}:</strong> ${escape(c.detail)}</p>
       ${exclusions.has(c.id) ? `<p><strong>Outside this run's plan:</strong> ${escape(exclusions.get(c.id))}</p>` : ''}
       ${(c.evidence ?? []).length ? `<ul>${c.evidence.map(e => `<li>${link(e.url, required(e.label, 'Evidence label'))}${e.note ? ` · ${escape(e.note)}` : ''}</li>`).join('')}</ul>` : ''}
