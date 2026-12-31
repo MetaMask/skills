@@ -138,7 +138,7 @@ function stepSubtitles(timeline, trace) {
   });
   if (!cues.length) return '';
   const vtt = Buffer.from(`WEBVTT\n\n${cues.join('\n')}`).toString('base64');
-  return `<track kind="subtitles" srclang="en" label="Recipe steps" default src="data:text/vtt;base64,${vtt}">`;
+  return `<track kind="subtitles" srclang="en" label="Recipe steps" default src="data:text/vtt;base64,${escape(vtt)}">`;
 }
 
 const criterionBadge = criterion =>criterion.verdict !== 'UNTESTABLE' ? badge(criterion.verdict) : `<span class="badge ${criterion.coverageState === 'blocked' ? 'gap' : 'unknown'}">${escape(({ 'awaiting-review': 'AWAITING REVIEW', 'not-run': 'NOT RUN', 'incomplete-evidence': 'INCOMPLETE PROOF', blocked: 'BLOCKED' })[criterion.coverageState] ?? 'NOT PROVED')}</span>`;
