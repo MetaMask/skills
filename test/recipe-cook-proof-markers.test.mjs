@@ -306,6 +306,21 @@ test('the documented proof command prints the status and only the failed nodes',
   assert.equal(prove('false', {}), '', 'a failed refresh never shows an earlier run');
 });
 
+test('steps 1 and 2 are marked before the sandbox starts', () => {
+  const skill = readFileSync(path.join(cook, 'skill.md'), 'utf8');
+  const startup = skill.split('run the startup sequence in this order')[1].split('\n## ')[0];
+  const order = ['mark start`', 'mark 1`', '## Recipe ACs', 'mark 2`', 'scripts/prepare-sandbox <task>', 'mark 3`'].map(text => startup.indexOf(text));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)), String(order));
+  assert.match(skill, /^6\. After selection[^\n]*Do not add `--prepare`/m);
+  for (const flow of ['dev', 'fix-bug']) {
+    for (const platform of ['mobile', 'extension', 'core']) {
+      const steps = readFileSync(path.join(templates, flow, `${platform}.md`), 'utf8').split(/^(?=- \[ \] \d+\.)/m);
+      const runs = steps.filter(step => step.includes(`scripts/prepare-sandbox <task> --platform ${platform}`));
+      assert.deepEqual(runs.map(step => step.slice(6, 8)), ['3.'], `${flow}/${platform}`);
+    }
+  }
+});
+
 test('the recipe entry skills document the Pi command form', () => {
   for (const name of ['recipe-cook', 'recipe-dev', 'recipe-fix-bug', 'recipe-setup']) {
     assert.ok(readFileSync(path.join(cook, '..', name, 'skill.md'), 'utf8').includes(`In Pi, type \`/skill:mms-${name}\``), name);

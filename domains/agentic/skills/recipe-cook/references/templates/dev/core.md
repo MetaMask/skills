@@ -20,8 +20,9 @@ Mark each finished step in the same shell command as the next step's first actio
   Mark this step before any source investigation. Investigate only this checkout, plus the reference checkouts listed in the task inputs unless this is an isolated or blind eval task; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
-  Follow `/mms-recipe-harness`: doctor/status/verify for this checkout only.
-  Require `artifacts/sandbox.json` with `ready: true`; a fresh record from this task's preparation is enough.
+  Run `.agents/skills/mms-recipe-cook/scripts/prepare-sandbox <task> --platform core`, unless this task already has a fresh `artifacts/sandbox.json`. Do it after step 2 is marked; a cold start can take 5 to 10 minutes.
+  It covers `/mms-recipe-harness` doctor/status/verify for this checkout only.
+  Require `artifacts/sandbox.json` with `ready: true`.
 - [ ] 4. Discover loaded harness recipes, actions and test accounts
   Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
   Run `mm-harness actions <query> --json` and `mm-harness actions --action <name>` (including built-in workflow nodes: `call`, `assert_output`, `switch`, `end`) to inspect schemas and use domain `read_*` / state actions instead of grepping app UI/DOM.

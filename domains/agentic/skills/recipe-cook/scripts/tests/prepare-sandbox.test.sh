@@ -406,7 +406,7 @@ Resolve the reported problem, then rerun preparation."
       }, null, 2)}\n`);
     ' "$fake_artifacts/sandbox.json" "$fake_platform" "$fake_mobile" "$0" "${fake_steps%,}"
     ;;
-  checklist) ;;
+  checklist) [ "${FAKE_MARK_FAIL:-0}" != 1 ] || { echo 'mark refused' >&2; exit 1; } ;;
   verify) printf '{"status":"pass","adapter":"%s"}\n' "$FAKE_ADAPTER" ;;
   *) exit 2 ;;
 esac
@@ -465,6 +465,42 @@ step_order() {
 run_case extension ""
 test "$(grep -c '^fixtures set$' "$root/extension.log")" -eq 1
 test "$(step_order "$root/extension.log")" = "doctor --fix --json|status --json|launch --verify|fixtures set|verify --json"
+
+# --prepare marks the setup steps it has done before the slow preparation starts.
+marks_case() { # name expected-marks [init-template args...]
+  local name="$1" expected="$2"
+  marks_task="$root/marks-$name"
+  shift 2
+  PATH="$bin:$PATH" FAKE_LOG="$marks_task.log" FAKE_ADAPTER=core \
+    "$init" --task-kind dev --platform core --slug marks --task-dir "$marks_task" --prepare "$@" >"$marks_task.out" 2>"$marks_task.err"
+  # stdout stays the checklist path, after prepare-sandbox's own record path.
+  test "$(tail -1 "$marks_task.out")" = "$marks_task/CHECKLIST.md"
+  refute grep -q 'marked\|recorded' "$marks_task.out"
+  test "$(sed -nE '/^prepare /q; s/^checklist mark [^ ]+ //p' "$marks_task.log" | paste -sd ' ' -)" = "$expected"
+  test "$(grep -c '^checklist mark' "$marks_task.log")" -eq "$(wc -w <<<"$expected")"
+  grep -q '^prepare ' "$marks_task.log"
+}
+marks_case acceptance 'start 1 2' --acceptance 'First criterion' --acceptance $'Second criterion\n## not a heading'
+test "$(cat "$marks_task/artifacts/recipe-acs.md")" = $'## Recipe ACs\n\n- First criterion\n- Second criterion\n  ## not a heading'
+grep -q '^STEPS 1-2 MARKED: ' "$marks_task.err"
+# Without criteria, step 2 stays open for the agent.
+marks_case no-acceptance 'start 1'
+grep -q '^STEP 2 OPEN: ' "$marks_task.err"
+refute grep -q '^## Recipe ACs' "$marks_task/TASK.md"
+# Criteria that record-acs refuses leave step 2 open and never stop preparation.
+marks_case refused-acceptance 'start 1' --acceptance '[ ] a checkbox'
+grep -q '^SETUP MARKS INCOMPLETE: ' "$marks_task.err"
+test -s "$marks_task/artifacts/sandbox.json"
+FAKE_MARK_FAIL=1 marks_case failed-mark 'start' --acceptance 'First criterion'
+grep -q '^SETUP MARKS INCOMPLETE: ' "$marks_task.err"
+test -s "$marks_task/artifacts/sandbox.json"
+# A custom checklist with other first rows only gets the start mark.
+mkdir -p "$root/marks-templates/dev"
+printf '# Custom\n\n- [ ] 1. Reproduce the issue.\n- [ ] 2. HUMAN GATE\n' >"$root/marks-templates/dev/gated.core.md"
+RECIPE_COOK_TEMPLATES_DIRS="$root/marks-templates" marks_case custom 'start' --template dev/gated.core --acceptance 'First criterion'
+# Without --prepare, every mark belongs to the agent.
+refute grep -q '^checklist mark' <(PATH="$bin:$PATH" FAKE_LOG="$root/no-prepare.log" \
+  "$init" --task-kind dev --platform core --task-dir "$root/no-prepare" --acceptance 'First criterion' >/dev/null 2>&1; cat "$root/no-prepare.log")
 
 # A missing recorder is announced before the first preparation step, and preparation continues.
 mkdir -p "$root/recorder"

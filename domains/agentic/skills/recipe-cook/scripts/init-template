@@ -18,6 +18,9 @@ directory or checklist.
 task harness's `check diff --profile full`.
 --plan copies an engineer-approved plan into the task's inputs/plan.md after its
 sha256 matches --plan-sha256; a mismatch stops before anything is created.
+--prepare (dev and fix-bug) also runs prepare-sandbox, which can take 5 to 10
+minutes. It marks step 1 first, and step 2 when --acceptance is given. Prefer
+initializing without it and running prepare-sandbox at checklist step 3.
 USAGE
 }
 
@@ -270,6 +273,39 @@ if [ -n "$plan" ]; then
   chmod a-w "$task_dir/inputs/plan.md"
 fi
 
+# --prepare blocks for minutes inside this script, before the agent can mark anything.
+# Record the setup steps this script has already done, so the status view shows the
+# sandbox step as the running one. A checklist whose first rows differ is left alone.
+mark_setup_steps() {
+  "$task_dir/mark" start || return 1
+  grep -q '^- \[ \] 1\. Confirm the checklist handoff' "$out" || return 0
+  node -e '
+    const handoff = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    if (handoff.executionTemplate?.id !== process.argv[2]) {
+      console.error(`init-template: handoff.json does not name template ${process.argv[2]}`);
+      process.exit(1);
+    }
+  ' "$task_dir/inputs/handoff.json" "$template_id" || return 1
+  "$task_dir/mark" 1 || return 1
+  grep -q '^- \[ \] 2\. Capture the ACs' "$out" || return 0
+  if [ "${#acceptance[@]}" -eq 0 ]; then
+    echo "STEP 2 OPEN: no --acceptance was given. Write the ACs in TASK.md, run record-acs.mjs and mark step 2." >&2
+    return 0
+  fi
+  {
+    printf '\n## Recipe ACs\n\n'
+    for criterion in "${acceptance[@]}"; do
+      # A criterion with several lines stays one list item.
+      printf -- '- %s\n' "${criterion//$'\n'/$'\n'  }"
+    done
+  } >>"$task_document_path" || return 1
+  node "$script_dir/record-acs.mjs" "$task_dir" || return 1
+  "$task_dir/mark" 2 || return 1
+  echo "STEPS 1-2 MARKED: the --acceptance criteria are under Recipe ACs in TASK.md. Still read mm-harness help --json before step 4." >&2
+}
+if [ "$prepare" = "true" ]; then
+  mark_setup_steps >&2 || echo "SETUP MARKS INCOMPLETE: see the error above. Preparation continues; finish the open setup steps from CHECKLIST.md." >&2
+fi
 
 # A task branch cut from a stale checkout proves behavior on old code. Warn, do not block:
 # the run records it and the engineer decides whether to update.

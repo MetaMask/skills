@@ -20,8 +20,9 @@ Mark each finished step in the same shell command as the next step's first actio
   Mark this step before any source investigation. Investigate only this checkout, plus the reference checkouts listed in the task inputs unless this is an isolated or blind eval task; never search the host for an existing fix.
   If tooling verification fails, stop with that cause; never resolve a replacement for this task.
 - [ ] 3. Pass the sandbox ready gate
-  Follow `/mms-recipe-harness`: doctor/status/launch/verify for this checkout only; CDP must be reachable.
-  Require `artifacts/sandbox.json` with `ready: true`; a fresh record from this task's preparation is enough.
+  Run `.agents/skills/mms-recipe-cook/scripts/prepare-sandbox <task> --platform extension`, unless this task already has a fresh `artifacts/sandbox.json`. Do it after step 2 is marked; a cold start can take 5 to 10 minutes.
+  It covers `/mms-recipe-harness` doctor/status/launch/verify for this checkout only; CDP must be reachable.
+  Require `artifacts/sandbox.json` with `ready: true`.
   Run `.agents/skills/mms-recipe-cook/scripts/check-recorder.mjs`; after `NO RECORDER:`, follow its lines at every later recipe step.
 - [ ] 4. Discover loaded harness recipes, actions and test accounts
   Run `mm-harness run --list --json` (and `mm-harness run <name> --describe --json` on matches) to find composable library openers to invoke via `action: "call"` before writing raw setup steps.
