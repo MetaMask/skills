@@ -61,13 +61,15 @@ Work directly in this checkout. Before materialization, limit work to reading th
 5. **Wait for template selection.** A new human message containing a number or exact ID confirms; a step 3 selection is the only exception. While waiting: no tools, reads, initialization, sandbox, or product work.
 6. After selection, run `.agents/skills/mms-recipe-cook/scripts/init-template --task-kind <task-kind> --template <selected-ID> --slug <slug> --title "<source task title>" --task-text "<the request, verbatim>" [--task-file <path>] [--acceptance "<criterion>"]... [--ticket <source ticket>] [--source-ref <PR URL>] [--domain <domain>] [--plan <file> --plan-sha256 <hex>]`. Do not add `--prepare`: it starts the slow preparation before you can work steps 1 and 2, and remains only for existing callers. Pass `--plan` and `--plan-sha256` only when the request names both; never build a plan from ticket text. Pass known criteria verbatim and in order as separate `--acceptance` flags; never treat a ticket ID or task prose as extracted criteria. When both `--task-file` and `--task-text` are given, the file is the description and the text is only the conversational form. Use the source title/ticket/PR URL exactly. The shared producer writes TASK.md and one CHECKLIST.md with template provenance. Runtime flows lock one harness first; tracked static review uses the same task tooling without preparing or launching an app. For runtime initialization, follow the existing harness-resolution choice when required; `sandbox.json` is authoritative after dev/fix-bug preparation on the platforms that write it (Mobile, Extension, Core).
 7. Print the task document and checklist paths (`TASK.md` + `CHECKLIST.md` for a new task, or the recorded checklist for a resumed task). From the repo root, invoke that task directory's `mark` by path; it self-resolves, so do not `cd` into the task directory.
-8. For a new `dev` or `fix-bug` task, run the startup sequence in this order. `<task>` is `temp/tasks/recipe-cook/<task>`:
+8. For a new `dev` or `fix-bug` task on Cook's own template, run the startup sequence in this order. `<task>` is `temp/tasks/recipe-cook/<task>`:
 
    1. `<task>/mark start`
    2. Read `<task>/inputs/handoff.json`, then `<task>/mark 1`.
    3. Write `## Recipe ACs` in TASK.md, finish the rest of checklist step 2, then `<task>/mark 2`.
-   4. Only now start the app: `.agents/skills/mms-recipe-cook/scripts/prepare-sandbox <task> --platform <mobile|extension|core>` (Terminal: the doctor gate in its checklist).
-   5. `<task>/mark 3` once `artifacts/sandbox.json` has `ready: true`.
+   4. Only now prepare the sandbox: `.agents/skills/mms-recipe-cook/scripts/prepare-sandbox <task> --platform <mobile|extension|core>`. Terminal runs the doctor in its step 3 instead.
+   5. `<task>/mark 3` once `artifacts/sandbox.json` has `ready: true`. On Terminal, once the doctor exits 0 and its output is in `artifacts/doctor.json`.
+
+   A custom or team template has its own rows: run `<task>/mark start`, work its rows in order, and mark each only after doing what it says. Run `prepare-sandbox` at its sandbox row; without one, run it before the first step that needs the app.
 
    Preparation can take 5 to 10 minutes, and the engineer watches `mm-harness status --watch` during it; marking late shows step 1 as running the whole time. Run `prepare-sandbox` unpiped, since `tail` or `head` hide its progress, and report the step and elapsed time from `mm-harness status --task <task-dir>` instead of waiting silently. If preparation fails, follow the printed recovery lines. For a resumed task, or one created with `--prepare`, continue at the first unchecked row. A `qa` or templated `review-pr` task runs `<task>/mark start`, then its own checklist rows.
 

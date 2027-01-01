@@ -36,7 +36,9 @@ echo '{"schemaVersion":1,"platform":"mobile","steps":[],"ready":true}' >'${task}
   chmodSync(bin, 0o755);
   writeFileSync(path.join(repo, 'package.json'), '{"name":"metamask"}\n');
   execFileSync('git', ['init', '-q', '-b', 'main', repo]);
-  const env = { ...process.env, MM_HARNESS_BIN: bin };
+  // The harness detects Mobile from the remote; the protocol limit keeps git off the network.
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/MetaMask/metamask-mobile.git']);
+  const env = { ...process.env, MM_HARNESS_BIN: bin, GIT_ALLOW_PROTOCOL: 'file' };
   for (const key of Object.keys(env)) if (key.startsWith('FARMSLOT_')) delete env[key];
   const run = (command, ...args) => execFileSync(command, args, { cwd: repo, env, encoding: 'utf8', stdio: 'pipe' });
   return {

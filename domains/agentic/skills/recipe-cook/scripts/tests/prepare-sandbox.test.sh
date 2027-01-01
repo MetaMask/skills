@@ -407,6 +407,7 @@ Resolve the reported problem, then rerun preparation."
     ' "$fake_artifacts/sandbox.json" "$fake_platform" "$fake_mobile" "$0" "${fake_steps%,}"
     ;;
   checklist) [ "${FAKE_MARK_FAIL:-0}" != 1 ] || { echo 'mark refused' >&2; exit 1; } ;;
+  help) printf '{"adapter":"%s","target":"%s"}\n' "${FAKE_ADAPTER:-}" "$PWD" ;;
   verify) printf '{"status":"pass","adapter":"%s"}\n' "$FAKE_ADAPTER" ;;
   *) exit 2 ;;
 esac
@@ -471,7 +472,7 @@ marks_case() { # name expected-marks [init-template args...]
   local name="$1" expected="$2"
   marks_task="$root/marks-$name"
   shift 2
-  PATH="$bin:$PATH" FAKE_LOG="$marks_task.log" FAKE_ADAPTER=core \
+  PATH="$bin:$PATH" FAKE_LOG="$marks_task.log" FAKE_ADAPTER="${MARKS_ADAPTER:-core}" \
     "$init" --task-kind dev --platform core --slug marks --task-dir "$marks_task" --prepare "$@" >"$marks_task.out" 2>"$marks_task.err"
   # stdout stays the checklist path, after prepare-sandbox's own record path.
   test "$(tail -1 "$marks_task.out")" = "$marks_task/CHECKLIST.md"
@@ -494,9 +495,12 @@ test -s "$marks_task/artifacts/sandbox.json"
 FAKE_MARK_FAIL=1 marks_case failed-mark 'start' --acceptance 'First criterion'
 grep -q '^SETUP MARKS INCOMPLETE: ' "$marks_task.err"
 test -s "$marks_task/artifacts/sandbox.json"
-# A custom checklist with other first rows only gets the start mark.
+# A harness bound to another client leaves step 2 open.
+MARKS_ADAPTER=mobile marks_case other-adapter 'start 1' --acceptance 'First criterion'
+grep -q '^init-template: the harness reports adapter mobile ' "$marks_task.err"
+# A custom checklist only gets the start mark, even when its first row starts like Cook's.
 mkdir -p "$root/marks-templates/dev"
-printf '# Custom\n\n- [ ] 1. Reproduce the issue.\n- [ ] 2. HUMAN GATE\n' >"$root/marks-templates/dev/gated.core.md"
+printf '# Custom\n\n- [ ] 1. Confirm the checklist handoff with the engineer\n- [ ] 2. HUMAN GATE\n' >"$root/marks-templates/dev/gated.core.md"
 RECIPE_COOK_TEMPLATES_DIRS="$root/marks-templates" marks_case custom 'start' --template dev/gated.core --acceptance 'First criterion'
 # Without --prepare, every mark belongs to the agent.
 refute grep -q '^checklist mark' <(PATH="$bin:$PATH" FAKE_LOG="$root/no-prepare.log" \
