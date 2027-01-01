@@ -251,6 +251,30 @@ test('fix-bug templates save the fix before a revert, allow a hidden-bug baselin
   }
 });
 
+test('fix-bug UI templates and proof-rules keep step 9 marker commits intact while requiring clean dirty: false baselines when commits are forbidden', () => {
+  for (const platform of ['mobile', 'terminal']) {
+    const markdown = readFileSync(path.join(templates, 'fix-bug', `${platform}.md`), 'utf8');
+    const all = steps(markdown);
+    const step9 = all.find(({ title }) => /reproduction marker/i.test(title));
+    assert.ok(step9, `${platform}: missing reproduction marker step`);
+    const step9Body = step9.body.join('\n');
+    assert.match(step9Body, /When commits are authorized.*debug\(<ticket>\): add reproduction marker/, platform);
+    assert.match(step9Body, /When commits are forbidden.*revert\/remove the uncommitted marker before step 11.*`dirty: false`/, platform);
+    assert.match(step9Body, /visibly reproduces on-screen with unambiguous native\/UI proof.*`dirty: false`.*without leaving an uncommitted marker/, platform);
+    assert.match(markdown, /When commits are authorized,.*chore\(<ticket>\): remove reproduction marker.*separately from and before the fix commit/, platform);
+  }
+  for (const platform of ['mobile', 'extension', 'terminal']) {
+    const all = steps(readFileSync(path.join(templates, 'fix-bug', `${platform}.md`), 'utf8'));
+    const baseline = all.find(({ title }) => /Run the recorded baseline/.test(title)).body.join('\n');
+    assert.match(baseline, /`dirty: false` provenance/, platform);
+    assert.match(baseline, /when commits are forbidden/i, platform);
+  }
+  const bugFixing = ruleSection('Bug fixing');
+  assert.match(bugFixing, /debug\(<ticket>\): add reproduction marker.*chore\(<ticket>\): remove reproduction marker.*before the fix commit/);
+  assert.match(bugFixing, /When commits are forbidden.*dirty: true.*revert\/remove the uncommitted marker before running the baseline.*dirty: false/);
+  assert.match(bugFixing, /visibly reproduces on-screen with unambiguous native\/UI proof.*dirty: false.*without leaving an uncommitted marker/);
+});
+
 test('the documented revert check brings back every fix file, committed or only staged', t => {
   const command = ruleSection('Revert check').match(/`(git restore --source=[^`]+)`/)[1];
   for (const committed of [true, false]) {

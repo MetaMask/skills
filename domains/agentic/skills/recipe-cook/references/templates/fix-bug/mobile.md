@@ -43,8 +43,8 @@ Mark each finished step in the same shell command as the next step's first actio
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - [ ] 9. Add and commit the reproduction marker
-  Add `Logger.log('[<ticket>] BUG_MARKER: <condition>')` at the bug condition and observe it in `metro.log`.
-  Commit it alone as `debug(<ticket>): add reproduction marker`. Retain the SHA and log excerpt.
+  When commits are authorized, add `Logger.log('[<ticket>] BUG_MARKER: <condition>')` at the bug condition, observe it in `metro.log`, commit it alone as `debug(<ticket>): add reproduction marker`, and retain the SHA and log excerpt.
+  When commits are forbidden (no-commit / skill-only runs), do not commit it and never leave an uncommitted marker in the working tree for step 11: either observe and retain the marker log excerpt and revert/remove the uncommitted marker before step 11 so before-captures record clean `dirty: false` provenance, or, when the bug visibly reproduces on-screen with unambiguous native/UI proof, capture clean `dirty: false` baseline evidence without leaving an uncommitted marker in the working tree (rules: proof-rules.md, Bug fixing).
 - [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Draft `artifacts/recipe-baseline.json` asserting buggy real-app behavior and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
@@ -52,6 +52,7 @@ Mark each finished step in the same shell command as the next step's first actio
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
   A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
+  Before running, confirm the working tree is clean so baseline captures record `dirty: false` provenance (when commits are forbidden, revert any step 9 marker first rather than leaving an uncommitted marker in the tree; rules: proof-rules.md, Bug fixing).
   Run it into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run --json`.
   With several ACs, give each its own baseline assertion on the unedited product, in extra `recipe-baseline-run-<n>` runs when the first run stops early (rules: proof-rules.md, Baseline for several ACs).
   Read every visual PNG of the baseline once, whether the run passed or failed (rules: proof-rules.md, UI evidence).
@@ -62,7 +63,7 @@ Mark each finished step in the same shell command as the next step's first actio
   Write `artifacts/no-change-report.md` and `artifacts/learnings.md` (format in the last step), then follow Cook's Finish before `<task>/mark no-change --reason "..."` (rules: proof-rules.md, Bug fixing).
   Add `--already-fixed` to the terminal mark when this branch already fixes it.
 - [ ] 13. Record the root cause
-  In TASK.md `## Root Cause`, confirm file:line from the marker, `metro.log` and code path.
+  In TASK.md `## Root Cause`, confirm file:line from the marker (when used) or baseline evidence, `metro.log` and code path.
   If the ticket wording has two readings, name both and pick the one its screenshot or ACs confirm; list the callers of the code you change and the states it can be in (disabled, loading, error, empty, flag on/off), marking which ones the fix covers.
   If the root cause is in a shared package (`@metamask/perps-controller` or another Core package), stop with `<task>/mark blocked --reason "..."` naming the Core fix; never work around it in this client.
   With `inputs/plan.md`, apply proof-rules.md, Supplied plan.
@@ -80,9 +81,9 @@ Mark each finished step in the same shell command as the next step's first actio
   Before the revert check, save the fix: commit it with its tests, or `git add` both when commits are not authorized. Then revert, run and restore (rules: proof-rules.md, Revert check).
   A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 17. Freeze the clean candidate
-  Commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from the fix.
+  When commits are authorized, commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from and before the fix commit.
   Commit the fix and regression tests locally if the revert check has not already. Verify the checkout is clean and record full HEAD in TASK.md as the candidate for final CI and after evidence. Do not push.
-  When the task does not authorize commits, commit nothing: the uncommitted change is the candidate in this and later steps, and step 21 records it.
+  When the task does not authorize commits, commit nothing (no marker remains in the tree because step 9 reverted or skipped it before step 11): the uncommitted change is the candidate in this and later steps, and step 21 records it.
 - [ ] 18. Changed-file CI [DETERMINISTIC: ci.local_check]
   Call `<task>/mark 18` on the clean candidate; the engine runs the frozen check. If a correction is needed, commit it, record the replacement clean HEAD, and repeat this mark. Do not launch validation commands.
 - [ ] 19. Run the recorded after recipe and pass the evidence gate [PROOF: artifacts/recipe-runs]
@@ -114,7 +115,7 @@ Mark each finished step in the same shell command as the next step's first actio
 
 ## Finish
 - [ ] 24. Render the PR body, retain artifacts and complete
-  Write `artifacts/pr-description.md` with the root cause and marker SHA/log excerpt, run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
+  Write `artifacts/pr-description.md` with the root cause and marker SHA/log excerpt (or, when commits are forbidden, the retained log excerpt or a note that clean on-screen baseline proof was captured without a marker), run `mm-harness pr-body render <task> --out <task>/artifacts/pr-body.md --json` and read that file.
   Write `artifacts/learnings.md` (rules: proof-rules.md, Coverage and finish). If review changes the candidate or selected proof, refresh steps 21–22, identify the changed review inputs, and send the revised inputs through the applicable review path before completion.
   Write `artifacts/learnings.md` in Learnings v1. It is Markdown, not JSON. With nothing to report it is the header and `- None`. Otherwise write one entry per failure in this run likely to recur, copied from this block with every field of its kind and no other; delete the kinds you do not use.
 

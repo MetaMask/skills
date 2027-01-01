@@ -42,7 +42,8 @@ Mark each finished step in the same shell command as the next step's first actio
   An AC you cannot reach live (a failure you cannot trigger, a post-release metric) is recorded now as UNTESTABLE with its reason or as proof mode review; never leave it for the gate.
   Apply Cook's Mainnet rule in `.agents/skills/mms-recipe-cook/SKILL.md`.
 - [ ] 9. Add and commit the reproduction marker
-  Add `console.error('[<ticket>] BUG_MARKER: <condition>')` at the bug condition, observe it in the app console log (`terminal/app-console.log`, listed by `mm-harness logs`), and commit it alone as `debug(<ticket>): add reproduction marker`.
+  When commits are authorized, add `console.error('[<ticket>] BUG_MARKER: <condition>')` at the bug condition, observe it in the app console log (`terminal/app-console.log`, listed by `mm-harness logs`), and commit it alone as `debug(<ticket>): add reproduction marker`.
+  When commits are forbidden (no-commit / skill-only runs), do not commit it and never leave an uncommitted marker in the working tree for step 11: either observe and retain the marker log excerpt and revert/remove the uncommitted marker before step 11 so before-captures record clean `dirty: false` provenance, or, when the bug visibly reproduces on-screen with unambiguous native/UI proof, capture clean `dirty: false` baseline evidence without leaving an uncommitted marker in the working tree (rules: proof-rules.md, Bug fixing).
 - [ ] 10. Draft the baseline recipe in reuse order [PROOF: artifacts/recipe-baseline.json]
   Settle syntax and proof questions as in proof-rules.md, Stay out of harness source.
   Draft `artifacts/recipe-baseline.json` asserting the fixed behavior, so the unfixed app fails at the first new-behavior `ac<N>` node, and require `--plan` PASS (rules: proof-rules.md, Bug fixing).
@@ -52,6 +53,7 @@ Mark each finished step in the same shell command as the next step's first actio
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
   A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 11. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
+  Before running, confirm the working tree is clean so baseline captures record `dirty: false` provenance (when commits are forbidden, revert any step 9 marker first rather than leaving an uncommitted marker in the tree; rules: proof-rules.md, Bug fixing).
   Run the configured recipe command into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run`.
   With several ACs, give each its own baseline assertion on the unedited product, in extra `recipe-baseline-run-<n>` runs when the first run stops early (rules: proof-rules.md, Baseline for several ACs).
   It must fail at the first new-behavior `ac<N>` node, not in setup.
@@ -70,7 +72,7 @@ Mark each finished step in the same shell command as the next step's first actio
 
 ## Fix
 - [ ] 14. Make the minimal AC-mapped fix
-  Do not edit product source until step 11 is marked, apart from the step 9 marker and the recorded, reverted build-mode change of step 11. First commit only the marker removal as `chore(<ticket>): remove reproduction marker`.
+  Do not edit product source until step 11 is marked, apart from the step 9 marker and the recorded, reverted build-mode change of step 11. When commits are authorized, first commit only the marker removal as `chore(<ticket>): remove reproduction marker`, separately from and before the fix commit (when commits are forbidden, no marker remains in the tree because step 9 reverted or skipped it before step 11).
   No unrelated refactoring; locator `data-testid` additions are allowed (rules: proof-rules.md, Implementation and checks).
 
 ## Validate

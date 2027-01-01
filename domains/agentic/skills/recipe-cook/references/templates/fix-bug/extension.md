@@ -51,6 +51,7 @@ Mark each finished step in the same shell command as the next step's first actio
   App recipe only; tests come in Validate (rules: proof-rules.md, Plan and baseline).
   A `ui.wait_for` proves an AC only after an earlier input action such as `ui.press`; before mm-harness 0.107.1, navigation does not count and `--plan` does not catch it (rules: proof-rules.md, `ui.wait_for` needs an earlier input).
 - [ ] 10. Run the recorded baseline and inspect visuals [PROOF: artifacts/recipe-baseline-run]
+  Before running, confirm the working tree is clean so baseline captures record `dirty: false` provenance (when commits are forbidden, never leave an uncommitted reproduction marker or log probe in the tree during the baseline capture: either capture its log excerpt and revert/remove it first, or capture clean on-screen UI proof directly; rules: proof-rules.md, Bug fixing).
   Run it into `<task>/artifacts/recipe-baseline-run` with `--record-video=full-run --json`.
   With several ACs, give each its own baseline assertion on the unedited product, in extra `recipe-baseline-run-<n>` runs when the first run stops early (rules: proof-rules.md, Baseline for several ACs).
   Read every visual PNG of the baseline once, whether the run passed or failed (rules: proof-rules.md, UI evidence).
