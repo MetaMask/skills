@@ -495,9 +495,14 @@ test -s "$marks_task/artifacts/sandbox.json"
 FAKE_MARK_FAIL=1 marks_case failed-mark 'start' --acceptance 'First criterion'
 grep -q '^SETUP MARKS INCOMPLETE: ' "$marks_task.err"
 test -s "$marks_task/artifacts/sandbox.json"
-# A harness bound to another client leaves step 2 open.
-MARKS_ADAPTER=mobile marks_case other-adapter 'start 1' --acceptance 'First criterion'
-grep -q '^init-template: the harness reports adapter mobile ' "$marks_task.err"
+# A checkout the harness does not recognize leaves step 2 open; --platform still prepares it.
+MARKS_ADAPTER=unscoped marks_case unscoped 'start 1' --acceptance 'First criterion'
+grep -q '^init-template: the harness reports adapter unscoped ' "$marks_task.err"
+# A harness bound to another client stops before preparation.
+refute env PATH="$bin:$PATH" FAKE_LOG="$root/other.log" FAKE_ADAPTER=mobile "$init" --task-kind dev --platform core \
+  --task-dir "$root/other" --prepare --acceptance 'First criterion' >/dev/null 2>"$root/other.err"
+grep -q '^STOP: preparation did not start' "$root/other.err"
+refute grep -q '^prepare ' "$root/other.log"
 # A custom checklist only gets the start mark, even when its first row starts like Cook's.
 mkdir -p "$root/marks-templates/dev"
 printf '# Custom\n\n- [ ] 1. Confirm the checklist handoff with the engineer\n- [ ] 2. HUMAN GATE\n' >"$root/marks-templates/dev/gated.core.md"
