@@ -289,6 +289,12 @@ test('domain-diff prints the N/A line for a missing domain or review skill', (t)
   );
   assert.equal(
     checkout(t, { skill: false }).run(),
-    'N/A: no review skill for domain perps (.agents/skills/mms-perps-review-pr/SKILL.md absent)',
+    'N/A: no review skill for domain perps (.agents/skills/mms-perps-review-pr/SKILL.md absent); skip domain sub-checklist (--skip "no installed review skill for domain perps") and record this skip reason in artifacts/review.md.',
+  );
+  const ext = checkout(t, { domain: 'confirmations', skill: false });
+  ext.write('temp/recipe/runtime/extension-review-antipatterns.md', '# Antipatterns\n');
+  assert.equal(
+    ext.run(),
+    'N/A: no review skill for domain confirmations (.agents/skills/mms-confirmations-review-pr/SKILL.md absent); skip domain sub-checklist and review against temp/recipe/runtime/extension-review-antipatterns.md instead.\nANTIPATTERNS: temp/recipe/runtime/extension-review-antipatterns.md',
   );
 });

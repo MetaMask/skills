@@ -4,6 +4,7 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 task_dir="${1:?usage: acceptance-cli <task-dir> <command> [args...]}"
 shift
+subcommand="${1:-}"
 
 harness="$("$script_dir/resolve-harness" "$task_dir" --verify-only)"
 cli="$(node -e '
@@ -27,4 +28,19 @@ cli="$(node -e '
   }
   process.stdout.write(resolved);
 ' "$harness")"
-exec node "$cli" "$@" --task-dir "$task_dir"
+
+if [ "$subcommand" != list ] && [ "$subcommand" != render ]; then
+  exec node "$cli" "$@" --task-dir "$task_dir"
+fi
+
+out="$(mktemp)"
+trap 'rm -f "$out"' EXIT
+set +e
+node "$cli" "$@" --task-dir "$task_dir" >"$out"
+status=$?
+set -e
+if [ "$status" -ne 0 ]; then
+  cat "$out"
+  exit "$status"
+fi
+node "$script_dir/acceptance-refresh-check.mjs" "$subcommand" "$task_dir" <"$out"

@@ -46,6 +46,35 @@ fi
 # Extension proof can be recorded only with capture-helper: say so before the build, not at the end.
 [ "$platform" != extension ] || node "$script_dir/check-recorder.mjs" >&2
 
+# Mobile Metro requires MM_INFURA_PROJECT_ID on start; load it from repo env files when unset so
+# prepare-sandbox starts Metro with the same env that subsequent launch --verify calls expect.
+if [ "$platform" = mobile ] && [ -z "${MM_INFURA_PROJECT_ID:-}" ]; then
+  loaded_infura="$(node -e '
+    const fs = require("node:fs");
+    for (const file of [".env.local", ".env", ".metamaskrc"]) {
+      if (!fs.existsSync(file)) continue;
+      const text = fs.readFileSync(file, "utf8");
+      for (const rawLine of text.split(/\r?\n/u)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        const match = line.match(/^(?:export\s+)?(?:MM_INFURA_PROJECT_ID|INFURA_PROJECT_ID)\s*=\s*(.+)$/u);
+        if (!match) continue;
+        let value = match[1].trim();
+        if ((value.startsWith("\"") && value.endsWith("\"")) || (value.startsWith("\x27") && value.endsWith("\x27"))) {
+          value = value.slice(1, -1);
+        }
+        if (value) {
+          process.stdout.write(value);
+          process.exit(0);
+        }
+      }
+    }
+  ' 2>/dev/null || true)"
+  if [ -n "$loaded_infura" ]; then
+    export MM_INFURA_PROJECT_ID="$loaded_infura"
+  fi
+fi
+
 prepare_args=(prepare --platform "$platform" --artifacts-dir "$artifacts" --json)
 [ -z "$mobile_platform" ] || prepare_args+=(--mobile-platform "$mobile_platform")
 
@@ -178,6 +207,76 @@ if [ "$readiness" != "ready" ]; then
   echo "STOP: the sandbox is not ready; read the failed step in $record, run its recovery, then rerun:" >&2
   echo "$rerun_hint" >&2
   exit 1
+fi
+
+# Core headless drivers import workspace packages; detect unbuilt packages/*/dist early and either
+# build them when explicitly requested or advise the workspace source loader / package build.
+if is_core_checkout && [ -d packages ]; then
+  missing_dist="$(node -e '
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const missing = [];
+    for (const entry of fs.readdirSync("packages", { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgPath = path.join("packages", entry.name, "package.json");
+      if (!fs.existsSync(pkgPath)) continue;
+      try {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+        const targets = [pkg.main, pkg.module, ...(pkg.exports ? [JSON.stringify(pkg.exports)] : [])]
+          .filter((v) => typeof v === "string")
+          .join(" ");
+        if (targets.includes("dist/") && !fs.existsSync(path.join("packages", entry.name, "dist"))) {
+          missing.push(pkg.name || entry.name);
+        }
+      } catch {
+        // Ignore unreadable package manifests.
+      }
+    }
+    if (missing.length > 0) process.stdout.write(`${missing.length}:${missing.slice(0, 5).join(", ")}`);
+  ' 2>/dev/null || true)"
+  if [ -n "$missing_dist" ]; then
+    if [ "${CORE_PREPARE_BUILD_DIST:-0}" = 1 ]; then
+      echo "CORE DIST: building missing workspace packages/*/dist outputs..." >&2
+      yarn build >&2
+    else
+      echo "CORE DIST: ${missing_dist%%:*} workspace package(s) lack built dist/ outputs (e.g. ${missing_dist#*:}). For standalone headless drivers, wire the workspace source loader (workspaceTsconfigEnv / Node registerHooks resolving transitive @metamask/*/dist/* to packages/*/src/*.ts) or build needed packages with yarn workspace <pkg> build (or set CORE_PREPARE_BUILD_DIST=1)." >&2
+    fi
+  fi
+fi
+
+# Perps Terminal v4 testnet snapshot pre-check when a snapshot endpoint URL is configured.
+task_domain="$(node -e '
+  const fs = require("node:fs");
+  try {
+    const h = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+    if (typeof h.domain === "string") process.stdout.write(h.domain);
+  } catch {}
+' "$task_dir/inputs/handoff.json" 2>/dev/null || true)"
+snapshot_check_url="${RECIPE_PERPS_TERMINAL_SNAPSHOT_CHECK_URL:-${MM_PERPS_TERMINAL_GLOBAL_SNAPSHOT_URL:-}}"
+if [ "$task_domain" = perps ] && [ -n "$snapshot_check_url" ]; then
+  snapshot_probe="$(node -e '
+    const raw = process.argv[1];
+    let probeUrl;
+    try {
+      const parsed = new URL(raw);
+      if (!parsed.searchParams.has("provider")) parsed.searchParams.set("provider", "hyperliquid");
+      if (!parsed.searchParams.has("network")) parsed.searchParams.set("network", "testnet");
+      if (!parsed.searchParams.has("dexes")) parsed.searchParams.set("dexes", "main");
+      probeUrl = parsed.toString();
+    } catch {
+      probeUrl = raw;
+    }
+    fetch(probeUrl, { signal: AbortSignal.timeout(5000) })
+      .then((res) => {
+        if (!res.ok) process.stdout.write(`HTTP ${res.status} (${probeUrl})`);
+      })
+      .catch((err) => {
+        process.stdout.write(`${err?.message || "request failed"} (${probeUrl})`);
+      });
+  ' "$snapshot_check_url" 2>/dev/null || true)"
+  if [ -n "$snapshot_probe" ]; then
+    echo "PERPS SNAPSHOT: Terminal v4 testnet snapshot probe returned ${snapshot_probe}. Never use mainnet instead without explicit opt-in; use a local snapshot action or disclosed loopback v4 snapshot (controlled_probe), or record an explicit environment blocker." >&2
+  fi
 fi
 
 printf '%s\n' "$record"

@@ -51,7 +51,17 @@ if (!domain) {
 }
 if (!root) finish('REVIEW: this is not a Git checkout, so the diff is unknown');
 const skill = `.agents/skills/mms-${domain}-review-pr`;
-if (!existsSync(path.join(root, skill, 'SKILL.md'))) finish(`N/A: no review skill for domain ${domain} (${skill}/SKILL.md absent)`);
+if (!existsSync(path.join(root, skill, 'SKILL.md'))) {
+  const antipatterns = 'temp/recipe/runtime/extension-review-antipatterns.md';
+  if (existsSync(path.join(root, antipatterns))) {
+    finish(
+      `N/A: no review skill for domain ${domain} (${skill}/SKILL.md absent); skip domain sub-checklist and review against ${antipatterns} instead.\nANTIPATTERNS: ${antipatterns}`,
+    );
+  }
+  finish(
+    `N/A: no review skill for domain ${domain} (${skill}/SKILL.md absent); skip domain sub-checklist (--skip "no installed review skill for domain ${domain}") and record this skip reason in artifacts/review.md.`,
+  );
+}
 
 const ownedFile = path.join(root, skill, 'references', 'owned-paths.json');
 if (!existsSync(ownedFile)) finish(`REVIEW: ${domain} lists no owned paths`);
