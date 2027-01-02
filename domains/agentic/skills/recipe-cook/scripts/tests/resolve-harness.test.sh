@@ -289,6 +289,35 @@ node -e 'if(require(process.argv[1]).source.dirty!==true)process.exit(1)' "$chec
 checkout_work_after="$(node -p 'require(process.argv[1]).source.workingTreeSha256' "$checkout_task/artifacts/harness-provenance.json")"
 test "$checkout_work_before" != "$checkout_work_after"
 
+# An untracked nested Git repository directory inside a harness checkout is hashed
+# by its HEAD commit instead of failing with EISDIR.
+nested_repo="$checkout/nested-repo"
+mkdir -p "$nested_repo"
+git -C "$nested_repo" init -q
+printf '%s\n' 'nested-v1' > "$nested_repo/file.txt"
+git -C "$nested_repo" add .
+git -C "$nested_repo" -c user.name=contract -c user.email=contract@example.invalid commit -qm nested-v1
+nested_task="$root/nested-checkout-task"
+mkdir -p "$nested_task"
+PATH="$clean_path" MM_HARNESS_BIN="$checkout/bin/mm-harness" \
+  "$resolver" "$nested_task" >/dev/null
+nested_work_before="$(node -p 'require(process.argv[1]).source.workingTreeSha256' "$nested_task/artifacts/harness-provenance.json")"
+test -n "$nested_work_before"
+PATH="$clean_path" "$resolver" "$nested_task" --verify-only >/dev/null
+printf '%s\n' 'nested-v2' > "$nested_repo/file.txt"
+git -C "$nested_repo" add .
+git -C "$nested_repo" -c user.name=contract -c user.email=contract@example.invalid commit -qm nested-v2
+set +e
+nested_verify_output="$(PATH="$clean_path" "$resolver" "$nested_task" --verify-only 2>&1)"
+nested_verify_status=$?
+set -e
+test "$nested_verify_status" -eq 1
+grep -q 'harness provenance is missing, stale, or invalid' <<< "$nested_verify_output"
+PATH="$clean_path" MM_HARNESS_BIN="$checkout/bin/mm-harness" \
+  "$resolver" "$nested_task" >/dev/null 2>&1
+nested_work_after="$(node -p 'require(process.argv[1]).source.workingTreeSha256' "$nested_task/artifacts/harness-provenance.json")"
+test "$nested_work_before" != "$nested_work_after"
+
 
 # PATH harness is accepted and recorded directly, regardless of what update --check
 # would return. The update command must never be invoked.

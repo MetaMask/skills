@@ -10,6 +10,7 @@ RETIRED_SKILLS="mms-recipe-pr-qa-review mms-recipe-evidence mms-recipe-fixbug mm
 # shellcheck source=harness-package-policy
 source "$(dirname "${BASH_SOURCE[0]}")/harness-package-policy"
 RECOMMENDED_HARNESS="$HARNESS_RECOMMENDED_VERSION"
+harness_install="npm i -g '$HARNESS_PACKAGE_SPEC'"
 
 first_fail=""
 ok()  { printf '%s %s\n' "✓" "$1"; }
@@ -34,6 +35,7 @@ jvalue() {
 harness="${MM_HARNESS_BIN:-$(command -v mm-harness 2>/dev/null || true)}"
 if [[ ! -x "$harness" ]]; then
   bad "harness: mm-harness is not on PATH" harness
+  printf '  next: %s\n' "$harness_install"
   echo "SETUP INCOMPLETE: harness"
   exit 1
 fi
@@ -63,10 +65,46 @@ else
   bad "fixture ${fixture_state:-missing}" fixture
 fi
 
+# Cook's sandbox gate needs a working mainnet RPC in the Mobile app. Doctor only refuses a
+# placeholder ID, so send Infura the same request here. The ID is never printed.
+mobile_rpc() (
+  set +u
+  [[ ! -f .js.env ]] || eval "$(tr -d '\r' < .js.env)" >/dev/null 2>&1
+  export MM_INFURA_PROJECT_ID
+  node -e '
+    const id = (process.env.MM_INFURA_PROJECT_ID ?? "").trim();
+    const check = async () => {
+      if (!id || /^(0+|null|undefined)$/i.test(id)) return "MM_INFURA_PROJECT_ID is missing or a placeholder in .js.env";
+      try {
+        const response = await fetch(`https://mainnet.infura.io/v3/${encodeURIComponent(id)}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const body = await response.json().catch(() => null);
+        if (response.ok && /^0x[0-9a-f]+$/i.test(body?.result)) return "ok";
+        return `Infura refused MM_INFURA_PROJECT_ID (HTTP ${response.status})`;
+      } catch (error) {
+        return `mainnet RPC is unreachable (${error.cause?.code ?? error.name})`;
+      }
+    };
+    check().then((result) => process.stdout.write(result));
+  ' 2>/dev/null
+)
+if [[ "$(printf '%s' "$doctor" | jvalue 'j.adapter')" == "mobile" ]]; then
+  rpc=$(mobile_rpc)
+  if [[ "$rpc" == "ok" ]]; then
+    ok "mainnet RPC answers"
+  else
+    bad "rpc: ${rpc:-the mainnet RPC check did not run}" rpc
+    printf '  next: set a working MM_INFURA_PROJECT_ID in .js.env\n'
+  fi
+fi
+
 # Install policy is the reviewed exact release, never the registry's latest tag.
 # A newer installed harness is kept; an older or unknown one gets the reviewed install.
 harness_version=$(printf '%s' "$doctor" | jvalue 'j.runner && j.runner.version')
-harness_install="npm i -g '$HARNESS_PACKAGE_SPEC'"
 if [[ -z "$harness_version" ]]; then
   warn "harness version unknown; recommended $RECOMMENDED_HARNESS ($harness_install)" harness
 elif node -e 'const p = v => v.split("-")[0].split(".").map(Number);

@@ -118,7 +118,9 @@ export async function stagePriorQa({ from, out, priorStatus, currentHeadSha, all
   }
   const outcomes = caseOutcomes(parse('qa-suite/suite-scope.json'), parse('qa-suite/suite-result.json'));
   const values = Object.values(outcomes);
-  const derivedStatus = values.includes('fail') ? 'fail' : files.has('qa-proof.json') && values.length && values.every((value) => value === 'pass') ? 'pass' : 'unknown';
+  // A declared verdict wins: evidence can contradict a criterion although every case passed.
+  const verdict = parse('qa-proof.json')?.verdict;
+  const derivedStatus = verdict === 'FAIL' || values.includes('fail') ? 'fail' : verdict ? 'unknown' : files.has('qa-proof.json') && values.length && values.every((value) => value === 'pass') ? 'pass' : 'unknown';
   const stagedFiles = [...files.keys()].sort();
   const manifest = {
     schemaVersion: 1,

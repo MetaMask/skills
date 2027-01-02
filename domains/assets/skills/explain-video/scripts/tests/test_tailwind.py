@@ -12,15 +12,16 @@ import unittest
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(SKILL / "scripts"))
+sys.path[:0] = [str(SKILL / "scripts"), str(Path(__file__).resolve().parent)]
 
 import sync_design_tokens as sdt  # noqa: E402
 import tailwind  # noqa: E402
+from layout_fixture import stage  # noqa: E402
 
 SNAP = json.loads(sdt.SNAPSHOT.read_text())
 CSS = sdt.TAILWIND.read_text()
 NAMES = tailwind.class_names(SNAP)
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "layout"
+FIXTURE = stage()
 VW = SKILL / "scripts" / "render" / "vw.ts"
 
 

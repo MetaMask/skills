@@ -30,22 +30,22 @@ const runGit = (args, options = {}) => {
 
 const output = (executeGit, args, options) => executeGit(args, options).stdout.trim();
 
-const resolveBase = (executeGit, head) => {
-  const originMain = executeGit(["merge-base", head, "origin/main"], {
-    allowFailure: true,
-  });
+// A requested base must resolve. The environment's base is a hint, because a checkout without
+// remotes can inherit a ref such as origin/main that it does not have.
+const resolveBase = (executeGit, head, requestedBase, hintedBase) => {
+  const candidates = requestedBase ? [requestedBase] : [hintedBase, "origin/main", "main"].filter(Boolean);
 
-  if (originMain.status === 0) {
-    return {
-      baseRef: "origin/main",
-      baseSha: requireSha(originMain.stdout.trim(), "base SHA"),
-    };
+  for (const baseRef of candidates) {
+    if (baseRef.startsWith("-")) {
+      throw new Error(`invalid base ref ${baseRef}`);
+    }
+    const result = executeGit(["merge-base", head, baseRef], { allowFailure: true });
+    if (result.status === 0) {
+      return { baseRef, baseSha: requireSha(result.stdout.trim(), "base SHA") };
+    }
   }
 
-  return {
-    baseRef: "main",
-    baseSha: requireSha(output(executeGit, ["merge-base", head, "main"]), "base SHA"),
-  };
+  throw new Error(`no merge base with ${candidates.join(", ")}; pass --base <ref-or-sha>`);
 };
 
 const parseCommits = (value) =>
@@ -60,15 +60,20 @@ const parseCommits = (value) =>
       };
     });
 
-export const collectSelfReviewContext = (workingTree, executeGit = runGit) => {
+export const collectSelfReviewContext = (
+  workingTree,
+  executeGit = runGit,
+  { base, baseHint } = {},
+) => {
   if (!["included", "excluded"].includes(workingTree)) {
     throw new Error("working tree must be included or excluded");
   }
 
   const repositoryRoot = output(executeGit, ["rev-parse", "--show-toplevel"]);
-  const remoteUrl = output(executeGit, ["remote", "get-url", "origin"]);
+  const remote = executeGit(["remote", "get-url", "origin"], { allowFailure: true });
+  const remoteUrl = remote.status === 0 ? remote.stdout.trim() : null;
   const headSha = requireSha(output(executeGit, ["rev-parse", "HEAD"]), "head SHA");
-  const { baseRef, baseSha } = resolveBase(executeGit, headSha);
+  const { baseRef, baseSha } = resolveBase(executeGit, headSha, base, baseHint);
   const range = `${baseSha}...${headSha}`;
   const commitRange = `${baseSha}..${headSha}`;
 
@@ -90,12 +95,17 @@ export const collectSelfReviewContext = (workingTree, executeGit = runGit) => {
   };
 };
 
-const main = ([workingTree]) => {
-  if (!workingTree) {
-    throw new Error("Usage: node scripts/collect-self-review-context.mjs <included-or-excluded>");
+const main = ([workingTree, flag, base, ...extra]) => {
+  if (!workingTree || extra.length > 0 || (flag !== undefined && (flag !== "--base" || !base))) {
+    throw new Error(
+      "Usage: node scripts/collect-self-review-context.mjs <included-or-excluded> [--base <ref-or-sha>]",
+    );
   }
 
-  return collectSelfReviewContext(workingTree);
+  return collectSelfReviewContext(workingTree, runGit, {
+    base,
+    baseHint: process.env.FARMSLOT_CI_BASE_REF,
+  });
 };
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {

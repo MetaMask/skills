@@ -18,6 +18,9 @@ directory or checklist.
 task harness's `check diff --profile full`.
 --plan copies an engineer-approved plan into the task's inputs/plan.md after its
 sha256 matches --plan-sha256; a mismatch stops before anything is created.
+--prepare (dev and fix-bug) also runs prepare-sandbox, which can take 5 to 10
+minutes. It marks step 1 first, and step 2 when --acceptance is given. Prefer
+initializing without it and running prepare-sandbox at checklist step 3.
 USAGE
 }
 
@@ -270,23 +273,83 @@ if [ -n "$plan" ]; then
   chmod a-w "$task_dir/inputs/plan.md"
 fi
 
+# --prepare blocks for minutes inside this script, before the agent can mark anything.
+# Record the setup steps this script has already done, so the status view shows the
+# sandbox step as the running one. Only Cook's own rows are marked, by exact title: a custom
+# checklist may ask for something else there, such as a human confirmation.
+mark_handoff() {
+  "$task_dir/mark" start || return 1
+  grep -qxF -- '- [ ] 1. Confirm the checklist handoff' "$out" || return 0
+  node -e '
+    const handoff = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    if (handoff.executionTemplate?.id !== process.argv[2]) {
+      console.error(`init-template: handoff.json does not name template ${process.argv[2]}`);
+      process.exit(1);
+    }
+  ' "$task_dir/inputs/handoff.json" "$template_id" || return 1
+  "$task_dir/mark" 1
+}
+# Exit 3: the harness is bound to another client or checkout. Exit 1: it could not tell,
+# as in a checkout it does not recognize, where --platform decides.
+check_harness_target() {
+  (cd "$repo_root" && "$absolute_task_dir/mm-harness" help --json) | node -e '
+    const fs = require("node:fs");
+    const [platform, root] = process.argv.slice(1);
+    const { adapter, target } = JSON.parse(fs.readFileSync(0, "utf8"));
+    const sameTarget = fs.realpathSync(target) === fs.realpathSync(root);
+    if (adapter === platform && sameTarget) process.exit(0);
+    console.error(`init-template: the harness reports adapter ${adapter} and target ${target}; expected ${platform} and ${root}`);
+    process.exit(sameTarget && (!adapter || adapter === "unscoped") ? 1 : 3);
+  ' "$platform" "$repo_root"
+}
+mark_acceptance() {
+  grep -qxF -- '- [ ] 2. Capture the ACs and bind the recorded harness [PROOF: artifacts/recipe-acs.md]' "$out" || return 0
+  if [ "${#acceptance[@]}" -eq 0 ]; then
+    echo "STEP 2 OPEN: no --acceptance was given. Write the ACs in TASK.md, run record-acs.mjs and mark step 2." >&2
+    return 0
+  fi
+  {
+    printf '\n## Recipe ACs\n\n'
+    for criterion in "${acceptance[@]}"; do
+      # A criterion with several lines stays one list item.
+      printf -- '- %s\n' "${criterion//$'\n'/$'\n'  }"
+    done
+  } >>"$task_document_path" || return 1
+  node "$script_dir/record-acs.mjs" "$task_dir" || return 1
+  [ "$harness_target" -eq 0 ] || return 1
+  "$task_dir/mark" 2 || return 1
+  echo "STEPS 1-2 MARKED: the --acceptance criteria are under Recipe ACs in TASK.md. Still read mm-harness help --json before step 4." >&2
+}
+if [ "$prepare" = "true" ]; then
+  setup_marks=0
+  mark_handoff >&2 || setup_marks=1
+  harness_target=0
+  check_harness_target >&2 || harness_target=$?
+  if [ "$harness_target" -eq 3 ]; then
+    echo "STOP: preparation did not start. Fix the checkout or --platform; the task is in $task_dir." >&2
+    exit 1
+  fi
+  [ "$setup_marks" -ne 0 ] || mark_acceptance >&2 || setup_marks=1
+  [ "$setup_marks" -eq 0 ] || echo "SETUP MARKS INCOMPLETE: see the error above. Preparation continues; finish the open setup steps from CHECKLIST.md." >&2
+fi
 
 # A task branch cut from a stale checkout proves behavior on old code. Warn, do not block:
-# the engineer decides whether to update before the task branch exists.
+# the run records it and the engineer decides whether to update.
 if [ "$task_kind" = "dev" ] || [ "$task_kind" = "fix-bug" ]; then
   default_ref="$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null || echo origin/main)"
   if GIT_TERMINAL_PROMPT=0 timeout 30 git fetch -q origin "${default_ref#origin/}" 2>/dev/null; then
     behind="$(git rev-list --count "HEAD..$default_ref" 2>/dev/null || echo 0)"
     if [ "${behind:-0}" -gt 0 ]; then
-      echo "BASE BEHIND: this checkout is $behind commits behind $default_ref. Update it before creating the task branch." >&2
+      echo "BASE BEHIND: this checkout is $behind commits behind $default_ref. Record it in TASK.md and the final report, continue on this base and do not update the checkout." >&2
     fi
   else
-    echo "BASE UNKNOWN: could not fetch $default_ref; confirm the checkout is current before creating the task branch." >&2
+    echo "BASE UNKNOWN: could not fetch $default_ref. Record it in TASK.md and the final report and continue on this base." >&2
   fi
 fi
 
 if [ "$prepare" = "true" ] && [ "$platform" = "terminal" ]; then
   echo "Terminal has no prepare-sandbox step; the checklist's doctor gate applies." >&2
+  node "$script_dir/check-recorder.mjs" >&2
 elif [ "$prepare" = "true" ]; then
   "$script_dir/prepare-sandbox" "$task_dir" --platform "$platform"
 fi

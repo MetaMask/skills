@@ -100,6 +100,14 @@ test('an exported bundle from a run that never finalized stages with null proof 
   assert.deepEqual(manifest.stagedFiles, ['qa-scope.json', 'qa-suite/suite-result.json', 'recipe.json']);
   assert.deepEqual(manifest.priorCaseOutcomes, { SMOKE: 'pass' });
   assert.equal(JSON.parse(result.stdout).out, path.resolve(f.out));
+  // A sealed verdict outranks its cases: evidence can fail a criterion although every case passed.
+  for (const [verdict, expected] of [['FAIL', 'fail'], ['PASS WITH GAPS', 'unknown'], [undefined, 'pass']]) {
+    const out = path.join(f.root, `sealed-${expected}`);
+    await writeFile(path.join(bundle, 'qa-proof.json'), JSON.stringify({ version: 1, verdict }));
+    await stagePriorQa({ from: bundle, out });
+    assert.equal(JSON.parse(await readFile(path.join(out, 'manifest.json'), 'utf8')).priorStatus, expected);
+  }
+  await rm(path.join(bundle, 'qa-proof.json'));
   const unfinished = path.join(f.root, 'unfinished-out');
   await rm(path.join(bundle, 'qa-suite'), { recursive: true });
   await stagePriorQa({ from: bundle, out: unfinished });

@@ -246,7 +246,13 @@ if (isPackageCheckout) {
     workingTreeHash.update(`untracked\0${relative}\0`);
     const absolute = path.join(packageRoot, relative);
     const stat = fs.lstatSync(absolute);
-    workingTreeHash.update(stat.isSymbolicLink() ? fs.readlinkSync(absolute) : fs.readFileSync(absolute));
+    if (stat.isDirectory()) {
+      // Git lists an untracked nested repository as one directory: bind its commit, not its bytes.
+      const nested = spawnSync('git', ['-C', absolute, 'rev-parse', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      workingTreeHash.update('directory\0').update(nested.status === 0 ? nested.stdout : '');
+    } else {
+      workingTreeHash.update(stat.isSymbolicLink() ? fs.readlinkSync(absolute) : fs.readFileSync(absolute));
+    }
     workingTreeHash.update('\0');
   }
   workingTreeHash.update(packageTreeSha256);

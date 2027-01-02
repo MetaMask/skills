@@ -38,13 +38,13 @@ expect(getByText('$2,000.00')).toBeOnTheScreen();
 
 ```bash
 # Run a single file
-yarn jest -c jest.config.view.js app/components/UI/Bridge/Views/BridgeView/BridgeView.view.test.tsx --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js app/components/UI/Bridge/Views/BridgeView/BridgeView.view.test.tsx --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Run a specific test by name
-yarn jest -c jest.config.view.js <file> -t "renders the source token" --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js <file> -t "renders the source token" --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Watch mode
-yarn jest -c jest.config.view.js <file> --watch
+yarn jest -c jest.config.view.js <file> --watch --watchman=false
 
 # Coverage for a feature folder (use this, not --coverage directly — avoids OOM)
 yarn test:view:coverage:folder app/components/UI/MyFeature
@@ -74,7 +74,7 @@ Before declaring the task done, go through this checklist for every test written
 | 14  | **Awaits cover the asserted content, not just its container** — after `await findByTestId(CONTAINER)`, no synchronous `getBy*` asserts a value that has its own async source (child query, debounce, skeleton)                                                | Await the gated value with `findBy*` first, then re-query the container and scope the sync asserts |
 | 15  | **No nested `find*` inside `waitFor`** — no `waitFor(async () => { await findBy*(...) })`. `findBy*` already polls with the same 1s default timeout                                                                                                         | Use `await findBy*` **or** `waitFor(() => { getBy*; expect(...) })` with `{ timeout }` |
 | 16  | **Mock state is reset between tests** — any `describe` block that asserts on `Engine.controllerMessenger.call` call counts or arguments includes `beforeEach(() => jest.clearAllMocks())`. Without this, a shared `jest.fn()` accumulates calls across tests and makes `toHaveBeenCalledTimes(N)` assertions silently wrong. | Add `beforeEach(() => jest.clearAllMocks())` at the top of the `describe` block |
-| 17  | **Tests pass** — run `yarn jest -c jest.config.view.js <file> --runInBand --silent --coverage=false` and all tests are green. | Fix the failing test before marking the task done |
+| 17  | **Tests pass** — run `yarn jest -c jest.config.view.js <file> --runInBand --silent --coverage=false --watchman=false --forceExit` and all tests are green. | Fix the failing test before marking the task done |
 | 18  | **Format check passes** — run `yarn format:check` (or `npx prettier --check <file>`) on the new test file and every new supporting file (renderer, preset, api-mock). | Run `npx prettier --write <file>` to auto-fix, then re-run the check |
 
 ---
@@ -328,7 +328,7 @@ queryByTestId(MyViewSelectorsIDs.CONFIRM_BUTTON);
 
 ```bash
 # Run component view tests
-yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Coverage for a feature folder
 yarn test:view:coverage:folder app/components/UI/MyFeature

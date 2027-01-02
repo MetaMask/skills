@@ -38,13 +38,13 @@ expect(getByText('$2,000.00')).toBeOnTheScreen();
 
 ```bash
 # Run a single file
-yarn jest -c jest.config.view.js app/components/UI/Bridge/Views/BridgeView/BridgeView.view.test.tsx --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js app/components/UI/Bridge/Views/BridgeView/BridgeView.view.test.tsx --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Run a specific test by name
-yarn jest -c jest.config.view.js <file> -t "renders the source token" --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js <file> -t "renders the source token" --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Watch mode
-yarn jest -c jest.config.view.js <file> --watch
+yarn jest -c jest.config.view.js <file> --watch --watchman=false
 
 # Coverage for a feature folder (use this, not --coverage directly — avoids OOM)
 yarn test:view:coverage:folder app/components/UI/MyFeature
@@ -90,7 +90,7 @@ Before declaring the task done, go through this checklist for every test written
 | 21  | **No `findBy*` result held across a remount** — when the tree can remount after the `await`, the test awaits a loaded-only marker and re-queries with `getBy*` before asserting | Await the loaded marker, then re-query |
 | 22  | **No real timers raced** — countdown, debounce, and expiry behaviour lives in a unit test or in target-state fixtures, not in a widened `waitFor` or a fixed `setTimeout` sleep | Move it to a unit test, change the fixture, or `waitFor` the outcome |
 | 23  | **A flake fix names its cause** — the cause is reproduced locally and the fix passes under that condition; it is not only a longer timeout | Reproduce first; see Fixing a Flake |
-| 24  | **Tests pass** — run `yarn jest -c jest.config.view.js <file> --runInBand --silent --coverage=false --randomize` and all tests are green. | Fix the failing test before marking the task done |
+| 24  | **Tests pass** — run `yarn jest -c jest.config.view.js <file> --runInBand --silent --coverage=false --randomize --watchman=false --forceExit` and all tests are green. | Fix the failing test before marking the task done |
 | 25  | **Changed tests repeated before opening the PR** — the `--randomize` repeat started in the background before the format and lint checks (see [Run the Tests](#run-the-tests)) and finished without a failure | On the first failed repetition, note the printed seed and follow Fixing a Flake |
 | 26  | **Format check passes** — run `yarn format:check` (or `npx prettier --check <file>`) on the new test file and every new supporting file (renderer, preset, api-mock). | Run `npx prettier --write <file>` to auto-fix, then re-run the check |
 | 27  | **Lint is clean** — `yarn eslint <file>` passes on every new or edited `*.view.test.tsx`. See [Rules (enforced by lint)](../component-view.md#rules-enforced-by-lint). | Fix the violation. Do not disable the rule to keep a sleep, a nested `find*`, or a bare timeout. |
@@ -401,7 +401,7 @@ queryByTestId(MyViewSelectorsIDs.CONFIRM_BUTTON);
 
 ```bash
 # Run component view tests
-yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 
 # Coverage for a feature folder
 yarn test:view:coverage:folder app/components/UI/MyFeature

@@ -22,7 +22,7 @@ The returned harness version, Recipe Protocol version, adapter, authoring method
 ## Prepare one sandbox
 
 1. Run `mm-harness doctor --fix --json` in this checkout. It may repair harness-owned runtime state, but it must not choose credentials, a wallet, or another checkout.
-2. If doctor reports a wallet-fixture choice, relay its exact numbered options and end the turn. Never request or pass an SRP, private key, or password in chat or CLI arguments.
+2. If doctor reports a wallet-fixture choice, relay its exact numbered options and end the turn. Exception, in a `@metamask/core-monorepo` checkout only: when `fixture.status` is `missing` and neither `failed` nor `requiredChecks.failed` names anything but `wallet-fixture`, run `mm-harness fixtures init --dev --adapter core` without asking and without `--force`, then rerun doctor. It creates a disposable public test wallet that must never be funded; record it in TASK.md and say so in the final reply. Never do this on Mobile or Extension. Never request or pass an SRP, private key, or password in chat or CLI arguments.
 3. After the operator chooses, run only the printed fixture command, rerun doctor, then follow `status` into launch or reuse. Use `launch --verify`; add `--build` only when doctor requires it. Core is headless and uses `verify`.
 4. Require the final result to identify only this checkout's device or browser profile, ports, fixture, runtime owner, and artifact directory. Never borrow another checkout.
 
@@ -31,7 +31,7 @@ Run one checkout operation at a time. If a job is backgrounded, wait for that jo
 ## Execution boundaries
 
 - Use the task's provenance-locked harness when Recipe Cook or Release QA created one. Do not replace it with a PATH binary mid-task.
-- When no catalog action can observe an AC, write a task action under a new name, modeled on a library action (`actions --action <name> --json` shows its `sourceManifest`) but self-contained (node built-ins, plus any helper copied next to it): keep its manifest in `<task>/artifacts/task-actions/manifests/` and its script in the sibling `<task>/artifacts/task-actions/actions/`, pass `--action-manifest <manifest>` to every harness `actions`, `run --plan`, `run` and `call`, and flag it in the report as a library candidate. A missing fixture or runtime capability is still a named blocker, never a hidden state mutation.
+- When no catalog action can observe an AC, write a task action under a new name, following "Authoring task actions" in the harness's `docs/RECIPES.md` and self-contained (node built-ins, plus any helper written next to it): keep its manifest in `<task>/artifacts/task-actions/manifests/` and its script in the sibling `<task>/artifacts/task-actions/actions/`, pass `--action-manifest <manifest>` to every harness `actions`, `run --plan`, `run` and `call`, and flag it in the report as a library candidate. A missing fixture or runtime capability is still a named blocker, never a hidden state mutation.
 - Final evidence comes from the run's printed artifact directory. Require the root recipe, resolution graph and dependency recipes, summary, trace, artifact manifest, and claimed evidence.
 - Review `sideFindings` and `diagnostics.json` as non-blocking leads. They do not establish a product failure or its cause.
 - Keep secrets out of recipes, commands, reports, and evidence.

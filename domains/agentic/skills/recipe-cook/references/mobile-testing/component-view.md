@@ -32,7 +32,7 @@ Task → What do you need?
 │  → After writing: run tests, then open component-view/reference.md for self-review
 │
 ├─ Fix failing test
-│  → Run: yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false
+│  → Run: yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 │  → Identify error type → Open component-view/reference.md (Diagnosing Failures)
 │
 └─ Run tests or self-review after tests pass
@@ -79,10 +79,10 @@ Always use `jest.config.view.js` — the default Jest config does not apply comp
 **Run tests (no coverage):**
 
 ```bash
-yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false
+yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 ```
 
-Example: `yarn jest -c jest.config.view.js app/components/UI/Bridge/Views/BridgeView/BridgeView.view.test.tsx --runInBand --silent --coverage=false`
+Example: `yarn jest -c jest.config.view.js app/components/UI/Bridge/Views/BridgeView/BridgeView.view.test.tsx --runInBand --silent --coverage=false --watchman=false --forceExit`
 
 **Coverage for a feature folder** (use this instead of `--coverage` to avoid OOM):
 
@@ -129,7 +129,7 @@ For run-by-name, watch mode, or other options, see `component-view/reference.md`
 
 15. **Reset mock call history between tests** — add `beforeEach(() => jest.clearAllMocks())` to every `describe` block that asserts on `Engine.controllerMessenger.call` call counts or arguments. The CV mocks define `Engine.controllerMessenger.call` as a single shared `jest.fn()`; without a reset, accumulated calls from prior tests corrupt `toHaveBeenCalledTimes(N)` and `toHaveBeenCalledWith(...)` assertions.
 
-16. **Run the tests before declaring done** — run `yarn jest -c jest.config.view.js <file> --runInBand --silent --coverage=false` and confirm all tests are green. A test file that has never been run is not done.
+16. **Run the tests before declaring done** — run `yarn jest -c jest.config.view.js <file> --runInBand --silent --coverage=false --watchman=false --forceExit` and confirm all tests are green. A test file that has never been run is not done.
 
 17. **Run format:check before declaring done** — run `npx prettier --check <file>` (or `yarn format:check`) on the new test file and every new supporting file (renderer, preset, api-mock). Auto-fix with `npx prettier --write <file>` if needed, then re-check.
 

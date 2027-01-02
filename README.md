@@ -97,8 +97,8 @@ Optional: set `METAMASK_SKILLS_DIR=~/dev/metamask/skills` in `.skills.local` or
 your shell if you want to use a separate local checkout instead of the package.
 `yarn skills` pulls configured standalone Git checkouts every time. The automatic
 install after `yarn install` pulls each one at most once a day, so run `yarn skills`
-to pick up a newer commit sooner. Linked Git worktrees are used as they are and never
-pulled.
+to pick up a newer commit sooner. Linked Git worktrees and clones on a detached commit are
+used as they are and never pulled.
 
 ### For cloud agents (Cursor cloud, Codex cloud, etc.)
 
@@ -217,7 +217,7 @@ From inside a consumer repo:
 yarn skills                                          # sync all stable/default saved domains
 yarn skills --select                                 # interactive domain picker
 yarn skills --domain agentic --maturity experimental # opt into all experimental recipe skills
-yarn skills --include agentic/recipe-harness         # cherry-pick one experimental skill
+yarn skills --include agentic/recipe-harness         # add one experimental skill to the default selection
 yarn skills --exclude testing/visual-testing         # opt out of one selected/default skill
 yarn skills --include agentic/recipe-harness --save  # persist granular selection to .skills.local
 SKILLS_DOMAINS=perps,testing yarn skills             # non-interactive domain filter
@@ -280,7 +280,7 @@ tools/install \
 | `--source`       | this repo | Skill source dir (repeatable, ordered; later overrides earlier on name collision) |
 | `--domain`       | all      | Comma-separated domain filter. Default installs **all** domains; pass to opt out. |
 | `--maturity`     | `stable` | Min maturity: `experimental`, `stable`, `deprecated`                             |
-| `--include`, `--skill` | none | Comma-separated skill opt-ins (`domain/skill` or `skill`). Explicit includes bypass domain and maturity filters. Repeatable. |
+| `--include`, `--skill` | none | Comma-separated skill opt-ins (`domain/skill` or `skill`). Explicit includes bypass domain and maturity filters and add to the selected domains. Repeatable. |
 | `--exclude`      | none | Comma-separated skill opt-outs (`domain/skill` or `skill`). Explicit excludes win. Repeatable. |
 | `--save`         | off | Persist CLI domain/maturity/include/exclude choices to `.skills.local`. CLI flags are one-off unless this is passed. |
 | `--include-user` | off      | Also install `scope: user` skills (writes to `$HOME` — outside the target repo). Default skips them with a warning. |
@@ -308,7 +308,7 @@ yarn skills --include agentic/recipe-harness
 
 # Persist stable defaults plus selected experimental recipe skills:
 yarn skills \
-  --include agentic/recipe-harness,agentic/recipe-quality \
+  --include agentic/recipe-harness,agentic/recipe-cook \
   --exclude testing/visual-testing \
   --save
 ```
@@ -322,7 +322,14 @@ directories that no longer exist in the resolved source/filter set.
 Recipe skills install from this repository's experimental `agentic` domain.
 No private overlay is required. Install the recipe tools with
 `--domain agentic --maturity experimental`, or cherry-pick only the ones you want
-with `--include agentic/<skill>`.
+with `--include agentic/<skill>`. `--include` adds to the selected domains, so on
+its own it also installs every stable skill. For the recipe workflows and the base
+skills only:
+
+```bash
+yarn skills --domain none \
+  --include agentic/recipe-setup,agentic/recipe-harness,agentic/recipe-cook,agentic/recipe-dev,agentic/recipe-fix-bug,agentic/recipe-qa,agentic/recipe-pretty-pr
+```
 
 **User-scope skills (`scope: user` in frontmatter).** Some skills target the
 engineer's home dir (`$HOME/.claude/skills`, `$HOME/.codex/skills`) instead
@@ -393,6 +400,12 @@ yarn skills
 Engineers without access to the private repo simply don't set
 `CONSENSYS_SKILLS_DIR` — the public set installs cleanly on its own, including the
 `agentic` recipe skills.
+
+If `CONSENSYS_SKILLS_DIR` cannot be used (the path is wrong, `git pull` fails or stalls, or it
+holds a skill the installer rejects), `tools/sync` skips the overlay, installs the public skills, and
+prints which check failed. `yarn skills` then exits 3; `postinstall` warns and still exits 0.
+Private skills already installed are left alone. (An override installed by 0.7.0 or earlier is
+recognised only while the overlay checkout is still on disk.)
 
 ## Authoring a skill
 

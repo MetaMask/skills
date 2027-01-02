@@ -41,6 +41,12 @@ case "${1:-}" in
     printf 'launch pass\n'
     ;;
   fixtures)
+    if [ "${2:-}" = init ]; then
+      [ "${FAKE_INIT_FAIL:-0}" != 1 ] || { echo 'init diagnostics' >&2; exit 9; }
+      echo 'Next for Perps orders: mm-harness fixtures init --from <funded-fixture> --force'
+      : >"$FAKE_FIXTURE_FILE"
+      exit 0
+    fi
     printf 'fixture application\n'
     [ "${FAKE_SET_FAIL:-0}" != 1 ] || exit 9
     ;;
@@ -213,6 +219,7 @@ NODE
         --task-file) fake_text_file="$2"; shift 2 ;;
         --task-dir-label) fake_label="$2"; shift 2 ;;
         --mark-command) fake_mark_cmd="$2"; shift 2 ;;
+        --var) shift 2 ;;
         --package-templates|--package-id|--dir|--domain-dir) fake_sources+=("$1" "$2"); shift 2 ;;
         --json) shift ;;
         *) echo "fake task init: unknown argument: $1" >&2; exit 2 ;;
@@ -327,6 +334,28 @@ Resolve the reported problem, then rerun preparation."
       return 1
     }
     run_step doctor "doctor --fix" doctor --fix --json || emit_error "$fake_fail"
+    # Same shape as harness 0.103.0: a readiness record without `error`; the
+    # numbered fixture options live only in the doctor report.
+    if [ -n "${FAKE_FIXTURE_FILE:-}" ] && [ ! -e "$FAKE_FIXTURE_FILE" ]; then
+      if [ "${FAKE_NO_DOCTOR_REPORT:-0}" != 1 ]; then
+        node -e '
+          const [file, failed, required, status] = process.argv.slice(1);
+          const checks = JSON.parse(required).map((id) => ({
+            id, status: "fail", required: true, message: `${id} is broken`,
+            ...(id === "manifest" ? {} : { userAction: `repair ${id}` }),
+          }));
+          require("node:fs").writeFileSync(file, JSON.stringify({
+            checks,
+            failed: JSON.parse(failed),
+            requiredChecks: { failed: JSON.parse(required) },
+            fixture: { status },
+            nextActions: ["1) fixtures init --from <path>", "2) fixtures init --dev"],
+          }));
+        ' "$fake_artifacts/prepare/doctor.json" "${FAKE_FAILED:-[\"wallet-fixture\"]}" "${FAKE_REQUIRED:-[]}" "${FAKE_FIXTURE_STATUS:-missing}"
+      fi
+      printf '{"schemaVersion":1,"steps":[{"id":"doctor","status":"fail","reason":"doctor --fix incomplete"}],"ready":false}\n'
+      exit 1
+    fi
     run_step status "status" status --json || emit_error "$fake_fail"
     case "$fake_platform" in
       extension)
@@ -377,7 +406,8 @@ Resolve the reported problem, then rerun preparation."
       }, null, 2)}\n`);
     ' "$fake_artifacts/sandbox.json" "$fake_platform" "$fake_mobile" "$0" "${fake_steps%,}"
     ;;
-  checklist) ;;
+  checklist) [ "${FAKE_MARK_FAIL:-0}" != 1 ] || { echo 'mark refused' >&2; exit 1; } ;;
+  help) printf '{"adapter":"%s","target":"%s"}\n' "${FAKE_ADAPTER:-}" "$PWD" ;;
   verify) printf '{"status":"pass","adapter":"%s"}\n' "$FAKE_ADAPTER" ;;
   *) exit 2 ;;
 esac
@@ -436,6 +466,59 @@ step_order() {
 run_case extension ""
 test "$(grep -c '^fixtures set$' "$root/extension.log")" -eq 1
 test "$(step_order "$root/extension.log")" = "doctor --fix --json|status --json|launch --verify|fixtures set|verify --json"
+
+# --prepare marks the setup steps it has done before the slow preparation starts.
+marks_case() { # name expected-marks [init-template args...]
+  local name="$1" expected="$2"
+  marks_task="$root/marks-$name"
+  shift 2
+  PATH="$bin:$PATH" FAKE_LOG="$marks_task.log" FAKE_ADAPTER="${MARKS_ADAPTER:-core}" \
+    "$init" --task-kind dev --platform core --slug marks --task-dir "$marks_task" --prepare "$@" >"$marks_task.out" 2>"$marks_task.err"
+  # stdout stays the checklist path, after prepare-sandbox's own record path.
+  test "$(tail -1 "$marks_task.out")" = "$marks_task/CHECKLIST.md"
+  refute grep -q 'marked\|recorded' "$marks_task.out"
+  test "$(sed -nE '/^prepare /q; s/^checklist mark [^ ]+ //p' "$marks_task.log" | paste -sd ' ' -)" = "$expected"
+  test "$(grep -c '^checklist mark' "$marks_task.log")" -eq "$(wc -w <<<"$expected")"
+  grep -q '^prepare ' "$marks_task.log"
+}
+marks_case acceptance 'start 1 2' --acceptance 'First criterion' --acceptance $'Second criterion\n## not a heading'
+test "$(cat "$marks_task/artifacts/recipe-acs.md")" = $'## Recipe ACs\n\n- First criterion\n- Second criterion\n  ## not a heading'
+grep -q '^STEPS 1-2 MARKED: ' "$marks_task.err"
+# Without criteria, step 2 stays open for the agent.
+marks_case no-acceptance 'start 1'
+grep -q '^STEP 2 OPEN: ' "$marks_task.err"
+refute grep -q '^## Recipe ACs' "$marks_task/TASK.md"
+# Criteria that record-acs refuses leave step 2 open and never stop preparation.
+marks_case refused-acceptance 'start 1' --acceptance '[ ] a checkbox'
+grep -q '^SETUP MARKS INCOMPLETE: ' "$marks_task.err"
+test -s "$marks_task/artifacts/sandbox.json"
+FAKE_MARK_FAIL=1 marks_case failed-mark 'start' --acceptance 'First criterion'
+grep -q '^SETUP MARKS INCOMPLETE: ' "$marks_task.err"
+test -s "$marks_task/artifacts/sandbox.json"
+# A checkout the harness does not recognize leaves step 2 open; --platform still prepares it.
+MARKS_ADAPTER=unscoped marks_case unscoped 'start 1' --acceptance 'First criterion'
+grep -q '^init-template: the harness reports adapter unscoped ' "$marks_task.err"
+# A harness bound to another client stops before preparation.
+refute env PATH="$bin:$PATH" FAKE_LOG="$root/other.log" FAKE_ADAPTER=mobile "$init" --task-kind dev --platform core \
+  --task-dir "$root/other" --prepare --acceptance 'First criterion' >/dev/null 2>"$root/other.err"
+grep -q '^STOP: preparation did not start' "$root/other.err"
+refute grep -q '^prepare ' "$root/other.log"
+# A custom checklist only gets the start mark, even when its first row starts like Cook's.
+mkdir -p "$root/marks-templates/dev"
+printf '# Custom\n\n- [ ] 1. Confirm the checklist handoff with the engineer\n- [ ] 2. HUMAN GATE\n' >"$root/marks-templates/dev/gated.core.md"
+RECIPE_COOK_TEMPLATES_DIRS="$root/marks-templates" marks_case custom 'start' --template dev/gated.core --acceptance 'First criterion'
+# Without --prepare, every mark belongs to the agent.
+refute grep -q '^checklist mark' <(PATH="$bin:$PATH" FAKE_LOG="$root/no-prepare.log" \
+  "$init" --task-kind dev --platform core --task-dir "$root/no-prepare" --acceptance 'First criterion' >/dev/null 2>&1; cat "$root/no-prepare.log")
+
+# A missing recorder is announced before the first preparation step, and preparation continues.
+mkdir -p "$root/recorder"
+PATH="$bin:$PATH" "$init" --task-kind dev --platform extension --slug recorder --task-dir "$root/recorder" >/dev/null
+PATH="$bin:$PATH" CAPTURE_HELPER_PATH="$root/no-recorder" FAKE_ADAPTER=extension \
+  "$skill/scripts/prepare-sandbox" "$root/recorder" --platform extension >/dev/null 2>"$root/recorder.err"
+notice_line="$(grep -n '^NO RECORDER: ' "$root/recorder.err" | cut -d: -f1)"
+test "$notice_line" -lt "$(grep -n '^prepare: doctor' "$root/recorder.err" | head -1 | cut -d: -f1)"
+grep -q 'npm install -g @farmslot/capture-helper$' "$root/recorder.err"
 
 run_case mobile ios
 test "$(grep -c '^fixtures set --platform ios$' "$root/mobile.log")" -eq 1
@@ -507,6 +590,77 @@ test "$numbered_status" -eq 1
 grep -qx 'STOP: show the exact numbered options from the output above; wait for a NEW human reply; do not rerun yet.' <<<"$numbered_output"
 grep -qx 'After the human reply, run the selected recovery, then rerun exactly this prepare-sandbox command synchronously:' <<<"$numbered_output"
 refute grep -q 'no choice to make' <<<"$numbered_output"
+
+# Headless Core with no wallet fixture takes the disposable test wallet and reruns once.
+fixture_case() { # name platform checkout-package expected-status expected-init-count [VAR=value...]
+  local name="$1" platform="$2" package="$3" want_status="$4" want_inits="$5" case_status
+  case_dir="$root/fixture-$1"
+  shift 5
+  mkdir -p "$case_dir/checkout" "$case_dir/task/artifacts/prepare"
+  printf '{"name":"%s"}\n' "$package" >"$case_dir/checkout/package.json"
+  # A report left by an earlier attempt must never authorize a wallet.
+  printf '{"failed":["wallet-fixture"],"fixture":{"status":"missing"}}\n' >"$case_dir/task/artifacts/prepare/doctor.json"
+  : >"$case_dir/log"
+  set +e
+  fixture_output="$(
+    cd "$case_dir/checkout"
+    env PATH="$bin:$PATH" FAKE_LOG="$case_dir/log" FAKE_ADAPTER="$platform" FAKE_FIXTURE_FILE="$case_dir/fixture" "$@" \
+      "$init" --task-kind dev --platform "$platform" --slug "fixture-$name" --task-dir "$case_dir/task" --prepare 2>&1
+  )"
+  case_status=$?
+  set -e
+  test "$case_status" -eq "$want_status"
+  test "$(grep -c '^fixtures init' "$case_dir/log" || true)" -eq "$want_inits"
+  refute grep -q -- '--force' "$case_dir/log"
+}
+# The wallet choice stays with the engineer: options shown, nothing created.
+expect_fixture_choice() {
+  grep -q '^2) fixtures init --dev' <<<"$fixture_output"
+  grep -q '^STOP: show the exact numbered options' <<<"$fixture_output"
+  refute grep -q 'CORE FIXTURE' <<<"$fixture_output"
+  test ! -e "$case_dir/fixture"
+  test ! -e "$case_dir/task/artifacts/sandbox.json"
+}
+core_package=@metamask/core-monorepo
+fixture_case core-missing core "$core_package" 0 1
+grep -q '^fixtures init --dev --adapter core --target ' "$case_dir/log"
+grep -q '^CORE FIXTURE: .*TASK\.md.*final reply' <<<"$fixture_output"
+grep -q '^BASE UNKNOWN: .*continue on this base' <<<"$fixture_output"
+refute grep -q '^STOP' <<<"$fixture_output"
+refute grep -q -- '--force' <<<"$fixture_output"
+test -f "$case_dir/task/artifacts/sandbox.json"
+fixture_case core-init-fails core "$core_package" 1 1 FAKE_INIT_FAIL=1
+expect_fixture_choice
+grep -q '^init diagnostics$' <<<"$fixture_output"
+fixture_case core-invalid core "$core_package" 1 0 FAKE_FIXTURE_STATUS=incomplete
+expect_fixture_choice
+# Another failure is repaired first; the rerun then creates the wallet, so no choice is shown.
+for other in FAKE_FAILED='["wallet-fixture","deps"]' FAKE_REQUIRED='["manifest","core-controller-actions"]'; do
+  fixture_case "core-other-${other%%=*}" core "$core_package" 1 0 "$other"
+  grep -q '^STOP: no choice to make' <<<"$fixture_output"
+  refute grep -q '^[0-9])' <<<"$fixture_output"
+  case "$other" in
+    FAKE_FAILED=*) grep -q '^deps: failed$' <<<"$fixture_output" ;;
+    *) grep -q '^manifest: manifest is broken$' <<<"$fixture_output" ;;
+  esac
+done
+grep -q '^repair core-controller-actions$' <<<"$fixture_output"
+fixture_case core-stale-report core "$core_package" 1 0 FAKE_NO_DOCTOR_REPORT=1
+# Mobile and Extension never auto-pick, even when the missing fixture is the only
+# failure or when --platform core names the wrong checkout. The platform and the
+# checkout are guarded separately, so each is wrong on its own here.
+for wallet_platform in extension mobile; do
+  fixture_case "$wallet_platform-in-core" "$wallet_platform" "$core_package" 1 0
+  expect_fixture_choice
+done
+fixture_case extension extension metamask-crx 1 0
+expect_fixture_choice
+fixture_case mobile mobile metamask 1 0
+expect_fixture_choice
+fixture_case extension-as-core core metamask-crx 1 0
+expect_fixture_choice
+fixture_case mobile-as-core core metamask 1 0
+expect_fixture_choice
 
 # A zero harness exit is not readiness: sandbox.json must be a regular file the
 # harness wrote with ready: true, or prepare-sandbox stops with the rerun hint.
@@ -838,20 +992,93 @@ grep -q 'mm-harness help --json' "$skill/skill.md"
 grep -q 'Never put secrets in reports or learnings' "$skill/skill.md"
 grep -q 'mm-harness checklist closeout <task> --share' "$skill/skill.md"
 shared_rules="$skill/references/proof-rules.md"
-grep -Fq '[DETERMINISTIC: ci.local_check]' "$shared_rules"
-grep -Fq 'the engine runs its frozen changed-file command and retains a receipt' "$shared_rules"
-grep -Fq 'Read failures, fix them and repeat that mark' "$shared_rules"
-grep -Fq 'Do not select or launch tests, builds, lint, format checks or validation scripts' "$shared_rules"
-for template in "$skill"/references/templates/{dev,fix-bug}/{core,extension,mobile}.md; do
-  grep -q 'Read and apply .*references/proof-rules.md' "$template"
+for rules_file in "$shared_rules" "$skill"/references/proof-rules-{core,extension,mobile,terminal}.md; do
+  grep -Fq '[DETERMINISTIC: ci.local_check]' "$rules_file"
+  grep -Fq 'the engine runs its frozen changed-file command and retains a receipt' "$rules_file"
+  grep -Fq 'Read failures' "$rules_file"
+  grep -Fq 'Do not select or launch tests, builds, lint, format checks or validation scripts' "$rules_file"
+  grep -q "follow Cook's Finish before marking no-change" "$rules_file"
+done
+for platform_name in core extension mobile terminal; do
+  for flow_name in dev fix-bug; do
+    grep -q "Read and apply .*references/proof-rules-$platform_name.md" "$skill/references/templates/$flow_name/$platform_name.md"
+  done
 done
 for template in "$skill"/references/templates/fix-bug/{core,extension,mobile}.md "$skill"/references/templates/dev/{extension,mobile}.md; do
-  grep -Fq 'Repeat its mark after source or test changes' "$template"
+  grep -Eq 'Repeat its mark (after source or test changes|if stale)' "$template"
 done
-grep -q "follow Cook's Finish before marking no-change" "$shared_rules"
 for template in "$skill"/references/templates/fix-bug/*.md; do
   refute grep -q 'closeout\|--share' "$template"
 done
+
+# Mobile prepare-sandbox loads MM_INFURA_PROJECT_ID from .env when unset and preserves an existing value without leaking it.
+infura_case="$root/mobile-infura"
+mkdir -p "$infura_case/checkout" "$infura_case/task"
+printf 'MM_INFURA_PROJECT_ID=secret-from-dotenv-value\n' >"$infura_case/checkout/.env"
+cat >"$infura_case/env-harness" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" = prepare ]; then
+  printf '%s' "${MM_INFURA_PROJECT_ID:-}" >"$CAPTURED_INFURA_FILE"
+fi
+exec "$REAL_FAKE_HARNESS" "$@"
+SH
+chmod +x "$infura_case/env-harness"
+(
+  cd "$infura_case/checkout"
+  env -u MM_INFURA_PROJECT_ID PATH="$bin:$PATH" MM_HARNESS_BIN="$infura_case/env-harness" \
+    REAL_FAKE_HARNESS="$bin/mm-harness" CAPTURED_INFURA_FILE="$infura_case/captured.txt" \
+    FAKE_ADAPTER=mobile FAKE_DEVICES=ios \
+    "$init" --task-kind dev --platform mobile --slug infura --task-dir "$infura_case/task" --prepare >"$infura_case/out" 2>"$infura_case/err"
+)
+test "$(cat "$infura_case/captured.txt")" = "secret-from-dotenv-value"
+refute grep -q 'secret-from-dotenv-value' "$infura_case/out" "$infura_case/err"
+
+# Core prepare-sandbox detects missing packages/*/dist outputs and prints workspace source loader / build guidance.
+core_dist="$root/core-missing-dist"
+mkdir -p "$core_dist/checkout/packages/sample-pkg" "$core_dist/task"
+printf '{"name":"@metamask/core-monorepo"}\n' >"$core_dist/checkout/package.json"
+printf '{"name":"@metamask/sample-pkg","main":"./dist/index.js"}\n' >"$core_dist/checkout/packages/sample-pkg/package.json"
+(
+  cd "$core_dist/checkout"
+  PATH="$bin:$PATH" FAKE_ADAPTER=core \
+    "$init" --task-kind dev --platform core --slug dist-check --task-dir "$core_dist/task" --prepare >"$core_dist/out" 2>"$core_dist/err"
+)
+grep -q '^CORE DIST: 1 workspace package(s) lack built dist/ outputs' "$core_dist/err"
+
+# Perps prepare-sandbox probes configured Terminal v4 snapshot endpoint with provider/network/dexes params and warns on HTTP 400.
+perps_snap="$root/perps-snapshot"
+mkdir -p "$perps_snap/task"
+snap_port_file="$perps_snap/port"
+snap_req_file="$perps_snap/req.txt"
+node -e '
+  const http = require("node:http");
+  const fs = require("node:fs");
+  const server = http.createServer((req, res) => {
+    fs.writeFileSync(process.argv[2], req.url || "");
+    res.statusCode = 400;
+    res.end("bad request");
+  });
+  server.listen(0, "127.0.0.1", () => {
+    fs.writeFileSync(process.argv[1], String(server.address().port));
+  });
+  setTimeout(() => server.close(), 10000).unref();
+' "$snap_port_file" "$snap_req_file" &
+snap_pid=$!
+for _ in $(seq 1 40); do [ -s "$snap_port_file" ] && break; sleep 0.05; done
+snap_port="$(cat "$snap_port_file")"
+(
+  cd "$root"
+  PATH="$bin:$PATH" FAKE_ADAPTER=mobile FAKE_DEVICES=ios \
+    MM_PERPS_TERMINAL_GLOBAL_SNAPSHOT_URL="http://127.0.0.1:${snap_port}/v4/perpetuals" \
+    "$init" --task-kind dev --platform mobile --domain perps --slug perps-snap --task-dir "$perps_snap/task" --prepare >"$perps_snap/out" 2>"$perps_snap/err"
+)
+kill "$snap_pid" 2>/dev/null || true
+grep -q 'provider=hyperliquid' "$snap_req_file"
+grep -q 'network=testnet' "$snap_req_file"
+grep -q 'dexes=main' "$snap_req_file"
+grep -q '^PERPS SNAPSHOT: .*returned HTTP 400' "$perps_snap/err"
+grep -q 'controlled_probe' "$perps_snap/err"
 
 # list-templates SELECT vs STOP: uses fake harness (MM_HARNESS_BIN is set).
 # (a) no library: SELECT names dev/mobile from package:metamask-recipe-cook, no STOP.

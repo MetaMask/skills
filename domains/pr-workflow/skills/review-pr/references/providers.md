@@ -30,12 +30,12 @@ Copy the SHAs from command output. A symbolic ref such as `HEAD` or `main` is no
 Resolve the script relative to this skill's root and choose whether the requested scope includes the working tree:
 
 ```bash
-node <skill-root>/scripts/collect-self-review-context.mjs <included-or-excluded>
+node <skill-root>/scripts/collect-self-review-context.mjs <included-or-excluded> [--base <ref-or-sha>]
 ```
 
 `workingTree: included` when the user asks to review the current changes. The reviewed diff is the branch diff plus staged and unstaged diffs. `workingTree: excluded` when the user asks to review the branch commits only.
 
-The script resolves `origin/main` first and `main` second, then emits the resolved base ref and frozen SHA. A failed resolution classifies the local diff source as `failed`.
+The script uses `--base` when given and fails if it does not resolve. Otherwise it tries `FARMSLOT_CI_BASE_REF`, `origin/main` and `main` in that order, then emits the resolved base ref and frozen SHA. `remoteUrl` is `null` in a checkout without an `origin` remote. A failed resolution classifies the local diff source as `failed`.
 
 ## Peer-review commands
 

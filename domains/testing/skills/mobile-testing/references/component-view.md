@@ -35,7 +35,7 @@ Task → What do you need?
 │  → After writing: yarn eslint <file>, run tests, then open component-view/reference.md for self-review
 │
 ├─ Fix failing test
-│  → Run: yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false
+│  → Run: yarn jest -c jest.config.view.js <path> --runInBand --silent --coverage=false --watchman=false --forceExit
 │  → Identify error type → Open component-view/reference.md (Diagnosing Failures)
 │     including sibling-skeleton, empty-state load, list hydration, mockReset,
 │     call-count leaks, remounts, and Fixing a Flake

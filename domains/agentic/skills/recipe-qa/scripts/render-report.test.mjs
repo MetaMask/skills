@@ -244,28 +244,60 @@ test('video timeline validation resolves standalone protocol from installed harn
   const videoBytes = 'retained video fixture';
   const videoDigest = `sha256:${createHash('sha256').update(videoBytes).digest('hex')}`;
   await writeFile(path.join(artifacts, 'run/video.mp4'), videoBytes);
-  const trace = [{ nodeId: 'assert-1', action: 'assert_json', ok: true, endedAt: '2026-10-10T00:00:02.000Z' }];
+  const zero = Date.parse('2026-10-10T00:00:00.000Z');
+  const step = (nodeId, startMs, endMs, extra) => ({ nodeId, action: 'assert_json', ok: true, startedAt: new Date(zero + startMs).toISOString(), endedAt: new Date(zero + endMs).toISOString(), ...extra });
+  const trace = [
+    step('assert-1', 1500, 2000, { intent: "The total isn't\n<stale> & matches." }),
+    step('before-footage', -3000, -2000),
+    step('open-app', -1000, 500, { intent: 'Open the app.' }),
+    step('hidden', 2500, 2500),
+    step('check-fee', 2500, 3000, { ok: false }),
+    step('after-footage', 6000, 6500),
+  ];
   await writeFile(path.join(artifacts, 'run/trace.json'), JSON.stringify(trace));
   const traceDigest = `sha256:${createHash('sha256').update(JSON.stringify(trace)).digest('hex')}`;
-  const zero = Date.parse('2026-10-10T00:00:00.000Z');
-  await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify({
+  const timeline = {
     videoPath: 'video.mp4', videoDigest, traceDigest, durationMs: 5000,
     clock: { earliestZeroUnixMs: zero, latestZeroUnixMs: zero },
-    markers: [{ traceIndex: 0, nodeId: 'assert-1', action: 'assert_json', ok: true, endRangeMs: [2000, 2000] }],
-  }));
+    markers: trace.map(({ nodeId, action, ok, startedAt, endedAt }, traceIndex) => ({ traceIndex, nodeId, action, ok,
+      startRangeMs: [Date.parse(startedAt) - zero, Date.parse(startedAt) - zero], endRangeMs: [Date.parse(endedAt) - zero, Date.parse(endedAt) - zero] })),
+  };
+  await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify(timeline));
   const previousRoot = process.env.MM_HARNESS_PACKAGE_ROOT;
   process.env.MM_HARNESS_PACKAGE_ROOT = installed;
   t.after(() => {
     if (previousRoot === undefined) delete process.env.MM_HARNESS_PACKAGE_ROOT;
     else process.env.MM_HARNESS_PACKAGE_ROOT = previousRoot;
   });
-  const html = await renderReport({
+  const data = {
     ...report,
     videos: [{
       path: 'run/video.mp4', caption: 'Proof video', criterionIds: ['AC1'],
       timelinePath: 'run/timeline.json',
       markers: [{ traceIndex: 0, label: 'Assert passed', criterionIds: ['AC1'] }],
     }],
-  }, artifacts);
+  };
+  const html = await renderReport(data, artifacts);
   assert.match(html, /Watch Assert passed at 2\.00s/);
+  // Subtitles name every recorded step without a script, inside the page's own policy.
+  assert.doesNotMatch(html, /<script\b/i);
+  assert.match(html, /media-src 'self' data:;/);
+  const [, vtt] = /<track kind="subtitles" srclang="en" label="Recipe steps" default src="data:text\/vtt;base64,([^"]+)"><\/video>/.exec(html);
+  assert.equal(Buffer.from(vtt, 'base64').toString(), `WEBVTT
+
+00:00:00.000 --> 00:00:01.500
+<c.pass>✓ Pass</c> Open the app. 1/4
+
+00:00:01.500 --> 00:00:02.500
+<c.pass>✓ Pass</c> The total isn't &lt;stale&gt; &amp; matches. 2/4
+
+00:00:02.500 --> 00:00:05.000
+<c.fail>✗ Fail</c> check-fee 4/4
+`);
+  assert.doesNotMatch(await renderReport({ ...data, videos: [{ ...data.videos[0], timelinePath: undefined, markers: [] }] }, artifacts), /<track/);
+  for (const wrong of [{ startRangeMs: [0, 0] }, { endRangeMs: [900, 900] }, { nodeId: 'other' }]) {
+    const markers = timeline.markers.map((marker, index) => (index === 2 ? { ...marker, ...wrong } : marker));
+    await writeFile(path.join(artifacts, 'run/timeline.json'), JSON.stringify({ ...timeline, markers }));
+    await assert.rejects(renderReport(data, artifacts), /does not match its execution trace/);
+  }
 });
