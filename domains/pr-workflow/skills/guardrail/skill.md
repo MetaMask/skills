@@ -41,21 +41,21 @@ A compiler flag, an installed lint rule that is off, or a test one case short. C
 
 ### 4. Take the first that catches the whole rule
 
-1. A design or type change that makes the mistake impossible to write.
+1. A design or type change that makes the mistake impossible to write, also for code that never uses the new type.
 2. A lint rule, existing or custom.
-3. A test.
+3. A test that drives every instance, including ones a later pull request adds.
 4. A script CI runs, such as a schema, manifest or file-layout check.
-5. Verification: a runtime check, or a formal proof for a rule that must hold on every run.
+5. Verification: a runtime check that a CI test drives, or a formal proof CI reruns on the code, for a rule that must hold on every run.
 
 Choose a later one only with the reason the earlier ones cannot catch the mistake.
 
 ### 5. Show it fail
 
-Run the check on the original mistake (the commit before the fix, or the mistake put back) and confirm it fails with a message that says what to do instead. Run it on the fix and confirm it passes. Then try one variant (an alias, a re-export, `any`, another folder) and record what gets past.
+Run the check on the original mistake (the commit before the fix, or the mistake put back) and confirm it fails with a message that says what to do instead. Run it on the fix and confirm it passes. Then try one variant (an alias, a re-export, `any`, another folder, new code written without the new type or helper) and record what gets past.
 
 ### 6. Confirm it runs
 
-Name the CI job and command, or for a runtime check the code path, that will execute it. Confirm its globs and config include the files the rule is about.
+Name the CI job and command that will execute it on every pull request, and for a runtime check the test that drives its code path. Confirm its globs and config include the files the rule is about, and new files added in those places.
 
 ### 7. Commit to the same pull request
 
@@ -68,12 +68,12 @@ Rule: {the property}
 Check: {design or type | lint | test | script | runtime | proof}, {file}
 On the mistake: {the failing output line}
 On the fix: {the passing result}
-Runs in: {CI job and command, or the code path}
+Runs in: {CI job and command on every pull request}
 Gets past it: {the variant not caught, or the variant tried}
 Existing violations: {N} fixed, {M} baselined | changed files only
 ```
 
-With no check possible, report `No deterministic check: {why}`. A comment or an instruction is never reported as a guardrail.
+With no check possible, report `No deterministic check: {why}`. A comment, an instruction, or a check that an ordinary change by a contributor who never heard of it gets past is never reported as a guardrail.
 
 ## Examples
 
